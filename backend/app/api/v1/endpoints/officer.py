@@ -155,6 +155,16 @@ async def officer_decision(
         actor_name=current_user.full_name,
         db=db,
     )
+    try:
+        from app.ledger.chain import append_ledger_entry
+        await append_ledger_entry(
+            db=db,
+            claim_id=claim_id,
+            decision=action_type.lower(),
+            payload_details={"officer_id": current_user.id, "remarks": req.remarks}
+        )
+    except Exception as le_err:
+        print(f"Ledger note: {le_err}")
     
     # If approved, generate PFMS sanction order
     if req.action == "approve":
@@ -225,6 +235,17 @@ async def mark_payout_processed(
         actor_name=current_user.full_name,
         db=db,
     )
+    try:
+        from app.ledger.chain import append_ledger_entry
+        await append_ledger_entry(
+            db=db,
+            claim_id=claim.id,
+            decision="payout_processed",
+            payload_details={"payout_amount": payout_amt, "officer_id": current_user.id}
+        )
+    except Exception as le_err:
+        print(f"Ledger note: {le_err}")
+
     
     return {
         "success": True,

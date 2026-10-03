@@ -1,3 +1,4 @@
+
 import json
 import logging
 from datetime import datetime, timezone, timedelta
@@ -581,7 +582,26 @@ async def apply_traffic_light_decision(claim_id: int, db: AsyncSession) -> Dict[
         claim.recommended_payout_amount = rec_amount
         claim.payout_amount = rec_amount
         claim.status = "approved_pending_sanction"
-        claim.officer_remarks = f"Auto-approved (Pending Sanction): {result['message']} Recommended payout: ₹{rec_amount:,.2f}."
-
     await db.commit()
+
+    try:
+        from app.ledger.chain import append_ledger_entry, compute_evidence_hash
+        ev_hash = await compute_evidence_hash(claim.id, db, {"light": result["light"], "score": result["score"]})
+        decision_label = "closed_no_damage" if result["light"] == "green" else ("field_visit_required" if result["light"] == "yellow" else "approved")
+        await append_ledger_entry(
+            db=db,
+            claim_id=claim.id,
+            decision=decision_label,
+            evidence_hash=ev_hash,
+            payload_details={
+                "light": result["light"],
+                "score": result["score"],
+                "confidence": result["confidence"],
+                "message": result["message"]
+            }
+        )
+    except Exception as ledger_err:
+        logger.warning(f"Ledger entry error in apply_traffic_light_decision: {ledger_err}")
+
     return result
+

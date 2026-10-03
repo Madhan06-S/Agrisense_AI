@@ -144,8 +144,16 @@ async def create_claim(
             actor_name=current_user.full_name,
             db=db,
         )
+        from app.ledger.chain import append_ledger_entry
+        await append_ledger_entry(
+            db=db,
+            claim_id=claim.id,
+            decision="submitted",
+            payload_details={"farmer_id": current_user.id, "claim_type": payload.claim_type, "farm_id": payload.farm_id}
+        )
     except Exception as e:
         print(f"Audit chain note: {e}")
+
     
     # Run AI pipeline and record analysis status
     assessment = None

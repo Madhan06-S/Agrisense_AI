@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import farms, claims, officer, satellite, catalog, quality, pipeline, preprocessing, timeseries, features, ml, decision, insurance, payments, compliance, copilot, credit, agronomy, auth, notifications, afii, sms, sensors
+from app.api.v1.endpoints import farms, claims, officer, satellite, catalog, quality, pipeline, preprocessing, timeseries, features, ml, decision, insurance, payments, compliance, copilot, credit, agronomy, auth, notifications, afii, sms, sensors, ledger
 from app.pipeline.metrics import router as metrics_router
 
 api_router = APIRouter()
@@ -26,4 +26,6 @@ api_router.include_router(agronomy.router, prefix="/agronomy", tags=["agronomy"]
 api_router.include_router(afii.router, tags=["AFII Forage Insurance"])
 api_router.include_router(sms.router, prefix="/sms", tags=["SMS Advisory"])
 api_router.include_router(sensors.router, prefix="/sensors", tags=["Ground Sensors"])
+api_router.include_router(ledger.router, tags=["Decision Ledger"])
 api_router.include_router(metrics_router, tags=["metrics"])
+

@@ -17,6 +17,8 @@ import {
 import Link from "next/link";
 import TrafficLight from "@/components/TrafficLight";
 import EvidencePanel from "@/components/EvidencePanel";
+import VerificationTrailCard from "@/components/VerificationTrailCard";
+
 
 interface ClaimDetail {
   id: number;
@@ -551,7 +553,15 @@ export default function OfficerClaimDetail() {
 
           {/* RIGHT: Traffic Light + Decision */}
           <div className="space-y-4">
+            <VerificationTrailCard 
+              claimId={Number(claimId)} 
+              claimStatus={claim.status} 
+              payoutAmount={claim.payout_amount || 25000} 
+              isOfficer={true} 
+              onPayoutProcessed={fetchClaimData} 
+            />
             <EvidencePanel evidence={(claim as any)?.ai_evidence || (decision as any)?.ai_evidence} />
+
 
             {decision && (
               <TrafficLight 
