@@ -8,7 +8,9 @@ import TrafficLight3D from "@/components/decision/TrafficLight3D";
 import Explainability3D from "@/components/ml/Explainability3D";
 import FarmTerrain3D from "@/components/maps/FarmTerrain3D";
 import EvidencePanel from "@/components/EvidencePanel";
+import VerificationTrailCard from "@/components/VerificationTrailCard";
 import { apiFetch, ApiError } from "@/lib/api";
+
 
 interface DecisionData {
   claim_id: number;
@@ -229,7 +231,15 @@ function DecisionDashboardContent() {
 
             {/* Multi-Signal Evidence Panel */}
             <EvidencePanel evidence={(decisionData as any)?.ai_evidence} />
+
+            {/* Tamper-Evident Decision Ledger Verification Trail */}
+            <VerificationTrailCard
+              claimId={Number(claimIdParam)}
+              claimStatus={decisionData?.status}
+              payoutAmount={decisionData?.recommended_payout_amount ?? decisionData?.payout_amount ?? 25000}
+            />
           </div>
+
 
           {/* Details Pane (Right column, 4 spans) */}
           <div className="lg:col-span-4 flex flex-col gap-6">
