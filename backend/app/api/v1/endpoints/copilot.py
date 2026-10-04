@@ -48,7 +48,9 @@ class FeedbackRequest(BaseModel):
 
 
 @router.post("/advise", response_model=Dict[str, Any])
+@router.post("/query", response_model=Dict[str, Any])
 async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depends(get_db)):
+
     """
     Generates agronomic advisory chat replies & actionable cards using OpenRouter Gemini 2.5 Flash
     grounded in live farm vector (NDVI, soil humidity, weather) & 5 ML algorithms.

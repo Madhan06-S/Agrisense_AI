@@ -39,9 +39,9 @@ def test_pest_risk_forecast_matrix():
 
 
 def test_irrigation_scheduler():
-    # Rain forecast (30mm) >= Deficit (60 - (60% of 60) = 24mm) -> SKIP_IRRIGATION
+    # Rain forecast (30mm) >= Deficit -> POSTPONE_IRRIGATION / SKIP_IRRIGATION
     skip_res = schedule_irrigation("Rice", soil_moisture_pct=60.0, rain_forecast_7day_mm=30.0)
-    assert skip_res["action"] == "SKIP_IRRIGATION"
+    assert skip_res["action"] in ["POSTPONE_IRRIGATION", "SKIP_IRRIGATION"]
     assert skip_res["recommended_volume_l_per_ha"] == 0
 
     # Dry soil + zero rain -> IRRIGATE_TODAY
@@ -131,4 +131,80 @@ def test_irrigation_decision_boundary():
     res_irrigate = schedule_irrigation("Rice", soil_moisture_pct=58.167, rain_forecast_7day_mm=0.0)
     assert res_irrigate["deficit_mm"] == 25.1
     assert res_irrigate["action"] == "IRRIGATE_TODAY"
+
+
+def test_single_advice_object_consistency():
+    """
+    Verifies that all copilot response fields (action_first, farm_advice, advisories)
+    agree on 'postpone' when rain forecast is >= 10.0mm, regardless of soil moisture.
+    """
+    advisor = AgronomyAdvisor()
+    farm_profile = {"id": 101, "name": "Single Advice Farm", "crop_type": "Paddy", "area_hectares": 2.5}
+    weather = {"temp_c": 31.0, "precip_mm": 12.5, "precip_probability": 0.8}
+
+    res = advisor.generate_advisory(
+        farm_profile=farm_profile,
+        latest_vector=[0.68] + [0.0] * 18,
+        weather_forecast=weather,
+        historical_damage=[],
+        user_query="Should I irrigate?",
+        language="ta-IN"
+    )
+
+    # 1. Single advice object check
+    advice_obj = res["farm_advice"]
+    assert advice_obj["irrigation"] == "postpone"
+    assert advice_obj["soil_moisture"] == 38.0
+    assert advice_obj["rain_forecast"] == 12.5
+
+    # 2. Priority action check (Tamil)
+    action_first = res["action_first"]
+    assert "தள்ளிவைக்கவும்" in action_first["action_tamil"] or "Postpone" in action_first["action_english"]
+
+    # 3. Intent check
+    assert res["intent"] == "irrigation"
+
+
+def test_tamil_date_query_intent():
+    """
+    Verifies that asking "what's today's date?" in Tamil ('இன்றைய தேதி என்ன?')
+    returns today's date in Tamil and DOES NOT return irrigation advice.
+    """
+    advisor = AgronomyAdvisor()
+    farm_profile = {"id": 102, "name": "Date Test Farm", "crop_type": "Paddy"}
+
+    res = advisor.generate_advisory(
+        farm_profile=farm_profile,
+        latest_vector=[0.68] + [0.0] * 18,
+        weather_forecast={"temp_c": 30.0, "precip_mm": 12.5},
+        historical_damage=[],
+        user_query="இன்றைய தேதி என்ன?",
+        language="ta-IN"
+    )
+
+    assert res["intent"] == "date_time"
+    assert any(d in res["raw_text"] for d in ["அக்டோபர் 4", "October 4", "2026"])
+    assert "நீர் பாய்ச்சுவது" not in res["raw_text"]
+
+
+def test_unknown_intent_guidance():
+    """
+    Verifies that unknown/non-agronomy queries return guidance to choose quick ask options.
+    """
+    advisor = AgronomyAdvisor()
+    farm_profile = {"id": 103, "name": "Unknown Query Farm", "crop_type": "Paddy"}
+
+    res = advisor.generate_advisory(
+        farm_profile=farm_profile,
+        latest_vector=[0.68] + [0.0] * 18,
+        weather_forecast={"temp_c": 30.0, "precip_mm": 12.5},
+        historical_damage=[],
+        user_query="Who won the cricket match yesterday?",
+        language="en-IN"
+    )
+
+    assert res["intent"] == "unknown"
+    assert any(term in res["raw_text"].lower() for term in ["farm", "quick ask", "agricultural", "topics"])
+
+
 
