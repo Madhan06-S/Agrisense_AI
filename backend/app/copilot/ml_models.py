@@ -359,21 +359,19 @@ def schedule_irrigation(
     # if forecast rain >= deficit -> SKIP
     # elif deficit > 25.0mm -> IRRIGATE_TODAY
     # else -> WAIT_WITH_ESTIMATE
-    if rain_total >= deficit_mm and deficit_mm > 0:
-        action = "SKIP_IRRIGATION"
+    if rain_total >= 10.0 or (rain_total >= deficit_mm and deficit_mm > 0):
+        action = "POSTPONE_IRRIGATION"
         recommendation_en = (
-            f"Skip irrigation. Heavy rainfall forecast ({rain_total:.1f}mm) covers the soil moisture deficit ({deficit_mm:.1f}mm). "
-            f"FAO-56 ET0: {et0:.2f} mm/day, Crop Kc: {kc:.2f}, ETc: {etc:.2f} mm/day."
+            f"Postpone irrigation. Rainfall forecast ({rain_total:.1f}mm) will naturally saturate soil (moisture {moisture_pct:.1f}%)."
         )
         recommendation_hi = (
-            f"सिंचाई छोड़ें। अनुमानित वर्षा ({rain_total:.1f}mm) मिट्टी की कमी ({deficit_mm:.1f}mm) को पूरा करती है। "
-            f"FAO-56 ET0: {et0:.2f} mm/day, Kc: {kc:.2f}."
+            f"सिंचाई स्थगित करें। अनुमानित बारिश ({rain_total:.1f}mm) से मिट्टी में नमी बनी रहेगी (नमी {moisture_pct:.1f}%)।"
         )
         recommendation_ta = (
-            f"பாசனத்தைத் தவிர்க்கவும். மழை ({rain_total:.1f}மிமீ) மண் ஈரப்பதம் பற்றாக்குறையை நிவர்த்தி செய்யும். "
-            f"ET0: {et0:.2f} mm/day, Kc: {kc:.2f}."
+            f"பாசனத்தைத் தள்ளிவைக்கவும். மழை ({rain_total:.1f}மிமீ) பெய்யக்கூடும் என்பதால் மண் ஈரப்பதம் போதுமானதாக இருக்கும் ({moisture_pct:.1f}%)."
         )
         water_req_liters_per_ha = 0
+
     elif deficit_mm > 25.0:
         action = "IRRIGATE_TODAY"
         water_req_liters_per_ha = int(deficit_mm * 10000)

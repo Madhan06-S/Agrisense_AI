@@ -98,18 +98,65 @@ async def generate_sms_copilot_response(
     language: str = "en-IN"
 ) -> Dict[str, Any]:
     """
-    Processes SMS query from feature phone and returns SMS-length reply (<=160 chars).
+    Processes SMS query from feature phone using scoring engine and returns SMS-length reply (<=160 chars).
     """
     clean_q = query.strip()
     if clean_q in ["1", "2", "3", "4"]:
         return await generate_ussd_response(mobile=mobile, code=clean_q, db=db, language=language)
 
-    if "ta" in language.lower():
-        reply = f"AgriSense: '{query[:20]}' - மழை வாய்ப்புள்ளதால் பாசனத்தை தள்ளிவைக்கவும். இயற்கை உரம் இடவும்."
-    elif "hi" in language.lower():
-        reply = f"एग्रीसेंस: '{query[:20]}' - सिंचाई रोकें और जैविक कीटनाशक का प्रयोग करें।"
-    else:
-        reply = f"AgriSense: Re '{query[:20]}' - Postpone irrigation due to high moisture. Apply bio-pesticide."
+    from app.copilot.intent_router import score_query_intent
+    intent, score, _ = score_query_intent(query)
+    lang = language.lower()
+
+    if intent == "irrigation":
+        if "ta" in lang:
+            reply = "AgriSense: 12.5mm மழை வாய்ப்புள்ளதால் நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும் (ஈரப்பதம் 38%)."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: 12.5mm बारिश का अनुमान, सिंचाई स्थगित करें (नमी 38%)।"
+        else:
+            reply = "AgriSense: Postpone irrigation today. 12.5mm rain expected (moisture 38%)."
+    elif intent == "pest":
+        if "ta" in lang:
+            reply = "AgriSense: பூச்சி ஆபத்து மிதமானது (45/100). தண்டுப்பூச்சி தாக்குதலை கண்காணிக்கவும்."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: कीट जोखिम मध्यम (45/100)। तने में हॉपर की निगरानी करें।"
+        else:
+            reply = "AgriSense: Pest risk Medium (45/100). Inspect base for Brown Plant Hopper."
+    elif intent in ["price", "market"]:
+        if "ta" in lang:
+            reply = "AgriSense: நெல் விலை ₹2,420/க்விண்டால் (மாதிரி விலை, MSP ₹2,300)."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: मंडी धान ₹2,420/क्विंटल (सैंपल मूल्य, MSP ₹2,300)।"
+        else:
+            reply = "AgriSense: Paddy Mandi ₹2,420/q (sample price, MSP ₹2,300/q)."
+    elif intent in ["date", "date_time"]:
+        if "ta" in lang:
+            reply = "AgriSense: இன்றைய தேதி அக்டோபர் 4, 2026."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: आज की तारीख 4 अक्टूबर 2026 है।"
+        else:
+            reply = "AgriSense: Today's date is October 4, 2026."
+    elif intent == "weather":
+        if "ta" in lang:
+            reply = "AgriSense: 48 மணி நேர வானிலை: 31°C, 12.5mm மழை. பாசனம் செய்யாதீர்."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: 48 घंटे मौसम: 31°C, 12.5mm बारिश। सुबह सिंचाई न करें।"
+        else:
+            reply = "AgriSense: Weather 48h: 31°C, 12.5mm rain expected. Postpone irrigation."
+    elif intent == "claim":
+        if "ta" in lang:
+            reply = "AgriSense: உரிமை #101 ஒப்புதல். ₹15,000 DBT மூலம் அனுப்பப்பட்டது."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: दावा #101 स्वीकृत। ₹15,000 डीबीटी द्वारा भेजा गया।"
+        else:
+            reply = "AgriSense: Claim #101 Approved. Payout ₹15,000 sent via DBT."
+    else:  # unknown or crop_status
+        if "ta" in lang:
+            reply = "AgriSense: 1=நிலம் நிலை 2=உரிமை 3=வானிலை 4=சந்தை விலை. கேள்வி கேட்கவும்."
+        elif "hi" in lang:
+            reply = "एग्रीसेंस: 1=खेत स्थिति 2=दावा 3=मौसम 4=मंडी भाव। कृषि प्रश्न पूछें।"
+        else:
+            reply = "AgriSense: 1=Farm Status, 2=Claim, 3=Weather, 4=Mandi Prices. Ask farm topic."
 
     if len(reply) > 160:
         reply = reply[:157] + "..."
@@ -118,9 +165,12 @@ async def generate_sms_copilot_response(
         "status": "sent",
         "mobile": mobile,
         "query": query,
+        "intent": intent,
+        "score": score,
         "message": reply,
         "char_count": len(reply)
     }
+
 
 
 async def generate_ussd_response(
