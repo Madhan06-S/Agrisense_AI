@@ -28,7 +28,7 @@ async def seed():
         users_data = [
             {
                 "phone": "9876543210",
-                "full_name": "Ramesh Patel",
+                "full_name": "Farmer",
                 "role": UserRole.farmer,
                 "email": "ramesh@example.com",
                 "password_hash": hash_password("password123"),
@@ -40,7 +40,7 @@ async def seed():
             },
             {
                 "phone": "9876543211",
-                "full_name": "Sunita Devi",
+                "full_name": "Farmer",
                 "role": UserRole.farmer,
                 "email": "sunita@example.com",
                 "password_hash": hash_password("password123"),
@@ -52,7 +52,7 @@ async def seed():
             },
             {
                 "phone": "9876543299",
-                "full_name": "Priya Sharma",
+                "full_name": "Officer",
                 "role": UserRole.officer,
                 "email": "priya@agrisense.ai",
                 "password_hash": hash_password("officer123"),

@@ -201,10 +201,10 @@ export default function FarmerDashboard() {
         if (topAdvice) {
           setRecommendation(topAdvice);
         } else {
-          setRecommendation("Crop health is optimal. Maintain current irrigation schedule and clear perimeter drainage channels.");
+          setRecommendation("No advisory available yet. Register a farm and add satellite data to receive personalised guidance.");
         }
       } catch {
-        setRecommendation("Crop health is optimal. Maintain current irrigation schedule and clear perimeter drainage channels.");
+        setRecommendation("No advisory available yet. Register a farm and add satellite data to receive personalised guidance.");
       }
 
     } catch (err) {
@@ -434,10 +434,7 @@ export default function FarmerDashboard() {
             {recommendation}
           </p>
 
-          <div className="pt-1 flex items-center justify-between">
-            <span className="type-xs font-semibold text-[#15803d] flex items-center gap-1.5">
-              Action: Maintain current irrigation schedule and clear perimeter drainage channels.
-            </span>
+          <div className="pt-1 flex items-center justify-end">
             <button
               onClick={() => setShowFullAdvice(!showFullAdvice)}
               className="type-xs font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1"
@@ -449,8 +446,7 @@ export default function FarmerDashboard() {
 
           {showFullAdvice && (
             <div className="pt-3 border-t border-slate-200 text-xs text-slate-600 space-y-1.5 font-sans">
-              <p>Sentinel-2 multispectral scans show strong chlorophyll absorption across 2.4 hectares.</p>
-              <p>Soil moisture levels are estimated at 28.4% capacity. Next satellite pass scheduled in 48 hours.</p>
+              <p>{recommendation}</p>
             </div>
           )}
         </div>
