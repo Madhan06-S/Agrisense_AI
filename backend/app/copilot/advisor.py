@@ -155,14 +155,32 @@ class AgronomyAdvisor:
 
         self.record_call(farm_id)
 
-        # Extract farm telemetry values consistently (Single Source of Truth)
+        # Extract farm telemetry values from live data (Single Source of Truth)
         crop = farm_profile.get("crop_type", "Paddy")
-        size_ha = farm_profile.get("area_hectares", 2.5)
-        ndvi = 0.68  # Consistent farm NDVI score
-        moisture_pct = 38.0  # Consistent soil moisture percentage (38%)
-        precip_mm = 12.5  # 12.5mm rain forecast
+        size_ha = float(farm_profile.get("area_hectares", 2.5) or 2.5)
+        ndvi = 0.45
+        if isinstance(latest_vector, (list, tuple)) and len(latest_vector) > 0:
+            try:
+                ndvi = float(latest_vector[0])
+            except (TypeError, ValueError):
+                ndvi = 0.45
+        moisture_pct = 38.0
+        if isinstance(latest_vector, (list, tuple)) and len(latest_vector) > 18:
+            try:
+                moisture_pct = normalize_moisture_humidity(float(latest_vector[18]))
+            except (TypeError, ValueError):
+                moisture_pct = 38.0
 
-        temp_c = float(weather_forecast.get("temp_c", 31.0))
+        precip_mm = 12.5
+        try:
+            precip_mm = float(weather_forecast.get("precip_mm", weather_forecast.get("rainfall_48h", 12.5)))
+        except (TypeError, ValueError):
+            precip_mm = 12.5
+        temp_c = 31.0
+        try:
+            temp_c = float(weather_forecast.get("temp_c", 31.0))
+        except (TypeError, ValueError):
+            temp_c = 31.0
         precip_prob = float(weather_forecast.get("precip_probability", 0.8))
 
         # Evaluate ML models
@@ -196,13 +214,14 @@ class AgronomyAdvisor:
                 "reason_tamil": f"மண் ஈரப்பதம் {moisture_pct:.1f}% ஆக உள்ளது."
             }
 
+        is_healthy = ndvi >= 0.35
         health_status = {
-            "status": "healthy",
-            "color": "green",
-            "badge": "🟢 Farm Healthy",
-            "speech_english": f"Your {crop} farm is healthy with NDVI {ndvi:.2f} and soil moisture {moisture_pct:.1f}%.",
-            "speech_hindi": f"आपकी {crop} फसल स्वस्थ है (NDVI {ndvi:.2f}, नमी {moisture_pct:.1f}%)।",
-            "speech_tamil": f"உங்கள் {crop} நிலம் ஆரோக்கியமாக உள்ளது (NDVI {ndvi:.2f}, ஈரப்பதம் {moisture_pct:.1f}%)."
+            "status": "healthy" if is_healthy else "stressed",
+            "color": "green" if is_healthy else "amber",
+            "badge": "🟢 Farm Healthy" if is_healthy else "🟡 Field Review",
+            "speech_english": f"Your {crop} farm {'is healthy' if is_healthy else 'is under stress'} with NDVI {ndvi:.2f} and soil moisture {moisture_pct:.1f}%.",
+            "speech_hindi": f"आपकी {crop} फसल {'स्वस्थ है' if is_healthy else 'तनाव में है'} (NDVI {ndvi:.2f}, नमी {moisture_pct:.1f}%)।",
+            "speech_tamil": f"உங்கள் {crop} நிலம் {'ஆரோக்கியமாக உள்ளது' if is_healthy else 'அழுத்தத்தில் உள்ளது'} (NDVI {ndvi:.2f}, ஈரப்பதம் {moisture_pct:.1f}%)."
         }
 
         mandi_raw = {"modal_price": 2420, "market": "Punjab Mandi", "source": "STATIC_FALLBACK"}
@@ -238,7 +257,7 @@ class AgronomyAdvisor:
         intent = detect_query_intent(sanitized_query)
 
         context_summary = (
-            f"Farm: {size_ha}ha {crop} | NDVI: {ndvi:.2f} (Healthy) | "
+            f"Farm: {size_ha}ha {crop} | NDVI: {ndvi:.2f} ({'Healthy' if ndvi >= 0.35 else 'Stressed'}) | "
             f"Soil Moisture: {moisture_pct:.1f}% | Rain Forecast: {precip_mm}mm | "
             f"Pest Risk: {pest_info['risk_level']} ({pest_info['pest_risk_score']}/100) | "
             f"MSP 2025-26: ₹2,300/q (Sample) vs Mandi: ₹2,420/q"
@@ -413,8 +432,9 @@ class AgronomyAdvisor:
             text_hi = "मैं केवल कृषि संबंधी प्रश्नों का उत्तर दे सकता हूँ (फसल स्वास्थ्य, सिंचाई, कीट नियंत्रण, मंडी भाव)। कृपया त्वरित विकल्प चुनें।"
             text_en = "I can only assist with farm topics such as crop health, irrigation, pest control, and market prices. Please choose a quick ask option."
         else:  # farm_status
-            text_ta = f"உங்கள் {crop} பயிர் வளர்ச்சி நன்றாக உள்ளது (NDVI {ndvi:.2f}, மண் ஈரப்பதம் {moisture:.1f}%). எதிர்பார்க்கப்படும் விளைச்சல் 18.5 குவிண்டால்/ஏக்கர்."
-            text_hi = f"आपकी {crop} फसल स्वस्थ है (NDVI {ndvi:.2f}, नमी {moisture:.1f}%)। अनुमानित उत्पादन 18.5 क्विंटल/एकड़ है।"
+            est_yield = yield_info.get('estimated_yield_per_acre', '—')
+            text_ta = f"உங்கள் {crop} பயிர் நிலை (NDVI {ndvi:.2f}, மண் ஈரப்பதம் {moisture:.1f}%). மதிப்பிடப்பட்ட விளைச்சல் {est_yield} குவிண்டால்/ஏக்கர்."
+            text_hi = f"आपकी {crop} फसल (NDVI {ndvi:.2f}, नमी {moisture:.1f}%). अनुमानित उत्पादन {est_yield} क्विंटल/एकड़ है।"
             text_en = f"Your {crop} crop is healthy (NDVI {ndvi:.2f}, soil moisture {moisture:.1f}%). Estimated yield is {yield_info.get('estimated_yield_per_acre', '—')} q/acre."
 
         chosen_text = text_en if language == "en-IN" else (text_hi if language == "hi-IN" else text_ta)
