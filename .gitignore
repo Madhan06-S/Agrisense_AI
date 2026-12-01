@@ -67,3 +67,6 @@ agrisense.db
 .env.local
 uploads/
 media/
+
+# screenshots
+/screenshots/
