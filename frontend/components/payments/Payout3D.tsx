@@ -88,7 +88,7 @@ function MapDot({ position, active }: { position: [number, number, number]; acti
   );
 }
 
-export default function Payout3D({ amount = 45000, farmerName = "Ramesh Patel", status = "COMPLETED", onRetry }: Payout3DProps) {
+export default function Payout3D({ amount = 0, farmerName = "Beneficiary", status = "PENDING", onRetry }: Payout3DProps) {
   const [currentStage, setCurrentStage] = useState(0);
 
   // Animate stages sequencing

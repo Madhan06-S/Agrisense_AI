@@ -112,7 +112,7 @@ function RobotFarmer({
   );
 }
 
-export default function CopilotAvatar3D({ adviceText = "Namaste Ramesh ji! Heavy rainfall expected this Thursday. Please delay watering fields.", activeTopic = "irrigation", onSpeak }: CopilotAvatar3DProps) {
+export default function CopilotAvatar3D({ adviceText = "Namaste! Check your farm dashboard for the latest advisory.", activeTopic = "irrigation", onSpeak }: CopilotAvatar3DProps) {
   const [speaking, setSpeaking] = useState(false);
 
   const TopicIcon = useMemo(() => {

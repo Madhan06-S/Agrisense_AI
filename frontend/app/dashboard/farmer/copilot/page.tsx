@@ -199,7 +199,7 @@ function CopilotDashboardContent() {
         return await res.json();
       } catch (err: any) {
         const cached = localStorage.getItem("agrisense_cached_farms");
-        return cached ? JSON.parse(cached) : [{ id: 1, name: "Patel Paddy Farm", crop_type: "Paddy", area_hectares: 2.5 }];
+        return cached ? JSON.parse(cached) : [];
       }
     },
   });
@@ -332,14 +332,7 @@ function CopilotDashboardContent() {
         const data = await res.json();
         setLeafDiagnosis(data.diagnosis);
       } catch (err) {
-        setLeafDiagnosis({
-          disease_name: "Rice Blast (Pyricularia oryzae)",
-          confidence: 0.88,
-          severity: "MEDIUM",
-          treatment_english: "Apply Tricyclazole 75% WP @ 0.6 g/L of water.",
-          treatment_hindi: "ट्राइसाइक्लाजोल 75% डब्लूपी का छिड़काव करें।",
-          treatment_tamil: "டிரைசைக்ளோசோல் 75% WP தெளிக்கவும்."
-        });
+        setLeafDiagnosis(null);
       } finally {
         setIsAnalyzingLeaf(false);
       }
@@ -643,7 +636,7 @@ function CopilotDashboardContent() {
                   <TrendingUp className="w-4 h-4 text-[#1B5E20]" />
                   <span className="font-bold text-slate-800">Yield estimation</span>
                 </div>
-                <span className="font-semibold text-slate-700">18.5 q/acre (Optimal vigor)</span>
+                <span className="font-semibold text-slate-700">Not available</span>
               </div>
 
               {/* Row 2: Pest Risk */}

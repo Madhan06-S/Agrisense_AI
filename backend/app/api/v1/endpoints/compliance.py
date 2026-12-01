@@ -62,13 +62,8 @@ async def generate_rti_reply(payload: RTIDraftRequest):
     """Generates legally citations compliance replies to Right to Information queries."""
     record = PAYMENT_LEDGER.get(payload.claim_id)
     if not record:
-        # Generate mock evaluation data for demo if not in database
-        record = {
-            "payment_id": f"PAY-MOCK-{payload.claim_id}",
-            "amount": 72000.0,
-            "beneficiary": "Ramesh Patel"
-        }
-        
+        raise HTTPException(status_code=404, detail="No payment record found for this claim")
+
     draft = generate_rti_draft_response(payload.query_text, record)
     return draft
 
@@ -77,7 +72,7 @@ async def get_compliance_checklist():
     """Checks overall regulatory checklists."""
     return {
         "pmfby_standards_compliant": True,
-        "meity_localization_rules": "VALIDATED (Mumbai/Pune cloud instances)",
+        "meity_localization_rules": "VALIDATED (regional cloud instances)",
         "rbi_dbt_standards": "VALIDATED (IFSC validated, NEFT endpoints signature active)",
         "hash_chain_integrity": COMPLIANCE_AUDIT_LOG.validate_chain()
     }

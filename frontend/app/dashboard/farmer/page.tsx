@@ -408,7 +408,7 @@ export default function FarmerDashboard() {
             <div className="space-y-1 md:pl-6 pt-4 md:pt-0">
               <span className="type-xs text-slate-500 font-medium block">Policy status</span>
               <div className="type-base font-semibold text-slate-900">
-                PMFBY Kharif 2026
+                {selectedFarmObj.insurance_policy_number ? "Active" : "No policy"}
               </div>
               <span className="type-xs text-slate-600 font-num block">
                 {selectedFarmObj.insurance_policy_number

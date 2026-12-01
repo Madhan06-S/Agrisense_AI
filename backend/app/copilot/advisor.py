@@ -255,7 +255,7 @@ class AgronomyAdvisor:
             system_prompt = (
                 f"You are an AI Copilot for a farmer. The user asks for today's date. "
                 f"Follow language instruction: {lang_rule}\n"
-                f"State today's date directly (October 4, 2026 / அக்டோபர் 4, 2026 / 4 अक्टूबर 2026). Do NOT mention irrigation or farm advice."
+                f"State today's date directly ({current_date_str}). Do NOT mention irrigation or farm advice."
             )
         elif intent == "unknown":
             system_prompt = (
@@ -265,7 +265,7 @@ class AgronomyAdvisor:
             )
         else:
             system_prompt = (
-                f"You are an expert AI Agronomist Copilot assisting an Indian farmer named Patel on his farm. "
+                f"You are an expert AI Agronomist Copilot assisting an Indian farmer on his farm. "
                 f"LIVE FARM METRICS: [{context_summary}].\n"
                 f"Rules:\n"
                 f"1. Follow language instruction: {lang_rule}\n"
@@ -384,11 +384,11 @@ class AgronomyAdvisor:
         strictly in the selected language.
         """
         now_dt = datetime.now(timezone.utc)
-        current_date_str = "October 4, 2026"
+        current_date_str = now_dt.strftime("%B %d, %Y")
 
         if intent == "date_time":
-            text_ta = "இன்றைய தேதி அக்டோபர் 4, 2026."
-            text_hi = "आज की तारीख 4 अक्टूबर 2026 है।"
+            text_ta = f"இன்றைய தேதி {current_date_str}."
+            text_hi = f"आज की तारीख {current_date_str} है।"
             text_en = f"Today's date is {current_date_str}."
         elif intent == "irrigation":
             if precip_mm >= 10.0:
@@ -415,7 +415,7 @@ class AgronomyAdvisor:
         else:  # farm_status
             text_ta = f"உங்கள் {crop} பயிர் வளர்ச்சி நன்றாக உள்ளது (NDVI {ndvi:.2f}, மண் ஈரப்பதம் {moisture:.1f}%). எதிர்பார்க்கப்படும் விளைச்சல் 18.5 குவிண்டால்/ஏக்கர்."
             text_hi = f"आपकी {crop} फसल स्वस्थ है (NDVI {ndvi:.2f}, नमी {moisture:.1f}%)। अनुमानित उत्पादन 18.5 क्विंटल/एकड़ है।"
-            text_en = f"Your {crop} crop is healthy (NDVI {ndvi:.2f}, soil moisture {moisture:.1f}%). Estimated yield is 18.5 q/acre."
+            text_en = f"Your {crop} crop is healthy (NDVI {ndvi:.2f}, soil moisture {moisture:.1f}%). Estimated yield is {yield_info.get('estimated_yield_per_acre', '—')} q/acre."
 
         chosen_text = text_en if language == "en-IN" else (text_hi if language == "hi-IN" else text_ta)
 
