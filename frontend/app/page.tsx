@@ -17,9 +17,10 @@ import {
   Lock,
   MessageSquare
 } from "lucide-react";
+import { TRAFFIC_LIGHTS } from "@/lib/trafficLight";
+import GovFooter from "@/components/GovFooter";
 
 export default function HomePage() {
-  const [lang, setLang] = useState<"en" | "hi">("en");
   const [userRole, setUserRole] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,27 +41,15 @@ export default function HomePage() {
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 font-bold text-white tracking-widest uppercase text-[11px] sm:text-xs">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
-            PMFBY Pillar 5 · Parametric Index 2026
+            Parametric Crop Insurance · Pilot Programme
           </span>
           <span className="hidden md:inline text-emerald-400/40">|</span>
           <span className="hidden md:inline text-emerald-200/90 text-[11px] font-normal">
-            Department of Agriculture & Farmers Welfare · Government of India
+            Scheme design aligned with PMFBY Pillar 5
           </span>
         </div>
-        <div className="flex items-center gap-3 text-xs">
-          <button 
-            onClick={() => setLang("en")} 
-            className={`transition-all px-2 py-0.5 rounded font-mono ${lang === "en" ? "bg-emerald-700 text-white font-bold" : "text-emerald-200/70 hover:text-white"}`}
-          >
-            EN
-          </button>
-          <span className="text-emerald-800">|</span>
-          <button 
-            onClick={() => setLang("hi")} 
-            className={`transition-all px-2 py-0.5 rounded font-mono ${lang === "hi" ? "bg-emerald-700 text-white font-bold" : "text-emerald-200/70 hover:text-white"}`}
-          >
-            हिन्दी
-          </button>
+        <div className="flex items-center gap-2 text-[11px] font-mono text-emerald-200/80">
+          <span>v1.0</span>
         </div>
       </div>
 
@@ -109,7 +98,7 @@ export default function HomePage() {
       </header>
 
       {/* 3. NEW HERO SECTION (left-aligned, single column on mobile) */}
-      <section id="hero" className="bg-white py-10 sm:py-14 md:py-16 px-4 sm:px-6 md:px-14 border-b border-slate-200/80 agri-grid-pattern">
+      <section id="hero" className="bg-white py-10 sm:py-14 md:py-16 px-4 sm:px-6 md:px-14 border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto space-y-10">
           
           {/* Main Hero Content Block */}
@@ -121,7 +110,7 @@ export default function HomePage() {
               {/* 1. Context line (small) */}
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-900 text-xs font-mono font-bold tracking-wide">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                PMFBY Pillar 5, Government of India
+                PMFBY Pillar 5 aligned · pilot programme
               </div>
 
               {/* 2. Headline (largest element, plain words) - NO animation, NO gradient background */}
@@ -151,7 +140,7 @@ export default function HomePage() {
               </div>
 
               {/* 5. 3-step Strip explaining the flow */}
-              <div className="pt-6 border-t border-slate-200/80 space-y-4">
+              <div id="how-it-works" className="pt-6 border-t border-slate-200/80 space-y-4 scroll-mt-24">
                 <p className="text-xs font-mono font-bold text-slate-500 uppercase tracking-wider">
                   How Payout Decision Works
                 </p>
@@ -195,77 +184,41 @@ export default function HomePage() {
 
             </div>
 
-            {/* Right Column: 6. Real Product Artifact (Static Example - NO 3D) */}
+            {/* Right Column: the three states the engine can return */}
             <div className="lg:col-span-5 w-full">
-              <div className="bg-slate-950 text-white rounded-2xl p-5 sm:p-6 border border-slate-800 shadow-xl space-y-5">
-                
-                {/* Product Artifact Header */}
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                    <span className="text-xs font-mono font-bold text-red-400 uppercase tracking-wider">
-                      Live Product Verdict Example
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-900 bg-slate-200 px-2 py-0.5 rounded font-bold uppercase">
-                    Example result
-                  </span>
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 space-y-1">
+                  <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-slate-500">
+                    Decision states
+                  </p>
+                  <p className="text-sm text-slate-700 leading-relaxed">
+                    Every claim ends in one of these three states, computed from the satellite and weather readings taken inside your plot boundary.
+                  </p>
                 </div>
 
-                {/* Single Farm Result Content */}
-                <div className="space-y-4 font-sans text-xs">
-                  
-                  {/* Farm Name */}
-                  <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-1">
-                    <span className="text-[10px] font-mono text-slate-400 uppercase block font-semibold">Farm Registered</span>
-                    <p className="text-sm font-bold text-white">Rajesh Kumar — Survey No. 402/A</p>
-                    <p className="text-slate-300 text-[11px]">Kolhapur District, Maharashtra (Soybean 2.4 Hectares)</p>
-                  </div>
+                <ul className="divide-y divide-slate-200">
+                  {(["green", "yellow", "red"] as const).map((key) => {
+                    const light = TRAFFIC_LIGHTS[key];
+                    return (
+                      <li key={key} className="px-5 py-4 flex items-start gap-3">
+                        <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${light.dotClass}`} />
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold uppercase tracking-wide text-slate-900">
+                            {light.label}
+                          </p>
+                          <p className="text-xs text-slate-700">{light.meaning}</p>
+                          <p className="text-xs text-slate-500">{light.action}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                  {/* NDVI Value */}
-                  <div className="grid grid-cols-2 gap-3 font-mono">
-                    <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-1">
-                      <span className="text-[10px] text-slate-400 uppercase block">NDVI Vegetation Value</span>
-                      <p className="text-xl font-extrabold text-red-400">0.24</p>
-                      <span className="text-[10px] text-red-300 block">Below the 0.35 drought threshold</span>
-                    </div>
-
-                    <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-1">
-                      <span className="text-[10px] text-slate-400 uppercase block">Satellite Source</span>
-                      <p className="text-sm font-bold text-slate-200 mt-1">Sentinel-2 L2A</p>
-                      <span className="text-[10px] text-slate-400 block">10m resolution imagery</span>
-                    </div>
-                  </div>
-
-                  {/* Traffic Light Verdict (RED for NDVI 0.24 severe loss) */}
-                  <div className="bg-red-950/80 border border-red-600/70 p-3.5 rounded-xl flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-3.5 h-3.5 rounded-full bg-red-500"></span>
-                      <div>
-                        <span className="text-[10px] font-mono text-red-300 uppercase block font-bold">Traffic Light Verdict</span>
-                        <span className="text-xs font-extrabold text-red-100">RED — SEVERE LOSS (PAYOUT AUTO-APPROVED)</span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-red-400 bg-red-900/60 px-2 py-1 rounded border border-red-700/50">Auto-Pay</span>
-                  </div>
-
-                  {/* Payout Status */}
-                  <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-1.5 font-mono">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px] text-slate-400 uppercase">Payout Status</span>
-                      <span className="text-xs font-bold text-emerald-400">DISPATCHED (48 HRS)</span>
-                    </div>
-                    <p className="text-xl font-black text-white">₹24,500.00</p>
-                    <p className="text-[10px] text-slate-400">
-                      Bank A/C ending in <span className="text-slate-200 font-bold">4082</span> · Ref: DBT-2026-8941
-                    </p>
-                  </div>
-
+                <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+                  Readings come from the registered plot boundary, not the district average. Thresholds are set per scheme.
                 </div>
-
               </div>
             </div>
-
           </div>
 
         </div>
@@ -277,15 +230,13 @@ export default function HomePage() {
           
           {/* Quiet Integrated Infrastructures Row (small, grey) */}
           <div className="flex flex-wrap items-center justify-between gap-4 text-[11px] font-mono text-slate-400">
-            <span className="font-semibold uppercase tracking-wider text-slate-400">Integrated Infrastructures:</span>
+            <span className="font-semibold uppercase tracking-wider text-slate-400">Live data sources:</span>
             <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-slate-500 font-medium">
-              <span>PMFBY National Crop Portal</span>
-              <span className="text-slate-300">•</span>
               <span>Copernicus Sentinel-2 L2A</span>
               <span className="text-slate-300">•</span>
-              <span>ISRO Bhuvan Spatial Hub</span>
+              <span>Google Earth Engine</span>
               <span className="text-slate-300">•</span>
-              <span>Open-Meteo Weather Mesh</span>
+              <span>Open-Meteo Weather API</span>
             </div>
           </div>
 
@@ -337,7 +288,7 @@ export default function HomePage() {
             </div>
 
             <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-3 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center font-bold">
+              <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold">
                 <MessageSquare className="w-5 h-5" />
               </div>
               <h3 className="text-base font-bold text-slate-900">Multilingual Copilot</h3>
@@ -368,8 +319,8 @@ export default function HomePage() {
                 <p className="text-xs text-slate-600 leading-relaxed">
                   View satellite NDVI health, file crop loss claims, and track direct benefit transfer payouts.
                 </p>
-                <div className="bg-white border border-slate-200 p-3 rounded-xl text-xs font-mono text-slate-700">
-                  Demo Mobile: <strong>9876543210</strong>
+                <div className="bg-white border border-slate-200 p-3 rounded-xl text-xs text-slate-700">
+                  Sign in with the mobile number registered under your crop insurance policy.
                 </div>
               </div>
               <Link
@@ -387,8 +338,8 @@ export default function HomePage() {
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Evaluate Traffic Light decision scores, review GPS photo authenticity, and approve parametric settlements.
                 </p>
-                <div className="bg-white border border-slate-200 p-3 rounded-xl text-xs font-mono text-slate-700">
-                  Demo Mobile: <strong>9876543299</strong>
+                <div className="bg-white border border-slate-200 p-3 rounded-xl text-xs text-slate-700">
+                  Officer access is issued by your block agriculture administrator.
                 </div>
               </div>
               <Link
@@ -403,13 +354,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="py-8 px-4 sm:px-6 md:px-14 bg-white text-xs text-slate-500 font-mono">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
-          <span>AgriSense National Portal · Department of Agriculture & Farmers Welfare</span>
-          <span>Digital India · NIC Enabled</span>
-        </div>
-      </footer>
+      <GovFooter />
     </div>
   );
 }

@@ -18,11 +18,15 @@ import {
   Smartphone,
   ChevronDown,
   ChevronUp,
-  ExternalLink
+  ExternalLink,
+  X,
+  User
 } from "lucide-react";
 import Link from "next/link";
 import AFIIPastoralInsurance from "@/components/AFIIPastoralInsurance";
 import FloatingVoiceCopilot from "@/components/FloatingVoiceCopilot";
+import GovFooter from "@/components/GovFooter";
+import NotificationBell from "@/components/NotificationBell";
 import ExplainableCreditScoreSection from "@/components/ExplainableCreditScoreSection";
 import { translations, Language } from "@/lib/i18n";
 import { apiFetch } from "@/lib/api";
@@ -42,6 +46,7 @@ interface Farm {
   name: string;
   crop_type: string;
   area_hectares?: number;
+  insurance_policy_number?: string;
 }
 
 interface SatelliteData {
@@ -104,6 +109,10 @@ export default function FarmerDashboard() {
     fetchInitialData();
   }, []);
 
+  useEffect(() => {
+    if (typeof document !== "undefined") document.documentElement.lang = lang === "hi" ? "hi" : "en";
+  }, [lang]);
+
   async function fetchInitialData() {
     setLoading(true);
     try {
@@ -130,7 +139,7 @@ export default function FarmerDashboard() {
         totalFarms: farmsList.length,
         activeClaims: active,
         approvedClaims: approved,
-        pendingPayout: approved * 24500
+        pendingPayout: 0
       });
 
       if (farmsList.length > 0) {
@@ -207,12 +216,27 @@ export default function FarmerDashboard() {
 
   async function handleSendSMSAdvisory() {
     if (!selectedFarmId) return;
+
+    // Dispatch to the number the farmer signed in with, never a placeholder.
+    const storedPhone =
+      typeof window !== "undefined" ? localStorage.getItem("user_phone") : null;
+    if (!storedPhone) {
+      setSmsModal({
+        open: true,
+        message:
+          "No registered mobile number is attached to this session. Sign in again with the number registered on your policy, or contact your block agriculture officer.",
+        mobile: "",
+        channel: "none",
+      });
+      return;
+    }
+
     setSmsSending(true);
     try {
       const res = await apiFetch("/sms/advisory", {
         method: "POST",
         body: JSON.stringify({
-          mobile: "+919876543210",
+          mobile: `+91${storedPhone}`,
           farm_id: selectedFarmId,
           language: "en-IN"
         })
@@ -231,9 +255,9 @@ export default function FarmerDashboard() {
     }
   }
 
-  const selectedFarmObj = farms.find(f => f.id === selectedFarmId) || farms[0] || { name: "Patel Rice Farm", crop_type: "Rice" };
-  const ndviVal = satelliteData?.ndvi ?? 0.58;
-  const isHealthy = ndviVal >= 0.35;
+  const selectedFarmObj = farms.find(f => f.id === selectedFarmId) || farms[0] || { name: "This farm", crop_type: "", insurance_policy_number: "" };
+  const ndviVal = typeof satelliteData?.ndvi === "number" ? satelliteData.ndvi : null;
+  const isHealthy = ndviVal !== null ? ndviVal >= 0.35 : null;
 
   if (loading) {
     return (
@@ -260,12 +284,16 @@ export default function FarmerDashboard() {
             <span className="type-xs font-medium text-slate-600">Farmer dashboard</span>
           </div>
 
-          <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-4">
+            <NotificationBell />
             <div className="flex items-center gap-1 bg-slate-100 p-1 rounded text-xs font-mono">
               <button onClick={() => setLang("en")} className={`px-2 py-0.5 rounded ${lang === "en" ? "bg-white font-bold text-slate-900" : "text-slate-500"}`}>EN</button>
               <button onClick={() => setLang("hi")} className={`px-2 py-0.5 rounded ${lang === "hi" ? "bg-white font-bold text-slate-900" : "text-slate-500"}`}>HI</button>
             </div>
             <div className="flex items-center gap-2 border-l border-slate-200 pl-4 type-sm">
+              <Link href="/dashboard/farmer/profile" className="p-1 text-slate-400 hover:text-slate-700" title="My account" aria-label="My account">
+                <User className="w-4 h-4" />
+              </Link>
               <span className="text-slate-700">Welcome, <span className="font-semibold">{userName}</span></span>
               <button onClick={handleLogout} className="p-1 text-slate-400 hover:text-slate-700" title="Log out">
                 <LogOut className="w-4 h-4" />
@@ -312,18 +340,18 @@ export default function FarmerDashboard() {
               </div>
 
               {/* Status Headline */}
-              <h1 className="type-3xl text-slate-900 pt-1">
-                {selectedFarmObj.name || "Patel Rice Farm"} is {isHealthy ? "healthy." : "under stress."} {isHealthy ? "No claim needed." : "Claim ready to file."}
+                              <h1 className="type-3xl text-slate-900 pt-1">
+                {selectedFarmObj.name || "This farm"}{ndviVal === null ? "." : isHealthy ? " is healthy. No claim needed." : " is under stress. Claim ready to file."}
               </h1>
             </div>
 
             {/* Traffic Light Verdict Indicator */}
             <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-lg shrink-0">
-              <span className={`w-4 h-4 rounded-full ${isHealthy ? "bg-emerald-600" : "bg-amber-500"}`}></span>
+              <span className={`w-4 h-4 rounded-full ${ndviVal === null ? "bg-slate-300" : isHealthy ? "bg-emerald-600" : "bg-amber-500"}`}></span>
               <div>
                 <span className="type-xs text-slate-500 block uppercase font-semibold">Traffic light verdict</span>
                 <span className="type-sm font-bold text-slate-900">
-                  {isHealthy ? "GREEN — STANDING HEALTHY" : "YELLOW — FIELD REVIEW"}
+                  {ndviVal === null ? "NO READING" : isHealthy ? "GREEN: STANDING HEALTHY" : "YELLOW: FIELD REVIEW"}
                 </span>
               </div>
             </div>
@@ -358,10 +386,10 @@ export default function FarmerDashboard() {
             <div className="space-y-1 md:pr-6 pt-2 md:pt-0">
               <span className="type-xs text-slate-500 font-medium block">Crop greenness (NDVI)</span>
               <div className="type-xl text-slate-900 font-num">
-                {ndviVal.toFixed(2)} <span className="type-xs font-normal text-slate-400">/ 1.0</span>
+                {ndviVal !== null ? ndviVal.toFixed(2) : "—"} <span className="type-xs font-normal text-slate-400">/ 1.0</span>
               </div>
               <span className="type-xs text-slate-600 block">
-                {isHealthy ? "Healthy vegetation index" : "Drought threshold breach (<0.35)"}
+                {ndviVal === null ? "No satellite reading yet" : isHealthy ? "Healthy vegetation index" : "Drought threshold breach (below 0.35)"}
               </span>
             </div>
 
@@ -372,7 +400,7 @@ export default function FarmerDashboard() {
                 {weatherData?.rainfall_48h && weatherData.rainfall_48h > 0 ? `${weatherData.rainfall_48h} mm` : "0.0 mm"}
               </div>
               <span className="type-xs text-slate-500 block">
-                {weatherData?.rainfall_48h && weatherData.rainfall_48h > 0 ? "Open-Meteo live rainfall telemetry" : "0.00 — No rainfall recorded"}
+                {weatherData?.rainfall_48h && weatherData.rainfall_48h > 0 ? "Open-Meteo live rainfall telemetry" : "0.00, no rainfall recorded"}
               </span>
             </div>
 
@@ -383,7 +411,9 @@ export default function FarmerDashboard() {
                 PMFBY Kharif 2026
               </div>
               <span className="type-xs text-slate-600 font-num block">
-                Policy #POL-2026-88412 · Active
+                {selectedFarmObj.insurance_policy_number
+                  ? `Policy ${selectedFarmObj.insurance_policy_number} · Active`
+                  : "No policy number on record"}
               </span>
             </div>
 
@@ -432,7 +462,7 @@ export default function FarmerDashboard() {
             {stats.pendingPayout > 0 ? (
               <span className="type-xs font-num text-slate-600">Total approved: ₹{stats.pendingPayout.toLocaleString()}</span>
             ) : (
-              <span className="type-xs text-slate-400 font-num">0 — No pending payouts</span>
+              <span className="type-xs text-slate-400 font-num">No pending payouts</span>
             )}
           </div>
 
@@ -465,15 +495,15 @@ export default function FarmerDashboard() {
                       <td className="py-3 px-3 font-num font-bold text-slate-900">#CLM-{claim.id}</td>
                       <td className="py-3 px-3 font-medium">{claim.claim_type || "Flood damage"}</td>
                       <td className="py-3 px-3 font-num text-slate-500">{new Date(claim.submitted_at).toLocaleDateString()}</td>
-                      <td className="py-3 px-3 font-num font-bold text-slate-900">{claim.ai_score ? `${(claim.ai_score * 100).toFixed(0)}%` : "84%"}</td>
+                      <td className="py-3 px-3 font-num font-bold text-slate-900">{claim.ai_score != null ? `${(claim.ai_score * 100).toFixed(0)}%` : "—"}</td>
                       <td className="py-3 px-3">
                         <span className={claim.status === "approved" ? "chip-status-live" : "chip-status-watch"}>
                           {claim.status.toUpperCase()}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
-                        <Link href="/dashboard/farmer/claims/decision" className="type-xs font-bold text-[#15803d] hover:underline">
-                          View breakdown
+                        <Link href={`/dashboard/farmer/claims/${claim.id}`} className="type-xs font-bold text-[#15803d] hover:underline">
+                          View details
                         </Link>
                       </td>
                     </tr>
@@ -533,7 +563,9 @@ export default function FarmerDashboard() {
           <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 border border-slate-200">
             <div className="flex justify-between items-center border-b border-slate-100 pb-2">
               <h3 className="type-base font-bold text-slate-900">SMS Advisory Dispatched</h3>
-              <button onClick={() => setSmsModal(null)} className="text-slate-400 hover:text-slate-600">✕</button>
+              <button onClick={() => setSmsModal(null)} className="text-slate-400 hover:text-slate-600" aria-label="Close">
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="bg-slate-50 border border-slate-200 p-3 rounded font-num type-xs text-slate-800 space-y-1">
               <div className="text-slate-400">Target mobile: {smsModal.mobile}</div>
@@ -551,6 +583,8 @@ export default function FarmerDashboard() {
 
       {/* Voice Copilot Widget */}
       <FloatingVoiceCopilot />
+
+      <GovFooter label="Farmer dashboard" />
 
     </div>
   );

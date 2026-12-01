@@ -14,9 +14,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AgriSense — Satellite-Powered Parametric Insurance",
-  description: "Pillar 5 De-Risking: Automated micro-payouts for 500M+ smallholder farmers using Sentinel-2 NDVI, SAR flood mapping, and XGBoost risk modeling.",
-  keywords: ["agrisense", "parametric insurance", "satellite", "NDVI", "farmer", "micro-payout"],
+  title: "AgriSense AI: Satellite-Verified Crop Insurance",
+  description: "Crop insurance claims assessed from Sentinel-2 vegetation data, rainfall records, and GPS-stamped field photos, with parametric payouts for severe loss.",
+  keywords: ["agrisense", "parametric crop insurance", "satellite", "NDVI", "farmer", "PMFBY"],
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+  },
 };
 
 export default function RootLayout({
@@ -27,8 +31,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:bg-white focus:border focus:border-slate-300 focus:rounded focus:text-sm focus:font-bold focus:text-slate-900"
+        >
+          Skip to main content
+        </a>
         <ToastProvider>
-          {children}
+          <div id="main-content">{children}</div>
         </ToastProvider>
       </body>
     </html>

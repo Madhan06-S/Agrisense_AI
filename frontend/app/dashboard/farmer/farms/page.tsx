@@ -1,37 +1,42 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { motion, AnimatePresence } from "framer-motion";
-import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   LandPlot,
   CheckCircle2,
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
   RotateCcw,
   Trash2,
   Check,
   MapPin,
   FileText,
   ShieldCheck,
-  Box,
-  Eye,
   ArrowRight,
   ArrowLeft,
-  Globe
+  Wheat,
+  Clock,
+  X,
+  Ruler,
+  Eye,
 } from "lucide-react";
-import { Farm } from "@/components/MapComponent";
-import FarmTerrain3D from "@/components/maps/FarmTerrain3D";
-import FeatureCube3D from "@/components/features/FeatureCube3D";
-import { INDIA_LOCATION_DATA } from "@/lib/indiaLocations";
 import {
-  calculateHaversineDistance,
-  evaluateLocationDistanceStatus,
+  Farm,
+  FarmBoundaryGeoJSON,
+  farmBoundaryLatLngs,
+} from "@/components/MapComponent";
+import {
   calculatePolygonCentroid,
   isPointInPolygon,
   isPolygonSelfIntersecting,
@@ -39,1367 +44,847 @@ import {
   calculateAreaAcres,
   doPolygonsOverlap,
   FarmerCurrentLocation,
-  InsuredFarmLocation
 } from "@/lib/spatialUtils";
 
-// Dynamically import Leaflet MapComponent to disable Server-Side Rendering (SSR)
 const MapComponent = dynamic(() => import("@/components/MapComponent"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-[480px] bg-slate-100 animate-pulse border border-[#E5EBE3] rounded-xl flex items-center justify-center">
-      <span className="text-[#1B5E20] font-medium text-sm flex items-center gap-2">
-        <LandPlot className="w-5 h-5 animate-spin" /> Loading Satellite Imagery...
+    <div className="w-full h-[520px] bg-slate-100 border border-[#E5EBE3] rounded-md flex items-center justify-center">
+      <span className="text-[#1B5E20] text-sm flex items-center gap-2">
+        <LandPlot className="w-5 h-5 animate-spin" /> Loading map...
       </span>
+    </div>
+  ),
+});
+
+const FarmBoundaryMap = dynamic(() => import("@/components/maps/FarmBoundaryMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-[420px] bg-slate-100 border border-[#E5EBE3] rounded-md flex items-center justify-center">
+      <span className="text-[#1B5E20] text-sm">Loading map...</span>
     </div>
   ),
 });
 
 const queryClient = new QueryClient();
 
-// Zod Validation Schema
+const CROPS = [
+  "Rice",
+  "Wheat",
+  "Cotton",
+  "Sugarcane",
+  "Maize",
+  "Mustard",
+  "Soybeans",
+  "Groundnut",
+  "Pulses",
+] as const;
+
+const todayISO = () => new Date().toISOString().split("T")[0];
+
+// A single insured plot larger than this almost always means the map was zoomed
+// out too far when the boundary was drawn. Below the minimum the boundary is
+// too small to be a field, so the map was zoomed in too far.
+const MAX_FARM_HECTARES = 500;
+const MIN_FARM_HECTARES = 0.01;
+
 const farmSchema = z.object({
-  name: z.string().min(2, "Farm name must be at least 2 characters"),
-  crop_type: z.enum(["Rice", "Wheat", "Cotton", "Sugarcane", "Maize", "Mustard", "Soybeans"]),
-  sowing_date: z.string().min(1, "Sowing date is required"),
-  insurance_scheme: z.enum(["PMFBY", "RWBCIS"]),
-  insurance_policy_number: z.string().min(5, "Insurance policy number is required"),
-  season: z.enum(["Kharif", "Rabi", "Zaid"]),
-  khasra_number: z.string().min(1, "Land Record / Khasra ID is required"),
-  state: z.string().min(2, "State is required"),
-  district: z.string().min(2, "District is required"),
-  taluka: z.string().min(2, "Taluka is required"),
-  village: z.string().min(2, "Village is required"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Give the field a short name you will recognise, for example North paddy field")
+    .max(80, "Keep the name under 80 characters"),
+  crop_type: z.enum(CROPS),
+  sowing_date: z
+    .string()
+    .min(1, "Enter the date you sowed this crop")
+    .refine((value) => value <= todayISO(), "The sowing date cannot be in the future"),
+  khasra_number: z.string().trim().max(40, "Keep this under 40 characters"),
+  insurance_scheme: z.enum(["NONE", "PMFBY", "RWBCIS"]),
+  insurance_policy_number: z.string().trim().max(40, "Keep this under 40 characters"),
 });
 
 type FarmFormData = z.infer<typeof farmSchema>;
 
+const STEPS = [
+  { id: 1, title: "Find your field" },
+  { id: 2, title: "Draw the boundary" },
+  { id: 3, title: "Crop and details" },
+] as const;
+
+const emptyLocation = { state: "", district: "", taluka: "", village: "" };
+
 function DashboardContent() {
-  const queryClientRef = useQueryClient();
+  const client = useQueryClient();
 
-  // 7-Step Stepper State (1: Details, 2: Choice, 3: Find Land, 4: Mark/Draw, 5: Check, 6: Review, 7: Success)
   const [activeStep, setActiveStep] = useState<number>(1);
-  const [locationChoice, setLocationChoice] = useState<"at_field" | "somewhere_else" | null>(null);
-
-  // Map & Spatial State
   const [points, setPoints] = useState<[number, number][]>([]);
   const [insuredFarmLocation, setInsuredFarmLocation] = useState<[number, number] | null>(null);
   const [farmerCurrentLocation, setFarmerCurrentLocation] = useState<FarmerCurrentLocation | null>(null);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
-  const [calculatedArea, setCalculatedArea] = useState<number>(0);
-  const [targetCoords, setTargetCoords] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
-  const [localFarms, setLocalFarms] = useState<Farm[]>([]);
+  const [location, setLocation] = useState(emptyLocation);
+  const [locationEdited, setLocationEdited] = useState(false);
+  const [submittedFarm, setSubmittedFarm] = useState<Farm | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [viewingFarm, setViewingFarm] = useState<Farm | null>(null);
 
-  // Accordions
-  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
-  const [showInsuranceDetails, setShowInsuranceDetails] = useState(false);
-  const [showWhyPending, setShowWhyPending] = useState(false);
-
-  // 3D Visualizer State
-  const [hasWebGL, setHasWebGL] = useState(true);
-  const [selectedFarm3D, setSelectedFarm3D] = useState<Farm | null>(null);
-  const [is3DModalOpen, setIs3DModalOpen] = useState(false);
-  const [modalTab, setModalTab] = useState<"terrain" | "cube">("terrain");
-  const [submittedFarmResult, setSubmittedFarmResult] = useState<Farm | null>(null);
-
-  // WebGL Check
-  useEffect(() => {
-    try {
-      const canvas = document.createElement("canvas");
-      setHasWebGL(
-        !!(window.WebGLRenderingContext && (canvas.getContext("webgl") || canvas.getContext("experimental-webgl")))
-      );
-    } catch {
-      setHasWebGL(false);
-    }
-  }, []);
-
-  // Form Setup
   const {
     register,
     handleSubmit,
     reset,
-    setValue,
     watch,
-    trigger,
-    formState: { errors }
+    formState: { errors },
   } = useForm<FarmFormData>({
     resolver: zodResolver(farmSchema),
     defaultValues: {
       name: "",
       crop_type: "Rice",
-      sowing_date: new Date().toISOString().split("T")[0],
-      insurance_scheme: "PMFBY",
-      insurance_policy_number: "",
-      season: "Kharif",
+      sowing_date: todayISO(),
       khasra_number: "",
-      state: "Tamil Nadu",
-      district: "Kallakurichi",
-      taluka: "Ulundurpet",
-      village: "Nagalur",
+      insurance_scheme: "NONE",
+      insurance_policy_number: "",
     },
   });
 
-  const stateVal = watch("state");
-  const districtVal = watch("district");
-  const talukaVal = watch("taluka");
-  const villageVal = watch("village");
+  const scheme = watch("insurance_scheme");
 
-  const currentStateData = INDIA_LOCATION_DATA[stateVal];
-  const availableDistricts = currentStateData ? Object.keys(currentStateData.districts) : [];
-  const currentDistrictData = currentStateData?.districts[districtVal];
-  const availableTalukas = currentDistrictData ? currentDistrictData.talukas : [];
-
-  const handleStateChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    setValue("state", val, { shouldValidate: true });
-    setValue("district", "", { shouldValidate: true });
-    setValue("taluka", "", { shouldValidate: true });
-    setValue("village", "", { shouldValidate: true });
-    const sData = INDIA_LOCATION_DATA[val];
-    if (sData) setTargetCoords({ lat: sData.lat, lng: sData.lng, zoom: 7 });
-  };
-
-  const handleDistrictChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    setValue("district", val, { shouldValidate: true });
-    setValue("taluka", "", { shouldValidate: true });
-    setValue("village", "", { shouldValidate: true });
-    const dData = currentStateData?.districts[val];
-    if (dData) setTargetCoords({ lat: dData.lat, lng: dData.lng, zoom: 11 });
-  };
-
-  const handleTalukaChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    setValue("taluka", val, { shouldValidate: true });
-    setValue("village", "", { shouldValidate: true });
-    if (currentDistrictData) setTargetCoords({ lat: currentDistrictData.lat, lng: currentDistrictData.lng, zoom: 13 });
-  };
-
-  const locationQuery = [villageVal, talukaVal, districtVal, stateVal].filter(Boolean).join(", ");
-
-  const handleLocationSelect = (loc: { state: string; district: string; taluka: string; village: string }) => {
-    if (loc.state) setValue("state", loc.state, { shouldValidate: true });
-    if (loc.district) setValue("district", loc.district, { shouldValidate: true });
-    if (loc.taluka) setValue("taluka", loc.taluka, { shouldValidate: true });
-    if (loc.village) setValue("village", loc.village, { shouldValidate: true });
-  };
-
-  // Recalculate Area & Auto-Place Land Center Pin inside drawn polygon
-  useEffect(() => {
-    const ha = calculatePolygonAreaHectares(points);
-    setCalculatedArea(ha);
-
-    // Auto-place center pin inside drawn polygon if missing or currently outside
-    if (points.length >= 3) {
-      const centroid = calculatePolygonCentroid(points);
-      if (!insuredFarmLocation || !isPointInPolygon(insuredFarmLocation, points)) {
-        setInsuredFarmLocation(centroid);
-      }
-    }
-  }, [points]);
-
-  // Load Cached Local Farms
-  useEffect(() => {
-    const cached = localStorage.getItem("agrisense_cached_farms");
-    if (cached) {
-      setLocalFarms(JSON.parse(cached));
-    } else {
-      const initialSeed: Farm[] = [
-        {
-          id: 1,
-          name: "Basdhara Paddy Fields",
-          crop_type: "Rice",
-          sowing_date: "2026-06-15",
-          area_hectares: 4.82,
-          insurance_policy_number: "INS-772819",
-          khasra_number: "223/4",
-          state: "Tamil Nadu",
-          district: "Kallakurichi",
-          taluka: "Ulundurpet",
-          village: "Nagalur",
-          verification_status: "PENDING_OFFICIAL_VERIFICATION",
-          insuredFarmLocation: { latitude: 11.7384, longitude: 78.9639 },
-          boundary: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [78.95, 11.73],
-                [78.97, 11.73],
-                [78.97, 11.75],
-                [78.95, 11.75],
-                [78.95, 11.73]
-              ]
-            ]
-          }
-        }
-      ];
-      setLocalFarms(initialSeed);
-      localStorage.setItem("agrisense_cached_farms", JSON.stringify(initialSeed));
-    }
-  }, []);
-
-  // Fetch Farms Query
-  const { data: dbFarms = [] } = useQuery<Farm[]>({
+  const { data: farms = [], isLoading: farmsLoading } = useQuery<Farm[]>({
     queryKey: ["farms"],
     queryFn: async () => {
-      const res = await fetch("/api/v1/farms");
-      if (!res.ok) {
-        const altRes = await fetch("http://localhost:8000/api/v1/farms/");
-        if (!altRes.ok) return [];
-        return await altRes.json();
-      }
-      return await res.json();
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch("/api/v1/farms", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Could not load your registered farms");
+      return res.json();
     },
   });
 
-  const farmsList = dbFarms;
+  const areaHa = calculatePolygonAreaHectares(points);
+  const areaAcres = calculateAreaAcres(areaHa);
 
-  // Handle Option A: "I'M AT MY FIELD" (GPS Capture)
-  const handleSelectAtFieldChoice = () => {
-    setLocationChoice("at_field");
-    setGpsLoading(true);
-    setGpsError(null);
-
-    if (!navigator.geolocation) {
-      setGpsError("📍 Geolocation is not supported by your browser.");
-      setGpsLoading(false);
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const currentLoc: FarmerCurrentLocation = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy),
-        };
-        setFarmerCurrentLocation(currentLoc);
-        setTargetCoords({ lat: currentLoc.latitude!, lng: currentLoc.longitude!, zoom: 17 });
-        
-        if (!insuredFarmLocation) {
-          setInsuredFarmLocation([currentLoc.latitude!, currentLoc.longitude!]);
-        }
-        setGpsLoading(false);
-        setActiveStep(3); // Move to Step 3
-      },
-      (err) => {
-        let msg = "📍 We couldn't find your location. Please allow location access and try again.";
-        if (err.code === err.PERMISSION_DENIED) {
-          msg = "📍 Location access was denied. You can still select 'My field is somewhere else'.";
-        }
-        setGpsError(msg);
-        setGpsLoading(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  };
-
-  // Handle Option B: "MY FIELD IS SOMEWHERE ELSE" (Skip GPS)
-  const handleSelectSomewhereElseChoice = () => {
-    setLocationChoice("somewhere_else");
-    setFarmerCurrentLocation(null); // No GPS required
-    setActiveStep(3); // Move directly to Step 3 Find Land
-  };
-
-  // Handle "PLACE PIN INSIDE FIELD" Click
-  const handlePlacePinInsideField = () => {
-    if (points.length >= 3) {
-      const centroid = calculatePolygonCentroid(points);
-      setInsuredFarmLocation(centroid);
-    } else if (targetCoords) {
-      setInsuredFarmLocation([targetCoords.lat, targetCoords.lng]);
-    } else {
-      setInsuredFarmLocation([11.7384, 78.9639]);
-    }
-  };
-
-  // SPATIAL BACKGROUND VALIDATION (Step 5)
-  const isPolygonClosed = points.length >= 3;
-  const isSelfIntersecting = isPolygonSelfIntersecting(points);
-  const isCenterPinInside = insuredFarmLocation ? isPointInPolygon(insuredFarmLocation, points) : false;
-
-  // Overlap check
-  let hasOverlap = false;
-  if (points.length >= 3) {
-    for (const f of farmsList) {
-      if (f.boundary?.coordinates?.[0]) {
-        const existingPoly = f.boundary.coordinates[0].map((c) => [c[1], c[0]]) as [number, number][];
-        if (doPolygonsOverlap(points, existingPoly)) {
-          hasOverlap = true;
-          break;
-        }
-      }
-    }
-  }
-
-  // Evaluate Distance Status
-  const distanceEval = evaluateLocationDistanceStatus(
-    farmerCurrentLocation,
-    insuredFarmLocation ? { latitude: insuredFarmLocation[0], longitude: insuredFarmLocation[1] } : null
-  );
-
-  // Overall Land Check Validity
-  const isLandCheckValid =
-    isPolygonClosed && !isSelfIntersecting && (isCenterPinInside || points.length >= 3) && !hasOverlap && calculatedArea > 0;
-
-  // Handle Proceed to Step 5 (Land Check)
-  const handleProceedToLandCheck = () => {
+  // Keep the centre pin inside the outline and update it as the shape changes.
+  useEffect(() => {
     if (points.length >= 3) {
       const centroid = calculatePolygonCentroid(points);
       if (!insuredFarmLocation || !isPointInPolygon(insuredFarmLocation, points)) {
         setInsuredFarmLocation(centroid);
       }
     }
-    setActiveStep(5);
+  }, [points]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isSelfIntersecting = isPolygonSelfIntersecting(points);
+  const hasOverlap = farms.some((farm) => {
+    const existing = farmBoundaryLatLngs(farm);
+    return existing.length >= 3 && points.length >= 3 && doPolygonsOverlap(points, existing);
+  });
+
+  const isTooLarge = areaHa > MAX_FARM_HECTARES;
+  const isTooSmall = areaHa > 0 && areaHa < MIN_FARM_HECTARES;
+  const canDraw =
+    points.length >= 3 && !isSelfIntersecting && !hasOverlap && areaHa >= MIN_FARM_HECTARES && !isTooLarge;
+
+  const handleLocationSelect = (detected: {
+    state: string;
+    district: string;
+    taluka: string;
+    village: string;
+  }) => {
+    if (locationEdited) return;
+    setLocation((prev) => ({
+      state: detected.state || prev.state,
+      district: detected.district || prev.district,
+      taluka: detected.taluka || prev.taluka,
+      village: detected.village || prev.village,
+    }));
   };
 
-  // SAVE FARM MUTATION
   const createFarmMutation = useMutation({
-    mutationFn: async (formData: FarmFormData) => {
-      const polygonGeoJSON = {
+    mutationFn: async (values: FarmFormData) => {
+      const polygonGeoJSON: FarmBoundaryGeoJSON = {
         type: "Polygon",
-        coordinates: [points.map((p) => [p[1], p[0]])],
+        coordinates: [[...points, points[0]].map((p) => [p[1], p[0]])],
       };
 
-      const finalPin = insuredFarmLocation || (points.length >= 3 ? calculatePolygonCentroid(points) : [11.7384, 78.9639]);
-
-      const newFarmObj: Farm = {
-        id: Date.now(),
-        name: formData.name,
-        crop_type: formData.crop_type,
-        sowing_date: formData.sowing_date,
-        area_hectares: calculatedArea,
-        insurance_policy_number: formData.insurance_policy_number,
-        khasra_number: formData.khasra_number,
-        state: formData.state,
-        district: formData.district,
-        taluka: formData.taluka,
-        village: formData.village,
-        verification_status: "PENDING_OFFICIAL_VERIFICATION",
-        farmerCurrentLocation: farmerCurrentLocation || undefined,
-        insuredFarmLocation: { latitude: finalPin[0], longitude: finalPin[1] },
-        boundary: polygonGeoJSON as any,
-      };
-
-      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const token = localStorage.getItem("access_token");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (token) headers.Authorization = `Bearer ${token}`;
 
-      let res = await fetch("/api/v1/farms/", {
+      const res = await fetch("/api/v1/farms/", {
         method: "POST",
         headers,
         body: JSON.stringify({
-          name: formData.name,
-          crop_type: formData.crop_type,
-          sowing_date: formData.sowing_date,
-          insurance_policy_number: formData.insurance_policy_number,
-          khasra_number: formData.khasra_number,
+          name: values.name.trim(),
+          crop_type: values.crop_type,
+          sowing_date: values.sowing_date,
+          khasra_number: values.khasra_number.trim() || null,
+          insurance_scheme: values.insurance_scheme === "NONE" ? null : values.insurance_scheme,
+          insurance_policy_number: values.insurance_policy_number.trim() || null,
+          state: location.state || null,
+          district: location.district || null,
+          taluka: location.taluka || null,
+          village: location.village || null,
           boundary_geojson: polygonGeoJSON,
         }),
       });
 
       if (!res.ok) {
-        res = await fetch("http://localhost:8000/api/v1/farms/", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            name: formData.name,
-            crop_type: formData.crop_type,
-            sowing_date: formData.sowing_date,
-            insurance_policy_number: formData.insurance_policy_number,
-            khasra_number: formData.khasra_number,
-            boundary_geojson: polygonGeoJSON,
-          }),
-        });
+        let detail = "The farm could not be saved. Please try again.";
+        try {
+          const body = await res.json();
+          if (typeof body?.detail === "string") detail = body.detail;
+          else if (Array.isArray(body?.detail) && body.detail[0]?.msg) detail = body.detail[0].msg;
+        } catch {
+          /* keep the default message */
+        }
+        throw new Error(detail);
       }
 
-      if (res.ok) {
-        const apiFarm = await res.json();
-        newFarmObj.id = apiFarm.id;
-        if (apiFarm.area_hectares) newFarmObj.area_hectares = apiFarm.area_hectares;
-      }
-      return newFarmObj;
+      return (await res.json()) as Farm;
     },
-    onSuccess: (savedFarm) => {
-      queryClientRef.invalidateQueries({ queryKey: ["farms"] });
-      setSubmittedFarmResult(savedFarm);
-      setActiveStep(7); // Step 7: Success Screen
+    onSuccess: (farm) => {
+      setSubmitError(null);
+      setSubmittedFarm(farm);
+      client.invalidateQueries({ queryKey: ["farms"] });
+      setActiveStep(4);
     },
+    onError: (error: Error) => setSubmitError(error.message),
   });
 
-  const onConfirmSubmit = () => {
-    handleSubmit((data) => createFarmMutation.mutate(data))();
-  };
-
-  const handleResetWorkflow = () => {
+  const startAgain = () => {
     reset({
       name: "",
       crop_type: "Rice",
-      sowing_date: new Date().toISOString().split("T")[0],
-      insurance_policy_number: "",
+      sowing_date: todayISO(),
       khasra_number: "",
-      state: "Tamil Nadu",
-      district: "Kallakurichi",
-      taluka: "Ulundurpet",
-      village: "Nagalur",
+      insurance_scheme: "NONE",
+      insurance_policy_number: "",
     });
     setPoints([]);
     setInsuredFarmLocation(null);
     setFarmerCurrentLocation(null);
-    setLocationChoice(null);
-    setCalculatedArea(0);
-    setSubmittedFarmResult(null);
+    setLocation(emptyLocation);
+    setLocationEdited(false);
+    setSubmittedFarm(null);
+    setSubmitError(null);
     setActiveStep(1);
   };
 
+  const stepsDone = activeStep > 3 ? 3 : activeStep - 1;
+  const mapMode = activeStep === 1 ? "mark" : activeStep === 2 ? "draw" : "view";
+
   return (
-    <div className="min-h-screen bg-[#F7F9F5] text-[#374151] p-4 md:p-8 space-y-8 font-sans">
-      {/* Top Title Banner */}
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-[#E5EBE3]/60 pb-6">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-extrabold text-[#1B5E20] flex items-center gap-3 tracking-tight">
-            <LandPlot className="w-9 h-9 text-[#5B6B5B]" /> Insured Land Registration
-          </h1>
-          <p className="text-[#5B6B5B] text-sm mt-1">
-            Register your agricultural plot for crop insurance. You can register land even if you are away from the field.
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#F7F9F5] text-[#374151] p-4 md:p-8 space-y-8">
+      <div className="max-w-7xl mx-auto border-b border-[#E5EBE3] pb-6">
+        <h1 className="text-2xl md:text-3xl font-bold text-[#1B5E20] flex items-center gap-3">
+          <LandPlot className="w-8 h-8 text-[#5B6B5B]" /> Register your farm
+        </h1>
+        <p className="text-[#5B6B5B] text-sm mt-1">
+          Three steps: find the field on the map, draw its boundary, then add the crop. You can do this from home, you do
+          not need to be standing in the field.
+        </p>
       </div>
 
-      {/* FARMER-FIRST 7-STEP GUIDED PROGRESS BAR */}
+      {/* Progress */}
       <div className="max-w-7xl mx-auto">
-        <div className="bg-white border border-[#E5EBE3] rounded-2xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
-          <div className="grid grid-cols-6 gap-2 text-center">
-            {[
-              { step: 1, title: "1. Details" },
-              { step: 2, title: "2. Choice" },
-              { step: 3, title: "3. Find Land" },
-              { step: 4, title: "4. Mark & Draw" },
-              { step: 5, title: "5. Land Check" },
-              { step: 6, title: "6. Review" },
-            ].map((s) => {
-              const isCompleted = activeStep > s.step;
-              const isActive = activeStep === s.step;
-              return (
-                <div
-                  key={`step-nav-${s.step}`}
-                  className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${
-                    isActive
-                      ? "bg-[#E8F5E9] border-2 border-[#2E7D32] text-[#1B5E20] font-bold scale-105 shadow-lg"
-                      : isCompleted
-                      ? "bg-[#E8F5E9] border border-[#2E7D32]/30 text-[#1B5E20]"
-                      : "bg-[#F7F9F5] border border-[#E5EBE3]/40 text-[#1B5E20]"
+        <ol className="grid grid-cols-3 gap-2 bg-white border border-[#E5EBE3] rounded-md p-3">
+          {STEPS.map((step) => {
+            const isActive = activeStep === step.id;
+            const isDone = activeStep > step.id;
+            return (
+              <li
+                key={step.id}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-xs md:text-sm ${
+                  isActive
+                    ? "bg-[#E8F5E9] border border-[#2E7D32] text-[#1B5E20] font-semibold"
+                    : isDone
+                    ? "text-[#1B5E20]"
+                    : "text-[#5B6B5B]"
+                }`}
+              >
+                <span
+                  className={`w-5 h-5 shrink-0 rounded-md flex items-center justify-center text-[11px] font-bold ${
+                    isDone
+                      ? "bg-[#2E7D32] text-white"
+                      : isActive
+                      ? "bg-white border border-[#2E7D32] text-[#1B5E20]"
+                      : "bg-[#F7F9F5] border border-[#E5EBE3] text-[#5B6B5B]"
                   }`}
                 >
-                  <span className="text-xs md:text-sm font-semibold">{s.title}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                  {isDone ? <Check className="w-3 h-3" /> : step.id}
+                </span>
+                <span>{step.title}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="text-[11px] text-[#5B6B5B] mt-1.5">{stepsDone} of 3 completed</p>
       </div>
 
-      {/* MAIN REGISTRATION SECTION */}
-      <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
-
-        {/* LEFT COLUMN: GUIDED STEP CARDS */}
-        <div className="lg:col-span-6 space-y-6">
-
-          {/* STEP 7: SUCCESS SCREEN */}
-          {activeStep === 7 && submittedFarmResult && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-white border border-[#E5EBE3] rounded-2xl p-6 md:p-8 space-y-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)]"
-            >
-              <div className="text-center space-y-3 border-b border-[#E5EBE3]/80 pb-6">
-                <div className="w-16 h-16 bg-[#E8F5E9] border-2 border-[#2E7D32] rounded-full flex items-center justify-center mx-auto text-3xl">
-                  🎉
-                </div>
-                <h2 className="text-2xl font-bold text-[#1B5E20]">FARM REGISTERED</h2>
-                <p className="text-[#1B5E20] text-sm">Your insured farm has been successfully registered.</p>
-              </div>
-
-              <div className="bg-[#F7F9F5] border border-[#E5EBE3] rounded-xl p-4 space-y-3 text-sm">
-                <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                  <span className="text-[#5B6B5B]">Farm:</span>
-                  <span className="font-bold text-[#1B5E20]">{submittedFarmResult.name}</span>
-                </div>
-                <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                  <span className="text-[#5B6B5B]">Crop:</span>
-                  <span className="text-[#1B5E20] font-medium">{submittedFarmResult.crop_type}</span>
-                </div>
-                <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                  <span className="text-[#5B6B5B]">Area:</span>
-                  <span className="font-bold text-[#1B5E20]">{submittedFarmResult.area_hectares} hectares</span>
-                </div>
-                <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                  <span className="text-[#5B6B5B]">Insurance Policy:</span>
-                  <span className="text-[#1B5E20] font-mono">{submittedFarmResult.insurance_policy_number}</span>
-                </div>
-                <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                  <span className="text-[#5B6B5B]">Land Record ID:</span>
-                  <span className="text-[#1B5E20] font-mono">{submittedFarmResult.khasra_number}</span>
-                </div>
-                <div className="flex justify-between items-center pt-1">
-                  <span className="text-[#5B6B5B]">Land verification:</span>
-                  <span className="px-3 py-1 bg-[#FFF8E7] border border-[#F1C40F] text-[#B45309] text-xs font-semibold rounded-full flex items-center gap-1.5">
-                    🟡 Pending official verification
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedFarm3D(submittedFarmResult);
-                    setIs3DModalOpen(true);
-                  }}
-                  className="flex-1 px-4 py-3 bg-white hover:bg-[#F7F9F5] border border-[#2E7D32] text-[#1B5E20] font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-lg"
-                >
-                  <Eye className="w-4 h-4 text-[#5B6B5B]" /> View 3D Farm
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetWorkflow}
-                  className="flex-1 px-4 py-3 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-lg"
-                >
-                  <RotateCcw className="w-4 h-4" /> Register Another Farm
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 1: FARM DETAILS */}
-          {activeStep === 1 && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="bg-white border border-[#E5EBE3] rounded-2xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-4">
-                <h2 className="text-xl font-bold text-[#1B5E20] flex items-center gap-2 border-b border-[#E5EBE3]/80 pb-3">
-                  <FileText className="w-5 h-5 text-[#5B6B5B]" /> STEP 1 — FARM DETAILS
-                </h2>
-
-                <div className="space-y-4 text-sm">
-                  {/* Farm Name */}
-                  <div>
-                    <label className="block text-[#1B5E20] font-semibold mb-1">Farm Name</label>
-                    <input
-                      {...register("name")}
-                      placeholder="Example: My Paddy Field"
-                      className="w-full bg-white border border-[#E5EBE3] rounded-xl px-4 py-2.5 text-[#374151] placeholder-[#6B7280] focus:outline-none focus:border-[#2E7D32] bg-white"
-                    />
-                    <p className="text-xs text-[#2E7D32] mt-1">Give a descriptive name for your plot.</p>
-                    {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
-                  </div>
-
-                  {/* Crop & Sowing Date */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[#1B5E20] font-semibold mb-1">Crop Type</label>
-                      <select
-                        {...register("crop_type")}
-                        className="w-full bg-white border border-[#E5EBE3] rounded-xl px-4 py-2.5 text-[#374151] focus:outline-none focus:border-[#2E7D32] bg-white"
-                      >
-                        {["Rice", "Wheat", "Cotton", "Sugarcane", "Maize", "Mustard", "Soybeans"].map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[#1B5E20] font-semibold mb-1">Sowing Date</label>
-                      <input
-                        type="date"
-                        {...register("sowing_date")}
-                        className="w-full bg-white border border-[#E5EBE3] rounded-xl px-4 py-2.5 text-[#374151] focus:outline-none focus:border-[#2E7D32] bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Land Record / Khasra ID */}
-                  <div>
-                    <label className="block text-[#1B5E20] font-semibold mb-1">Land Record / Khasra ID</label>
-                    <input
-                      {...register("khasra_number")}
-                      placeholder="e.g. 223/4"
-                      className="w-full bg-white border border-[#E5EBE3] rounded-xl px-4 py-2.5 text-[#374151] placeholder-[#6B7280] focus:outline-none focus:border-[#2E7D32] bg-white font-mono"
-                    />
-                    <p className="text-xs text-[#2E7D32] mt-1">Enter the number from your official land document.</p>
-                    {errors.khasra_number && <p className="text-red-400 text-xs mt-1">{errors.khasra_number.message}</p>}
-                  </div>
-
-                  {/* 🛡️ FARM INSURANCE SECTION */}
-                  <div className="bg-[#F7F9F5] border border-[#E5EBE3] rounded-xl p-4 space-y-4">
-                    <div className="flex items-center justify-between border-b border-[#E5EBE3]/60 pb-2">
-                      <h3 className="text-xs font-bold text-[#5B6B5B] tracking-wider uppercase flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-[#5B6B5B]" /> 🛡️ Farm Insurance
-                      </h3>
-                      <span className="text-[10px] font-semibold bg-[#E8F5E9] text-[#1B5E20] px-2 py-0.5 rounded border border-[#E5EBE3]">
-                        Status: 🟢 Active
-                      </span>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-[#1B5E20] mb-2">
-                        Which insurance scheme covers this farm?
-                      </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <label
-                          className={`p-3 rounded-xl border-2 cursor-pointer transition flex items-start gap-2.5 ${
-                            watch("insurance_scheme") === "PMFBY"
-                              ? "bg-[#E8F5E9] border-[#2E7D32]"
-                              : "bg-[#F7F9F5] border-[#E5EBE3] hover:border-[#E5EBE3]"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            value="PMFBY"
-                            {...register("insurance_scheme")}
-                            className="mt-0.5 accent-emerald-500"
-                          />
-                          <div>
-                            <p className="text-sm font-bold text-[#1B5E20]">PMFBY</p>
-                            <p className="text-xs text-[#5B6B5B]">Crop Insurance</p>
-                          </div>
-                        </label>
-
-                        <label
-                          className={`p-3 rounded-xl border-2 cursor-pointer transition flex items-start gap-2.5 ${
-                            watch("insurance_scheme") === "RWBCIS"
-                              ? "bg-[#E8F5E9] border-[#2E7D32]"
-                              : "bg-[#F7F9F5] border-[#E5EBE3] hover:border-[#E5EBE3]"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            value="RWBCIS"
-                            {...register("insurance_scheme")}
-                            className="mt-0.5 accent-emerald-500"
-                          />
-                          <div>
-                            <p className="text-sm font-bold text-[#1B5E20]">RWBCIS</p>
-                            <p className="text-xs text-[#5B6B5B]">Weather-Based Insurance</p>
-                          </div>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-[#1B5E20] mb-1">Insurance Policy Number</label>
-                        <input
-                          {...register("insurance_policy_number")}
-                          placeholder="e.g. INS-772819"
-                          className="w-full bg-[#F7F9F5] border border-[#E5EBE3]/80 rounded-lg px-3 py-2 text-xs text-[#374151] placeholder-[#6B7280] font-mono"
-                        />
-                        {errors.insurance_policy_number && (
-                          <p className="text-red-400 text-[10px] mt-0.5">{errors.insurance_policy_number.message}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="block text-xs text-[#1B5E20] mb-1">Season</label>
-                        <select
-                          {...register("season")}
-                          className="w-full bg-[#F7F9F5] border border-[#E5EBE3]/80 rounded-lg px-3 py-2 text-xs text-[#374151]"
-                        >
-                          <option value="Kharif">Kharif (Monsoon)</option>
-                          <option value="Rabi">Rabi (Winter)</option>
-                          <option value="Zaid">Zaid (Summer)</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Expandable Insurance Details */}
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setShowInsuranceDetails(!showInsuranceDetails)}
-                        className="text-xs text-[#5B6B5B] hover:text-[#1B5E20] underline flex items-center gap-1 font-semibold"
-                      >
-                        {showInsuranceDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        {showInsuranceDetails ? "Hide insurance details" : "View insurance details"}
-                      </button>
-
-                      {showInsuranceDetails && (
-                        <div className="mt-2.5 p-3 bg-[#F7F9F5] border border-[#E5EBE3] rounded-lg text-xs space-y-1.5 text-[#1B5E20]">
-                          <p><span className="text-[#2E7D32] font-bold">Scheme Selected:</span> {watch("insurance_scheme") === "PMFBY" ? "Pradhan Mantri Fasal Bima Yojana" : "Restructured Weather Based Crop Insurance Scheme"}</p>
-                          <p><span className="text-[#2E7D32] font-bold">Sum Insured Estimate:</span> ₹1,20,000 / hectare</p>
-                          <p><span className="text-[#2E7D32] font-bold">Coverage Period:</span> Kharif Season 2026 (Active)</p>
-                          {watch("insurance_scheme") === "PMFBY" ? (
-                            <p><span className="text-[#2E7D32] font-bold">Coverage Provisions:</span> Standing Crop / Yield Loss, Prevented Sowing, Localized Calamity, Mid-Season Adversity, Post-Harvest Loss (Available during claim filing).</p>
-                          ) : (
-                            <p><span className="text-[#2E7D32] font-bold">Weather Protection:</span> Automatic weather-index monitoring active for rainfall, temperature, and wind anomalies.</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Cascading Location Selection */}
-                  <div className="bg-[#F7F9F5] border border-[#E5EBE3] rounded-xl p-4 space-y-3">
-                    <h3 className="text-xs font-bold text-[#5B6B5B] tracking-wider uppercase">Insured Land Location</h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-[#1B5E20] mb-1">State</label>
-                        <select
-                          value={stateVal}
-                          onChange={handleStateChange}
-                          className="w-full bg-[#F7F9F5] border border-[#E5EBE3]/80 rounded-lg px-3 py-2 text-xs text-[#374151]"
-                        >
-                          {Object.keys(INDIA_LOCATION_DATA).map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs text-[#1B5E20] mb-1">District</label>
-                        <select
-                          value={districtVal}
-                          onChange={handleDistrictChange}
-                          className="w-full bg-[#F7F9F5] border border-[#E5EBE3]/80 rounded-lg px-3 py-2 text-xs text-[#374151]"
-                        >
-                          {availableDistricts.map((d) => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-[#1B5E20] mb-1">Taluka / Tehsil</label>
-                        <select
-                          value={talukaVal}
-                          onChange={handleTalukaChange}
-                          className="w-full bg-[#F7F9F5] border border-[#E5EBE3]/80 rounded-lg px-3 py-2 text-xs text-[#374151]"
-                        >
-                          {availableTalukas.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs text-[#1B5E20] mb-1">Village</label>
-                        <input
-                          {...register("village")}
-                          placeholder="e.g. Nagalur"
-                          className="w-full bg-[#F7F9F5] border border-[#E5EBE3]/80 rounded-lg px-3 py-2 text-xs text-[#374151] placeholder-[#6B7280]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const valid = await trigger();
-                      if (valid) setActiveStep(2);
-                    }}
-                    className="w-full py-3 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-lg text-base"
-                  >
-                    NEXT: WHERE IS YOUR FIELD? <ArrowRight className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 2: WHERE IS YOUR FIELD? (OPTION A vs OPTION B) */}
-          {activeStep === 2 && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="bg-white border border-[#E5EBE3] rounded-2xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-5">
-                <h2 className="text-xl font-bold text-[#1B5E20] border-b border-[#E5EBE3]/80 pb-3">
-                  WHERE IS YOUR FIELD?
-                </h2>
-
-                <p className="text-[#1B5E20] text-sm">
-                  Select how you want to locate your field on satellite imagery.
-                </p>
-
-                <div className="space-y-4">
-                  {/* OPTION A: I'M AT MY FIELD */}
-                  <button
-                    type="button"
-                    onClick={handleSelectAtFieldChoice}
-                    disabled={gpsLoading}
-                    className="w-full p-5 bg-[#F7F9F5] hover:bg-[#E8F5E9] border-2 border-emerald-600 rounded-2xl text-left transition flex items-start gap-4 shadow-lg group"
-                  >
-                    <div className="p-3 bg-blue-600/30 border border-blue-400 rounded-xl text-2xl shrink-0">
-                      📍
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="text-base font-bold text-[#1B5E20] transition">
-                        I'M AT MY FIELD
-                      </h3>
-                      <p className="text-xs text-[#5B6B5B]">
-                        Use your current GPS location to find your field on satellite imagery.
-                      </p>
-                    </div>
-                  </button>
-
-                  {/* OPTION B: MY FIELD IS SOMEWHERE ELSE */}
-                  <button
-                    type="button"
-                    onClick={handleSelectSomewhereElseChoice}
-                    className="w-full p-5 bg-[#F7F9F5] hover:bg-[#E8F5E9] border-2 border-emerald-600 rounded-2xl text-left transition flex items-start gap-4 shadow-lg group"
-                  >
-                    <div className="p-3 bg-[#E8F5E9] border border-[#2E7D32]/30 rounded-xl text-2xl shrink-0">
-                      🗺️
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="text-base font-bold text-[#1B5E20] transition">
-                        MY FIELD IS SOMEWHERE ELSE
-                      </h3>
-                      <p className="text-xs text-[#5B6B5B]">
-                        Find your field by searching or navigating the map (no GPS required).
-                      </p>
-                    </div>
-                  </button>
-                </div>
-
-                <div className="p-3 bg-white border border-[#E5EBE3] rounded-xl text-xs text-[#5B6B5B] italic">
-                  💡 You can register land even if you are not currently at the field.
-                </div>
-
-                {gpsError && (
-                  <div className="p-3 bg-red-950/80 border border-red-700/80 rounded-xl text-red-200 text-xs flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-                    <span>{gpsError}</span>
-                  </div>
-                )}
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(1)}
-                    className="px-4 py-3 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-bold rounded-xl transition flex items-center gap-1"
-                  >
-                    <ArrowLeft className="w-4 h-4" /> Back to Details
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 3: FIND YOUR FIELD */}
-          {activeStep === 3 && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="bg-white border border-[#E5EBE3] rounded-2xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-4">
-                <h2 className="text-xl font-bold text-[#1B5E20] flex items-center gap-2 border-b border-[#E5EBE3]/80 pb-3">
-                  <Globe className="w-5 h-5 text-[#5B6B5B]" /> STEP 3 — FIND YOUR FIELD
-                </h2>
-
-                <p className="text-[#1B5E20] text-sm">
-                  {locationChoice === "at_field"
-                    ? "Your current GPS location has been loaded on the map."
-                    : "Search or navigate the map to find your insured plot."}
-                </p>
-
-                <div className="p-4 bg-white border border-[#E5EBE3] rounded-xl space-y-2 text-xs">
-                  <p className="text-[#1B5E20] font-bold">Location Summary:</p>
-                  <p className="text-[#5B6B5B]">Insured Area: {villageVal}, {districtVal}, {stateVal}</p>
-                  {farmerCurrentLocation && (
-                    <p className="text-blue-700">
-                      📍 Your Current Location: Captured ({farmerCurrentLocation.accuracy}m accuracy)
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(2)}
-                    className="px-4 py-3 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-bold rounded-xl transition flex items-center gap-1"
-                  >
-                    <ArrowLeft className="w-4 h-4" /> Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(4)}
-                    className="flex-1 py-3 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-lg text-base"
-                  >
-                    NEXT: MARK & DRAW FIELD <ArrowRight className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 4: MARK & DRAW FIELD */}
-          {activeStep === 4 && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="bg-white border border-[#E5EBE3] rounded-2xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-4">
-                <h2 className="text-xl font-bold text-[#1B5E20] flex items-center gap-2 border-b border-[#E5EBE3]/80 pb-3">
-                  <LandPlot className="w-5 h-5 text-[#5B6B5B]" /> STEP 4 — MARK & DRAW FIELD
-                </h2>
-
-                <div className="bg-white border border-[#E5EBE3] rounded-xl p-4 space-y-2">
-                  <p className="font-bold text-[#1B5E20] text-base">📌 Is this your field?</p>
-                  <p className="text-[#1B5E20] text-xs">
-                    Tap around the edges of your field plot. The land center pin will be positioned automatically.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={handlePlacePinInsideField}
-                    className="py-3 px-4 bg-[#FFF8E7] hover:bg-[#FFF3D6] border border-[#F1C40F] text-[#B45309] font-bold rounded-xl transition flex items-center justify-center gap-2 text-sm shadow"
-                  >
-                    📌 PLACE PIN INSIDE FIELD
-                  </button>
-
-                  <button
-                    type="button"
-                    className="py-3 px-4 bg-[#E8F5E9] border border-[#2E7D32]/30 text-[#1B5E20] font-bold rounded-xl flex items-center justify-center gap-2 text-sm shadow cursor-default"
-                  >
-                    ✏️ TAP MAP TO DRAW
-                  </button>
-                </div>
-
-                {/* Controls (Undo, Clear) */}
-                <div className="bg-[#F7F9F5] border border-[#E5EBE3] rounded-xl p-4 space-y-3">
-                  <div className="text-xs text-[#5B6B5B] font-semibold space-y-1">
-                    <p>• Tap map once = add boundary point</p>
-                    <p>• Drag point = move position</p>
-                    <p>• Undo = remove last point</p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setPoints(points.slice(0, -1))}
-                      disabled={points.length === 0}
-                      className="px-3 py-2 bg-white hover:bg-[#F7F9F5] disabled:opacity-40 text-[#374151] text-xs font-bold rounded-lg border border-[#E5EBE3] transition flex items-center gap-1"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" /> Undo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPoints([])}
-                      disabled={points.length === 0}
-                      className="px-3 py-2 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 text-xs font-bold rounded-lg border border-red-200 transition flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Clear
-                    </button>
-                  </div>
-                </div>
-
-                {/* Validation Prompts */}
-                {points.length > 0 && points.length < 3 && (
-                  <p className="text-amber-800 text-xs bg-[#FFF8E7] p-2.5 rounded-lg border border-[#F1C40F]">
-                    Please mark at least 3 points around your field.
-                  </p>
-                )}
-
-                {isSelfIntersecting && (
-                  <p className="text-red-700 text-xs bg-red-50 p-2.5 rounded-lg border border-red-200">
-                    ⚠️ Some boundary lines cross each other. Please adjust the points.
-                  </p>
-                )}
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(3)}
-                    className="px-4 py-3 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-bold rounded-xl transition flex items-center gap-1"
-                  >
-                    <ArrowLeft className="w-4 h-4" /> Back
-                  </button>
-                  <button
-                    type="button"
-                    disabled={points.length < 3 || isSelfIntersecting}
-                    onClick={handleProceedToLandCheck}
-                    className="flex-1 py-3 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-40 text-white font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-lg text-base"
-                  >
-                    ✓ DONE <ArrowRight className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 5: AUTOMATIC LAND CHECK */}
-          {activeStep === 5 && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="bg-white border border-[#E5EBE3] rounded-2xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-4">
-                <h2 className="text-xl font-bold text-[#1B5E20] flex items-center gap-2 border-b border-[#E5EBE3]/80 pb-3">
-                  <ShieldCheck className="w-5 h-5 text-[#5B6B5B]" /> STEP 5 — AUTOMATIC LAND CHECK
-                </h2>
-
-                {/* Result Status Banner */}
-                {isLandCheckValid ? (
-                  <div className="bg-[#E8F5E9] border-2 border-[#2E7D32] rounded-2xl p-5 space-y-3 shadow-xl">
-                    <div className="flex items-center gap-2 text-[#1B5E20] font-bold text-lg border-b border-[#E5EBE3]/80 pb-2">
-                      <CheckCircle2 className="w-6 h-6 text-[#5B6B5B]" /> YOUR FIELD LOOKS GOOD
-                    </div>
-
-                    <div className="space-y-1">
-                      <p className="text-xs text-[#5B6B5B] font-bold uppercase tracking-wider">FIELD AREA</p>
-                      <p className="text-3xl font-extrabold text-[#1B5E20]">
-                        {calculatedArea} <span className="text-lg text-[#5B6B5B] font-medium">hectares</span>
-                      </p>
-                      <p className="text-[#1B5E20] text-sm font-medium">
-                        ({calculateAreaAcres(calculatedArea)} acres)
-                      </p>
-                    </div>
-
-                    {/* Distance Status Badge (Informative badge, DOES NOT block) */}
-                    {distanceEval.isAway && (
-                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-xs flex items-center gap-2 font-medium">
-                        <span>{distanceEval.message}</span>
-                      </div>
-                    )}
-
-                    {/* Simple Checklist */}
-                    <div className="pt-2 border-t border-[#E5EBE3]/80 space-y-2 text-xs text-[#1B5E20]">
-                      <div className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-[#5B6B5B]" /> Location found & mapped
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-[#5B6B5B]" /> Field boundary added
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-[#5B6B5B]" /> No conflict with registered fields detected
-                      </div>
-
-                      <div className="pt-1 flex items-center justify-between text-amber-800">
-                        <span className="flex items-center gap-1.5 font-semibold">
-                          🟡 Official land record check may still be required
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowWhyPending(!showWhyPending)}
-                          className="text-[11px] underline text-amber-800 hover:text-amber-900"
-                        >
-                          Why is this pending?
-                        </button>
-                      </div>
-
-                      {showWhyPending && (
-                        <div className="p-3 bg-[#FFF8E7] border border-[#F1C40F] rounded-xl text-amber-900 text-xs leading-relaxed space-y-1">
-                          <p>
-                            Your location and field boundary have been recorded. Official land ownership and parcel boundaries may need to be checked against government land records.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-red-50 border border-red-200 rounded-2xl p-5 space-y-2 text-red-700 text-xs">
-                    <p className="font-bold text-sm text-red-800 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4" /> Please resolve the following land check issues:
-                    </p>
-                    {!isPolygonClosed && <p>• Please draw around the complete field (minimum 3 points).</p>}
-                    {isSelfIntersecting && <p>• Some boundary lines cross each other. Please adjust points.</p>}
-                    {hasOverlap && <p>• ⚠️ This field appears to overlap another registered field.</p>}
-                  </div>
-                )}
-
-                {/* Expandable Technical Details */}
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowTechnicalDetails(!showTechnicalDetails)}
-                    className="text-xs text-[#5B6B5B] hover:text-[#1B5E20] underline flex items-center gap-1 font-semibold"
-                  >
-                    {showTechnicalDetails ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    {showTechnicalDetails ? "Hide technical details" : "View technical details"}
-                  </button>
-
-                  {showTechnicalDetails && (
-                    <div className="mt-3 p-4 bg-white border border-[#E5EBE3] rounded-xl text-xs space-y-2 font-mono text-[#5B6B5B]">
-                      <p>Farmer Current GPS: {farmerCurrentLocation?.latitude ? `${farmerCurrentLocation.latitude.toFixed(6)}, ${farmerCurrentLocation.longitude?.toFixed(6)}` : "Not Captured / Away"}</p>
-                      <p>Insured Farm Location: {insuredFarmLocation ? `${insuredFarmLocation[0].toFixed(6)}, ${insuredFarmLocation[1].toFixed(6)}` : "None"}</p>
-                      <p>Boundary Points: {points.length}</p>
-                      <p>Distance (GPS to Farm): {distanceEval.distanceMeters !== null ? `${distanceEval.distanceMeters}m` : "N/A"}</p>
-                      <p>Verification Status: PENDING_OFFICIAL_VERIFICATION</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(4)}
-                    className="px-4 py-3 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-bold rounded-xl transition flex items-center gap-1"
-                  >
-                    <ArrowLeft className="w-4 h-4" /> Edit Boundary
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!isLandCheckValid}
-                    onClick={() => setActiveStep(6)}
-                    className="flex-1 py-3 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-40 text-white font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-lg text-base"
-                  >
-                    NEXT: REVIEW & SUBMIT <ArrowRight className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 6: REVIEW & SUBMIT */}
-          {activeStep === 6 && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              <div className="bg-white border border-[#E5EBE3] rounded-2xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-4">
-                <h2 className="text-xl font-bold text-[#1B5E20] flex items-center gap-2 border-b border-[#E5EBE3]/80 pb-3">
-                  🔍 REVIEW MY FARM
-                </h2>
-
-                <div className="bg-white border border-[#E5EBE3] rounded-xl p-5 space-y-3 text-sm">
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Farm Name:</span>
-                    <span className="font-bold text-[#1B5E20]">{watch("name")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Crop:</span>
-                    <span className="text-[#1B5E20] font-medium">{watch("crop_type")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Sowing Date:</span>
-                    <span className="text-[#1B5E20] font-medium">{watch("sowing_date")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Village:</span>
-                    <span className="text-[#1B5E20] font-medium">{villageVal}, {districtVal}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Land Record ID:</span>
-                    <span className="font-mono text-[#1B5E20]">{watch("khasra_number")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Insurance Policy:</span>
-                    <span className="font-mono text-[#1B5E20]">{watch("insurance_policy_number")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-[#E5EBE3]/60 pb-2">
-                    <span className="text-[#5B6B5B]">Field Area:</span>
-                    <span className="font-bold text-[#1B5E20]">{calculatedArea} ha ({calculateAreaAcres(calculatedArea)} acres)</span>
-                  </div>
-
-                  <div className="pt-2 text-xs text-[#1B5E20] space-y-1">
-                    <p className="flex items-center gap-1.5"><Check className="w-4 h-4 text-[#5B6B5B]" /> Insured land location captured</p>
-                    <p className="flex items-center gap-1.5"><Check className="w-4 h-4 text-[#5B6B5B]" /> Field boundary captured</p>
-                    <p className="flex items-center gap-1.5"><Check className="w-4 h-4 text-[#5B6B5B]" /> Land check completed</p>
-                  </div>
-
-                  <div className="pt-2 flex justify-between items-center border-t border-[#E5EBE3]/80">
-                    <span className="text-[#5B6B5B] text-xs">Status:</span>
-                    <span className="px-3 py-1 bg-[#FFF8E7] border border-[#F1C40F] text-[#B45309] text-xs font-semibold rounded-full">
-                      🟡 Official verification pending
-                    </span>
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-[#2E7D32] italic bg-[#F7F9F5] p-3 rounded-lg border border-[#E5EBE3]/60">
-                  "GPS and satellite imagery are used to identify the selected agricultural plot. Legal ownership and official parcel boundaries must be verified using applicable land records."
-                </p>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(5)}
-                    className="px-4 py-3 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-bold rounded-xl transition flex items-center gap-1"
-                  >
-                    ← EDIT
-                  </button>
-                  <button
-                    type="button"
-                    disabled={createFarmMutation.isPending}
-                    onClick={onConfirmSubmit}
-                    className="flex-1 py-3 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-lg text-base"
-                  >
-                    {createFarmMutation.isPending ? "Submitting..." : "✓ SUBMIT FARM"}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-        </div>
-
-        {/* RIGHT COLUMN: SATELLITE MAP INTERACTION VIEW */}
-        <div className="lg:col-span-6 space-y-6">
-          <div className="bg-white border border-[#E5EBE3] rounded-2xl p-4 shadow-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#1B5E20] flex items-center gap-2">
-                <LandPlot className="w-4 h-4 text-[#5B6B5B]" /> Satellite Boundary View
-              </h3>
-              <span className="text-xs text-[#5B6B5B] font-mono">Esri Satellite</span>
+      <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Map first on small screens, right column on desktop */}
+        <div className="order-first lg:order-last lg:col-span-7">
+          <div className="bg-white border border-[#E5EBE3] rounded-md p-3">
+            <div className="flex items-center justify-between pb-2">
+              <h2 className="text-sm font-semibold text-[#1B5E20] flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-[#5B6B5B]" /> Farm on the map
+              </h2>
+              <span className="text-[11px] text-[#5B6B5B]">
+                {points.length > 0 ? `${points.length} boundary points` : "No boundary yet"}
+              </span>
             </div>
-
             <MapComponent
               points={points}
               setPoints={setPoints}
-              existingFarms={farmsList}
+              existingFarms={farms}
               onLocationSelect={handleLocationSelect}
-              targetLocationQuery={locationQuery}
-              targetCoordinates={targetCoords}
               farmerCurrentLocation={farmerCurrentLocation}
               insuredFarmLocation={insuredFarmLocation}
               setInsuredFarmLocation={setInsuredFarmLocation}
-              mode={activeStep === 2 || activeStep === 3 ? "mark" : activeStep === 4 ? "draw" : "view"}
-              locationOption={locationChoice || "at_field"}
+              onGpsLocated={setFarmerCurrentLocation}
+              mode={mapMode}
               isSelfIntersecting={isSelfIntersecting}
               hasOverlap={hasOverlap}
               activeStep={activeStep}
             />
           </div>
         </div>
-      </div>
 
-      {/* REGISTERED FARM CARDS LIST */}
-      <div className="max-w-7xl mx-auto space-y-4 pt-6">
-        <h2 className="text-2xl font-extrabold text-[#1B5E20] flex items-center gap-2">
-          🌾 Registered Farm Boundaries ({farmsList.length})
-        </h2>
+        <div className="lg:col-span-5 space-y-4">
+          {/* STEP 1 */}
+          {activeStep === 1 && (
+            <div className="bg-white border border-[#E5EBE3] rounded-md p-5 space-y-4">
+              <h2 className="text-lg font-semibold text-[#1B5E20] border-b border-[#E5EBE3] pb-2">
+                Step 1. Find your field
+              </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {farmsList.map((farm) => (
-            <motion.div
-              key={`farm-card-${farm.id}`}
-              whileHover={{ y: -4 }}
-              className="bg-white border border-[#E5EBE3]/80 rounded-2xl p-5 space-y-4 shadow-xl flex flex-col justify-between"
+              <ul className="text-sm text-[#374151] space-y-2">
+                <li className="flex gap-2">
+                  <span className="text-[#2E7D32] font-bold">1</span>
+                  <span>Type your village, taluka or district in the search box on the map.</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-[#2E7D32] font-bold">2</span>
+                  <span>Zoom in until you can see the field, then tap once inside it. The pin marks the field centre.</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-[#2E7D32] font-bold">3</span>
+                  <span>If you are at the field, use the crosshair button to centre the map on your location.</span>
+                </li>
+              </ul>
+
+              <div className="border border-[#E5EBE3] rounded-md p-3 text-xs">
+                <p className="font-semibold text-[#1B5E20] pb-1">Detected location</p>
+                {location.village || location.district || location.state ? (
+                  <p className="text-[#374151]">
+                    {[location.village, location.taluka, location.district, location.state].filter(Boolean).join(", ")}
+                  </p>
+                ) : (
+                  <p className="text-[#5B6B5B]">
+                    Not detected yet. Tap the field on the map and the village and district are filled in for you.
+                  </p>
+                )}
+                {farmerCurrentLocation?.accuracy && (
+                  <p className="text-[#5B6B5B] pt-1">
+                    Your GPS position was read with about {farmerCurrentLocation.accuracy} m accuracy.
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={!insuredFarmLocation}
+                onClick={() => setActiveStep(2)}
+                className="w-full py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-40 text-white font-semibold rounded-md transition flex items-center justify-center gap-2"
+              >
+                {insuredFarmLocation ? "Next: draw the boundary" : "Tap your field on the map to continue"}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* STEP 2 */}
+          {activeStep === 2 && (
+            <div className="bg-white border border-[#E5EBE3] rounded-md p-5 space-y-4">
+              <h2 className="text-lg font-semibold text-[#1B5E20] border-b border-[#E5EBE3] pb-2">
+                Step 2. Draw the boundary
+              </h2>
+
+              <p className="text-sm text-[#374151]">
+                Tap each corner of the field, one after another, until you are back at the start. Drag a corner to move it.
+                Tap a corner again to remove it.
+              </p>
+
+              <div className="flex items-end justify-between bg-[#F7F9F5] border border-[#E5EBE3] rounded-md p-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-[#5B6B5B] font-semibold">Field area</p>
+                  <p className="text-2xl font-bold text-[#1B5E20]">
+                    {areaHa > 0 ? areaHa.toFixed(2) : "-"}{" "}
+                    <span className="text-sm font-medium text-[#5B6B5B]">hectares</span>
+                  </p>
+                  <p className="text-xs text-[#5B6B5B]">{areaHa > 0 ? `${areaAcres} acres` : "Draw at least 3 corners"}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPoints(points.slice(0, -1))}
+                    disabled={points.length === 0}
+                    className="px-3 py-1.5 bg-white hover:bg-[#F7F9F5] disabled:opacity-40 text-[#374151] text-xs font-semibold rounded-md border border-[#E5EBE3] flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Undo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPoints([])}
+                    disabled={points.length === 0}
+                    className="px-3 py-1.5 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 text-xs font-semibold rounded-md border border-red-200 flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Clear
+                  </button>
+                </div>
+              </div>
+
+              {points.length > 0 && points.length < 3 && (
+                <p className="text-xs text-[#B45309] bg-[#FFF8E7] border border-[#F1C40F] rounded-md p-2.5">
+                  Add {3 - points.length} more corner{3 - points.length === 1 ? "" : "s"}.
+                </p>
+              )}
+
+              {isSelfIntersecting && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  Two boundary lines cross each other. Move or remove a corner so the outline does not fold over itself.
+                </p>
+              )}
+
+              {isTooSmall && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  This boundary is only {areaHa.toFixed(2)} hectares, which is too small for a field. Zoom out a little and
+                  draw the whole plot.
+                </p>
+              )}
+
+              {isTooLarge && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  This boundary covers {areaHa.toFixed(2)} hectares, which is larger than a single plot can be. Zoom in on
+                  the map until the field fills the screen, then draw it again.
+                </p>
+              )}
+
+              {hasOverlap && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  This boundary overlaps a field you have already registered. Adjust the outline, or check whether you are
+                  registering the same plot twice.
+                </p>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(1)}
+                  className="px-4 py-2.5 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-semibold rounded-md flex items-center gap-1"
+                >
+                  <ArrowLeft className="w-4 h-4" /> Back
+                </button>
+                <button
+                  type="button"
+                  disabled={!canDraw}
+                  onClick={() => setActiveStep(3)}
+                  className="flex-1 py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-40 text-white font-semibold rounded-md flex items-center justify-center gap-2"
+                >
+                  Next: crop and details <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3 */}
+          {activeStep === 3 && (
+            <form
+              onSubmit={handleSubmit((values) => createFarmMutation.mutate(values))}
+              className="bg-white border border-[#E5EBE3] rounded-md p-5 space-y-4"
             >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between">
-                  <h3 className="text-lg font-bold text-[#1B5E20] flex items-center gap-2">
-                    🌾 {farm.name}
-                  </h3>
-                  <span className="px-2.5 py-0.5 bg-[#E8F5E9] border border-[#2E7D32]/30 text-[#1B5E20] text-xs font-semibold rounded-full">
-                    {farm.crop_type}
-                  </span>
-                </div>
+              <h2 className="text-lg font-semibold text-[#1B5E20] border-b border-[#E5EBE3] pb-2">
+                Step 3. Crop and details
+              </h2>
 
-                <div className="space-y-1.5 text-xs text-[#1B5E20]">
-                  <p>📍 Location: <span className="text-[#374151] font-medium">{farm.village}, {farm.district}</span></p>
-                  <p>📐 Area: <span className="text-[#5B6B5B] font-bold">{farm.area_hectares} hectares</span> ({calculateAreaAcres(farm.area_hectares || 0)} acres)</p>
-                  <p>🧾 Land Record: <span className="font-mono text-[#374151]">{farm.khasra_number || "223/4"}</span></p>
-                  <p>🛡 Insurance Scheme: <span className="font-bold text-[#374151]">{(farm as any).insurance_scheme || "PMFBY"}</span></p>
-                  <p>📄 Policy Number: <span className="font-mono text-[#374151]">{farm.insurance_policy_number || "INS-772819"}</span></p>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="border border-[#E5EBE3] rounded-md p-2.5">
+                  <p className="text-[#5B6B5B] uppercase tracking-wide text-[10px] font-semibold">Area</p>
+                  <p className="text-[#1B5E20] font-bold text-sm">
+                    {areaHa.toFixed(2)} ha <span className="font-normal text-[#5B6B5B]">({areaAcres} acres)</span>
+                  </p>
                 </div>
-
-                <div className="pt-1 flex flex-wrap gap-1.5">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#E8F5E9] border border-[#2E7D32]/30 text-[#1B5E20] text-xs font-semibold rounded-full">
-                    🟢 Active Policy
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#FFF8E7] border border-[#F1C40F] text-[#B45309] text-xs font-semibold rounded-full">
-                    🟡 Pending Official Verification
-                  </span>
+                <div className="border border-[#E5EBE3] rounded-md p-2.5">
+                  <p className="text-[#5B6B5B] uppercase tracking-wide text-[10px] font-semibold">Boundary</p>
+                  <p className="text-[#1B5E20] font-semibold text-sm flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5" /> {points.length} corners
+                  </p>
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2 border-t border-[#E5EBE3]/60">
+              <div>
+                <label htmlFor="farm-name" className="block text-sm font-semibold text-[#1B5E20] mb-1">
+                  Farm name
+                </label>
+                <input
+                  id="farm-name"
+                  {...register("name")}
+                  placeholder="For example: North paddy field"
+                  className="w-full bg-white border border-[#E5EBE3] rounded-md px-3 py-2 text-sm text-[#374151] focus:outline-none focus:border-[#2E7D32]"
+                />
+                <p className="text-[11px] text-[#5B6B5B] mt-1">Any name you recognise this plot by.</p>
+                {errors.name && <p className="text-red-600 text-xs mt-1">{errors.name.message}</p>}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="farm-crop" className="block text-sm font-semibold text-[#1B5E20] mb-1">
+                    Crop grown
+                  </label>
+                  <select
+                    id="farm-crop"
+                    {...register("crop_type")}
+                    className="w-full bg-white border border-[#E5EBE3] rounded-md px-3 py-2 text-sm text-[#374151] focus:outline-none focus:border-[#2E7D32]"
+                  >
+                    {CROPS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="farm-sowing" className="block text-sm font-semibold text-[#1B5E20] mb-1">
+                    Sowing date
+                  </label>
+                  <input
+                    id="farm-sowing"
+                    type="date"
+                    max={todayISO()}
+                    {...register("sowing_date")}
+                    className="w-full bg-white border border-[#E5EBE3] rounded-md px-3 py-2 text-sm text-[#374151] focus:outline-none focus:border-[#2E7D32]"
+                  />
+                  {errors.sowing_date && <p className="text-red-600 text-xs mt-1">{errors.sowing_date.message}</p>}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="farm-khasra" className="block text-sm font-semibold text-[#1B5E20] mb-1">
+                  Land record number <span className="font-normal text-[#5B6B5B]">(optional)</span>
+                </label>
+                <input
+                  id="farm-khasra"
+                  {...register("khasra_number")}
+                  placeholder="Khasra, survey or patta number"
+                  className="w-full bg-white border border-[#E5EBE3] rounded-md px-3 py-2 text-sm font-mono text-[#374151] focus:outline-none focus:border-[#2E7D32]"
+                />
+                <p className="text-[11px] text-[#5B6B5B] mt-1">
+                  The number printed on your land document. Leave it blank if the document is not with you, an officer can
+                  add it during verification.
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="farm-scheme" className="block text-sm font-semibold text-[#1B5E20] mb-1">
+                  Insurance scheme <span className="font-normal text-[#5B6B5B]">(optional)</span>
+                </label>
+                <select
+                  id="farm-scheme"
+                  {...register("insurance_scheme")}
+                  className="w-full bg-white border border-[#E5EBE3] rounded-md px-3 py-2 text-sm text-[#374151] focus:outline-none focus:border-[#2E7D32]"
+                >
+                  <option value="NONE">Not enrolled yet</option>
+                  <option value="PMFBY">PMFBY - Pradhan Mantri Fasal Bima Yojana</option>
+                  <option value="RWBCIS">RWBCIS - Restructured Weather Based Crop Insurance</option>
+                </select>
+                <p className="text-[11px] text-[#5B6B5B] mt-1">
+                  {scheme === "PMFBY"
+                    ? "Covers yield loss from non-preventable natural risks for the notified crop, as defined in the scheme."
+                    : scheme === "RWBCIS"
+                    ? "Pays when a weather index for the area, such as rainfall or temperature, crosses the notified trigger."
+                    : "You can register the plot now and enrol in a scheme later."}
+                </p>
+              </div>
+
+              {scheme !== "NONE" && (
+                <div>
+                  <label htmlFor="farm-policy" className="block text-sm font-semibold text-[#1B5E20] mb-1">
+                    Policy number <span className="font-normal text-[#5B6B5B]">(optional)</span>
+                  </label>
+                  <input
+                    id="farm-policy"
+                    {...register("insurance_policy_number")}
+                    placeholder="From your policy document"
+                    className="w-full bg-white border border-[#E5EBE3] rounded-md px-3 py-2 text-sm font-mono text-[#374151] focus:outline-none focus:border-[#2E7D32]"
+                  />
+                </div>
+              )}
+
+              <div className="border border-[#E5EBE3] rounded-md p-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-[#1B5E20]">Village and district</p>
+                  <button
+                    type="button"
+                    onClick={() => setLocationEdited((v) => !v)}
+                    className="text-xs text-[#2E7D32] underline"
+                  >
+                    {locationEdited ? "Done" : "Correct it"}
+                  </button>
+                </div>
+                {locationEdited ? (
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    {(
+                      [
+                        ["village", "Village"],
+                        ["taluka", "Taluka"],
+                        ["district", "District"],
+                        ["state", "State"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <div key={key}>
+                        <label className="block text-[11px] text-[#5B6B5B] mb-0.5">{label}</label>
+                        <input
+                          value={location[key]}
+                          onChange={(e) => setLocation({ ...location, [key]: e.target.value })}
+                          className="w-full bg-white border border-[#E5EBE3] rounded-md px-2 py-1.5 text-xs text-[#374151]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#374151] pt-1">
+                    {[location.village, location.taluka, location.district, location.state].filter(Boolean).join(", ") ||
+                      "Not detected from the map. Use 'Correct it' to type the location."}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-[11px] text-[#5B6B5B] bg-[#F7F9F5] border border-[#E5EBE3] rounded-md p-3">
+                The boundary you drew is saved as the farm location. Land ownership is verified separately against official
+                land records, so the farm is marked pending until that check is done.
+              </div>
+
+              {submitError && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {submitError}
+                </p>
+              )}
+
+              <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedFarm3D(farm);
-                    setIs3DModalOpen(true);
-                  }}
-                  className="flex-1 py-2 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] text-xs font-bold rounded-lg transition flex items-center justify-center gap-1"
+                  onClick={() => setActiveStep(2)}
+                  className="px-4 py-2.5 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] font-semibold rounded-md flex items-center gap-1"
                 >
-                  <Eye className="w-3.5 h-3.5 text-[#5B6B5B]" /> View Farm
+                  <ArrowLeft className="w-4 h-4" /> Back
                 </button>
                 <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedFarm3D(farm);
-                    setIs3DModalOpen(true);
-                  }}
-                  className="flex-1 py-2 bg-white hover:bg-[#F7F9F5] border border-[#2E7D32] text-[#1B5E20] text-xs font-bold rounded-lg transition flex items-center justify-center gap-1"
+                  type="submit"
+                  disabled={createFarmMutation.isPending || !canDraw}
+                  className="flex-1 py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-40 text-white font-semibold rounded-md flex items-center justify-center gap-2"
                 >
-                  <Box className="w-3.5 h-3.5" /> View Evidence
+                  {createFarmMutation.isPending ? (
+                    "Saving..."
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" /> Register farm
+                    </>
+                  )}
                 </button>
               </div>
-            </motion.div>
-          ))}
+            </form>
+          )}
+
+          {/* SUCCESS */}
+          {activeStep === 4 && submittedFarm && (
+            <div className="bg-white border border-[#E5EBE3] rounded-md p-5 space-y-4">
+              <div className="flex items-start gap-3 border-b border-[#E5EBE3] pb-3">
+                <CheckCircle2 className="w-8 h-8 text-[#2E7D32] shrink-0" />
+                <div>
+                  <h2 className="text-lg font-semibold text-[#1B5E20]">Farm registered</h2>
+                  <p className="text-xs text-[#5B6B5B]">
+                    Farm #{submittedFarm.id} is saved. Satellite monitoring for this boundary starts with the next imagery
+                    update.
+                  </p>
+                </div>
+              </div>
+
+              <dl className="text-sm divide-y divide-[#E5EBE3]">
+                <div className="flex justify-between py-2">
+                  <dt className="text-[#5B6B5B]">Name</dt>
+                  <dd className="font-semibold text-[#1B5E20]">{submittedFarm.name}</dd>
+                </div>
+                <div className="flex justify-between py-2">
+                  <dt className="text-[#5B6B5B]">Crop</dt>
+                  <dd className="text-[#1B5E20]">{submittedFarm.crop_type}</dd>
+                </div>
+                <div className="flex justify-between py-2">
+                  <dt className="text-[#5B6B5B]">Area</dt>
+                  <dd className="text-[#1B5E20] font-medium">
+                    {(submittedFarm.area_hectares ?? 0).toFixed(2)} ha (
+                    {calculateAreaAcres(submittedFarm.area_hectares || 0)} acres)
+                  </dd>
+                </div>
+                <div className="flex justify-between py-2">
+                  <dt className="text-[#5B6B5B]">Location</dt>
+                  <dd className="text-[#1B5E20] text-right">
+                    {[submittedFarm.village, submittedFarm.district, submittedFarm.state].filter(Boolean).join(", ") ||
+                      "Saved from map boundary"}
+                  </dd>
+                </div>
+                <div className="flex justify-between py-2">
+                  <dt className="text-[#5B6B5B]">Land record</dt>
+                  <dd className="font-mono text-[#1B5E20]">{submittedFarm.khasra_number || "Not provided"}</dd>
+                </div>
+                <div className="flex justify-between items-center py-2">
+                  <dt className="text-[#5B6B5B]">Verification</dt>
+                  <dd className="px-2 py-0.5 bg-[#FFF8E7] border border-[#F1C40F] text-[#B45309] text-xs font-semibold rounded-md flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> Pending official check
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => setViewingFarm(submittedFarm)}
+                  className="flex-1 px-4 py-2.5 bg-white hover:bg-[#F7F9F5] border border-[#2E7D32] text-[#1B5E20] font-semibold rounded-md flex items-center justify-center gap-2"
+                >
+                  <Eye className="w-4 h-4" /> View boundary
+                </button>
+                <button
+                  type="button"
+                  onClick={startAgain}
+                  className="flex-1 px-4 py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-semibold rounded-md flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" /> Register another farm
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 3D TERRAIN MODAL VISUALIZER */}
-      <AnimatePresence>
-        {is3DModalOpen && selectedFarm3D && (
-          <div className="fixed inset-0 z-[5000] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-[#F7F9F5] border border-emerald-600 rounded-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden shadow-2xl"
-            >
-              <div className="flex items-center justify-between p-4 border-b border-[#E5EBE3] bg-[#F7F9F5]">
-                <div className="flex items-center gap-3">
-                  <Box className="w-6 h-6 text-[#5B6B5B]" />
-                  <div>
-                    <h3 className="text-lg font-bold text-[#1B5E20]">{selectedFarm3D.name}</h3>
-                    <p className="text-xs text-[#5B6B5B]">{selectedFarm3D.crop_type} • {selectedFarm3D.area_hectares} ha</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIs3DModalOpen(false)}
-                  className="p-2 hover:bg-[#F7F9F5] rounded-lg text-[#5B6B5B] transition"
-                >
-                  ✕
-                </button>
-              </div>
+      {/* REGISTERED FARMS */}
+      <div className="max-w-7xl mx-auto space-y-4 pt-4">
+        <h2 className="text-lg font-semibold text-[#1B5E20] flex items-center gap-2">
+          <Wheat className="w-5 h-5 text-[#2E7D32]" /> Your registered farms ({farms.length})
+        </h2>
 
-              <div className="flex gap-2 p-3 bg-[#F7F9F5] border-b border-[#E5EBE3]">
-                <button
-                  onClick={() => setModalTab("terrain")}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
-                    modalTab === "terrain" ? "bg-[#2E7D32] text-white" : "bg-white text-[#1B5E20] border border-[#E5EBE3]"
-                  }`}
-                >
-                  3D Extruded Terrain
-                </button>
-                <button
-                  onClick={() => setModalTab("cube")}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
-                    modalTab === "cube" ? "bg-[#2E7D32] text-white" : "bg-white text-[#1B5E20] border border-[#E5EBE3]"
-                  }`}
-                >
-                  3D Feature Cube
-                </button>
-              </div>
+        {farmsLoading && <p className="text-sm text-[#5B6B5B]">Loading your farms...</p>}
 
-              <div className="flex-1 relative bg-black">
-                {modalTab === "terrain" && (
-                  <FarmTerrain3D
-                    farmId={selectedFarm3D.id}
-                    farmName={selectedFarm3D.name}
-                    cropType={selectedFarm3D.crop_type}
-                    boundaryCoordinates={selectedFarm3D.boundary?.coordinates?.[0] || []}
-                    hasWebGL={hasWebGL}
-                  />
-                )}
-                {modalTab === "cube" && (
-                  <FeatureCube3D
-                    farmId={selectedFarm3D.id}
-                    farmName={selectedFarm3D.name}
-                    cropType={selectedFarm3D.crop_type}
-                    areaHectares={selectedFarm3D.area_hectares}
-                    sowingDate={selectedFarm3D.sowing_date}
-                  />
-                )}
-              </div>
-            </motion.div>
+        {!farmsLoading && farms.length === 0 && (
+          <div className="bg-white border border-[#E5EBE3] rounded-md p-6 text-center space-y-1">
+            <p className="text-sm font-semibold text-[#1B5E20]">No farm registered yet</p>
+            <p className="text-xs text-[#5B6B5B]">
+              Use the steps above to register your first plot, then satellite monitoring and claim filing become available
+              for it.
+            </p>
           </div>
         )}
-      </AnimatePresence>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {farms.map((farm) => {
+            const hasBoundary = farmBoundaryLatLngs(farm).length >= 3;
+            return (
+              <div
+                key={farm.id}
+                className="bg-white border border-[#E5EBE3] rounded-md p-4 space-y-3 flex flex-col justify-between"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-base font-semibold text-[#1B5E20] flex items-center gap-2">
+                      <Wheat className="w-4 h-4 text-[#2E7D32]" /> {farm.name}
+                    </h3>
+                    <span className="px-2 py-0.5 bg-[#E8F5E9] border border-[#2E7D32]/30 text-[#1B5E20] text-[11px] font-semibold rounded-md shrink-0">
+                      {farm.crop_type}
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-xs text-[#374151]">
+                    <p className="flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 text-[#5B6B5B]" />
+                      {[farm.village, farm.district, farm.state].filter(Boolean).join(", ") ||
+                        (hasBoundary ? "Location not recorded" : "No boundary stored")}
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <Ruler className="w-3.5 h-3.5 shrink-0 text-[#5B6B5B]" />
+                      {farm.area_hectares != null ? farm.area_hectares.toFixed(2) : "-"} ha (
+                      {calculateAreaAcres(farm.area_hectares || 0)} acres)
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 shrink-0 text-[#5B6B5B]" />
+                      Land record: <span className="font-mono">{farm.khasra_number || "Not provided"}</span>
+                    </p>
+                    {farm.insurance_policy_number && (
+                      <p className="flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#5B6B5B]" />
+                        Policy: <span className="font-mono">{farm.insurance_policy_number}</span>
+                      </p>
+                    )}
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#FFF8E7] border border-[#F1C40F] text-[#B45309] text-[11px] font-semibold rounded-md">
+                    <Clock className="w-3 h-3" /> Pending official verification
+                  </span>
+                </div>
+
+                <div className="flex gap-2 pt-2 border-t border-[#E5EBE3]">
+                  <button
+                    type="button"
+                    disabled={!hasBoundary}
+                    onClick={() => setViewingFarm(farm)}
+                    className="flex-1 py-2 bg-white hover:bg-[#F7F9F5] disabled:opacity-40 border border-[#E5EBE3] text-[#374151] text-xs font-semibold rounded-md flex items-center justify-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" /> View boundary
+                  </button>
+                  <Link
+                    href="/dashboard/farmer/claims/new"
+                    className="flex-1 py-2 bg-white hover:bg-[#F7F9F5] border border-[#2E7D32] text-[#1B5E20] text-xs font-semibold rounded-md flex items-center justify-center gap-1"
+                  >
+                    File a claim
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {viewingFarm && (
+        <div className="fixed inset-0 z-[5000] flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-white border border-[#E5EBE3] rounded-md w-full max-w-4xl overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-[#E5EBE3]">
+              <div>
+                <h3 className="text-base font-semibold text-[#1B5E20] flex items-center gap-2">
+                  <LandPlot className="w-4 h-4 text-[#5B6B5B]" /> {viewingFarm.name}
+                </h3>
+                <p className="text-xs text-[#5B6B5B]">
+                  {viewingFarm.crop_type} &middot;{" "}
+                  {viewingFarm.area_hectares != null ? viewingFarm.area_hectares.toFixed(2) : "-"} ha &middot;{" "}
+                  {[viewingFarm.village, viewingFarm.district].filter(Boolean).join(", ") || "Location from boundary"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingFarm(null)}
+                className="p-2 hover:bg-[#F7F9F5] rounded-md text-[#5B6B5B]"
+                aria-label="Close the map"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3">
+              <FarmBoundaryMap boundary={viewingFarm.boundary_geojson || viewingFarm.boundary} height={440} />
+              <p className="text-[11px] text-[#5B6B5B] pt-2">
+                Latest satellite imagery, refreshed continuously by Esri. Scale bar in metres. The green outline is the
+                boundary you registered.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

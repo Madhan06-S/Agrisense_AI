@@ -49,6 +49,7 @@ def _parse_boundary_json(boundary_val) -> Optional[dict]:
         return None
 
 
+@router.post("", response_model=FarmOut, status_code=201)
 @router.post("/", response_model=FarmOut, status_code=201)
 async def create_farm(
     payload: FarmCreate,
@@ -73,6 +74,10 @@ async def create_farm(
         sowing_date=payload.sowing_date,
         insurance_policy_number=payload.insurance_policy_number,
         khasra_number=payload.khasra_number,
+        state=payload.state,
+        district=payload.district,
+        taluka=payload.taluka,
+        village=payload.village,
         boundary=boundary_geom,
         area_hectares=calculated_area,
     )

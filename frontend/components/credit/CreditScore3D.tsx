@@ -264,7 +264,7 @@ export default function CreditScore3D({ score = 680, breakdown, regionalAverage 
           <div className="p-2.5 rounded border border-[#eab308]/20 bg-[#eab308]/5 text-[9px] text-[#eab308] leading-normal flex gap-1.5 items-start">
             <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
             <p>
-              Credit scoring is evaluated solely against crop vigor stability and exclude sensitive demographic bias parameters.
+              Credit scoring is evaluated solely on crop vigor stability and excludes sensitive demographic parameters.
             </p>
           </div>
         </div>

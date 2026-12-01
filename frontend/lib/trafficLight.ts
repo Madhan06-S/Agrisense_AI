@@ -25,7 +25,7 @@ export const TRAFFIC_LIGHTS: Record<TrafficLightColor, TrafficLightConfig> = {
     textClass: "text-[#166534]",
     meaning: "Healthy crop, NDVI normal",
     action: "Claim closed automatically, no payout",
-    verdict: "GREEN — HEALTHY CROP (CLAIM AUTO-CLOSED)",
+    verdict: "GREEN · HEALTHY CROP (CLAIM AUTO-CLOSED)",
     payoutStatus: "Claim closed (no loss / no payout)"
   },
   yellow: {
@@ -38,7 +38,7 @@ export const TRAFFIC_LIGHTS: Record<TrafficLightColor, TrafficLightConfig> = {
     textClass: "text-amber-900",
     meaning: "Inconclusive satellite imagery / moderate anomaly",
     action: "Field officer dispatched with GPS",
-    verdict: "YELLOW — FIELD OFFICER DISPATCHED WITH GPS",
+    verdict: "YELLOW · FIELD OFFICER DISPATCHED WITH GPS",
     payoutStatus: "Field visit required before settlement"
   },
   red: {
@@ -51,7 +51,7 @@ export const TRAFFIC_LIGHTS: Record<TrafficLightColor, TrafficLightConfig> = {
     textClass: "text-red-900",
     meaning: "Severe crop damage / drought or flood threshold breach",
     action: "Payout auto-approved and dispatched in 48 hours",
-    verdict: "RED — SEVERE DAMAGE (PAYOUT AUTO-APPROVED)",
+    verdict: "RED · SEVERE DAMAGE (PAYOUT AUTO-APPROVED)",
     payoutStatus: "Dispatched (48 hrs via Aadhaar DBT)"
   }
 };

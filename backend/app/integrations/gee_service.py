@@ -148,12 +148,27 @@ async def get_farm_ndvi_data(farm_id: int, db: AsyncSession) -> Dict:
     """
     result = await db.execute(select(Farm).where(Farm.id == farm_id))
     farm = result.scalar_one_or_none()
-    lat = getattr(farm, 'latitude', None) or 18.5204
-    lon = getattr(farm, 'longitude', None) or 73.8567
     farm_name = getattr(farm, 'name', 'Farm')
+    lat = None
+    lon = None
+    boundary = getattr(farm, 'boundary', None)
+    if boundary is not None:
+        try:
+            from geoalchemy2.shape import to_shape
+            shape = to_shape(boundary)
+            lat = shape.centroid.y
+            lon = shape.centroid.x
+        except Exception:
+            try:
+                from shapely.wkt import loads as wkt_loads
+                shape = wkt_loads(str(boundary))
+                lat = shape.centroid.y
+                lon = shape.centroid.x
+            except Exception:
+                pass
     
-    # Try real GEE
-    if GEE_AVAILABLE:
+    # Try real GEE only when a farm location is known
+    if GEE_AVAILABLE and lat is not None and lon is not None:
         try:
             point = ee.Geometry.Point([lon, lat])
             region = point.buffer(500)

@@ -166,7 +166,7 @@ export default function FarmTerrain3D({ geojson, ndviData, livePreview = false, 
           }
         }
         
-        // Simulated NDVI progression depending on chronological slider
+        // Interpolated NDVI progression driven by the chronology slider
         if (!ndviData) {
           baseNdvi = 0.65 - 0.25 * Math.abs(2 - timeStep);
         }

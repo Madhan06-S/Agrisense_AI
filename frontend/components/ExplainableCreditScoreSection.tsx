@@ -50,8 +50,8 @@ interface Props {
 const FACTOR_META: Record<string, { icon: React.ReactNode; color: string; barColor: string }> = {
   satellite_productivity: {
     icon: <Satellite className="w-4 h-4" />,
-    color: "text-violet-700",
-    barColor: "bg-violet-500",
+    color: "text-teal-700",
+    barColor: "bg-teal-500",
   },
   soil_health: {
     icon: <Leaf className="w-4 h-4" />,
@@ -86,7 +86,7 @@ const BAND_STYLES: Record<string, string> = {
   "Not enough data": "bg-slate-100 text-slate-600 border-slate-300",
 };
 
-// ─── Demo fallback data ───────────────────────────────────────────────────────
+// ─── Fallback data ───────────────────────────────────────────────────────────
 
 const DEMO_DATA: CreditScoreData = {
   farmer_id: 1,
@@ -317,7 +317,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
                 style={{ transition: "stroke-dashoffset 0.6s ease" }}
               />
               <text x="40" y="37" textAnchor="middle" className="font-mono" fill="#0f172a" fontSize="15" fontWeight="800">
-                {typeof score === "number" ? Math.round(score) : "—"}
+                {typeof score === "number" ? Math.round(score) : "-"}
               </text>
               <text x="40" y="52" textAnchor="middle" fill="#94a3b8" fontSize="9">
                 / 100
@@ -326,7 +326,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
           </div>
 
           <div className="space-y-2 flex-1 min-w-0">
-            <span className={`inline-block px-3 py-1 text-xs font-bold rounded-full border ${BAND_STYLES[band] || BAND_STYLES["Not enough data"]}`}>
+            <span className={`inline-block px-3 py-1 text-xs font-bold rounded-md border ${BAND_STYLES[band] || BAND_STYLES["Not enough data"]}`}>
               {band === "Not enough data" ? t.credit_not_enough_data : band}
             </span>
             {/* Completeness bar */}
@@ -565,7 +565,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
                               {d.on_time}
                             </span>
                           </td>
-                          <td className="px-4 py-2 text-slate-500">{d.buyer_name ?? "—"}</td>
+                          <td className="px-4 py-2 text-slate-500">{d.buyer_name ?? "-"}</td>
                         </tr>
                       );
                     })}

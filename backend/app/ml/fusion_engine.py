@@ -30,9 +30,9 @@ async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
     satellite_image = f"/api/v1/claims/{claim_id}/satellite-image"
     
     # --- REAL WEATHER ---
-    # Retrieve coordinates from farm boundary centroid or fallback to Pune
-    lat = 18.5204
-    lon = 73.8567
+    # Retrieve coordinates from farm boundary centroid; no fabricated fallback
+    lat = None
+    lon = None
     boundary_wkt = getattr(farm, 'boundary', None)
     if boundary_wkt:
         try:
@@ -42,13 +42,24 @@ async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
             lat = poly.centroid.y
         except Exception as e:
             print(f"Failed to parse farm centroid for weather: {e}")
+    if lat is None or lon is None:
+        lat = getattr(farm, 'centroid_lat', None) or getattr(farm, 'latitude', None)
+        lon = getattr(farm, 'centroid_lng', None) or getattr(farm, 'longitude', None)
             
     # OpenWeather API call (run in thread pool to avoid blocking async main thread)
     import anyio
-    def fetch_weather():
-        return get_farm_weather(lat, lon)
-    weather = await anyio.to_thread.run_sync(fetch_weather)
-    weather_score = calculate_weather_score(weather, claim.claim_type)
+    if lat is None or lon is None:
+        weather = {
+            "rainfall_48h": 0.0, "temperature": 0.0, "wind_speed": 0.0,
+            "humidity": 0, "source": "No farm location", "status": "unavailable",
+            "provenance": "none"
+        }
+        weather_score = 0
+    else:
+        def fetch_weather():
+            return get_farm_weather(lat, lon)
+        weather = await anyio.to_thread.run_sync(fetch_weather)
+        weather_score = calculate_weather_score(weather, claim.claim_type)
     
     # --- IMAGE SCORE ---
     from app.models.claim_image import ClaimImage

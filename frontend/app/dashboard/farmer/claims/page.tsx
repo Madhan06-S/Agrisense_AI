@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, FileText, Loader2, Plus, Shield, IndianRupee } from "lucide-react";
+import { ArrowLeft, FileText, Loader2, Plus, Shield, IndianRupee, CheckCircle, Clock, XCircle } from "lucide-react";
 import Link from "next/link";
 import FloatingVoiceCopilot from "@/components/FloatingVoiceCopilot";
 
@@ -168,13 +168,14 @@ export default function MyClaimsPage() {
                         <p className="text-xs text-[#5B6B5B] truncate max-w-xs">{claim.description}</p>
                       </td>
                       <td className="px-5 py-3 text-[#5B6B5B] text-xs">
-                        {claim.submitted_at ? new Date(claim.submitted_at).toLocaleDateString() : "—"}
+                        {claim.submitted_at ? new Date(claim.submitted_at).toLocaleDateString() : "-"}
                       </td>
                       <td className="px-5 py-3">
                         {claim.images && claim.images.length > 0 ? (
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs bg-green-50 text-[#1B5E20] border border-green-200 px-2 py-0.5 rounded font-bold">
-                              ✅ {claim.images.filter((i: any) => typeof i === "object" ? i.verified : true).length} Verified
+                            <span className="text-xs bg-green-50 text-[#1B5E20] border border-green-200 px-2 py-0.5 rounded font-bold flex items-center gap-1">
+                              <CheckCircle className="w-3 h-3" />
+                              {claim.images.filter((i: any) => typeof i === "object" ? i.verified : true).length} Verified
                             </span>
                           </div>
                         ) : (
@@ -198,7 +199,7 @@ export default function MyClaimsPage() {
                         ) : claim.status === "approved" ? (
                           <span className="text-xs text-amber-600 font-medium">Calculating...</span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-400">-</span>
                         )}
                       </td>
                     </tr>
@@ -227,16 +228,24 @@ function StatusBadge({ status, payoutAmount }: { status: string; payoutAmount?: 
   
   const getLabel = () => {
     if (status === "approved" || status === "payout_processed" || status === "paid") {
-      return payoutAmount ? `✅ Paid ₹${payoutAmount.toLocaleString("en-IN")}` : "✅ Approved (Payout Ready)";
+      return payoutAmount ? `Paid ₹${payoutAmount.toLocaleString("en-IN")}` : "Approved (Payout Ready)";
     }
-    if (status === "submitted") return "⏳ Officer is checking";
-    if (status === "under_review") return "📋 Need more photos / Info";
-    if (status === "rejected") return "❌ Claim Rejected";
+    if (status === "submitted") return "Officer is checking";
+    if (status === "under_review") return "Need more photos / Info";
+    if (status === "rejected") return "Claim Rejected";
     return status;
   };
 
+  const getIcon = () => {
+    if (status === "rejected") return <XCircle className="w-3 h-3" />;
+    if (status === "submitted") return <Clock className="w-3 h-3" />;
+    if (status === "under_review") return <FileText className="w-3 h-3" />;
+    return <CheckCircle className="w-3 h-3" />;
+  };
+
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold border ${styles[status] || styles.submitted}`}>
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold border ${styles[status] || styles.submitted}`}>
+      {getIcon()}
       {getLabel()}
     </span>
   );

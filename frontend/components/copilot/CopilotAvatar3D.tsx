@@ -4,7 +4,7 @@ import React, { useRef, useState, useMemo } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
 import * as THREE from "three";
-import { Volume2, Play, Circle } from "lucide-react";
+import { Volume2, Play, Circle, Droplets, Bug, Wheat, CloudLightning, Bot } from "lucide-react";
 
 interface CopilotAvatar3DProps {
   adviceText?: string;
@@ -115,12 +115,12 @@ function RobotFarmer({
 export default function CopilotAvatar3D({ adviceText = "Namaste Ramesh ji! Heavy rainfall expected this Thursday. Please delay watering fields.", activeTopic = "irrigation", onSpeak }: CopilotAvatar3DProps) {
   const [speaking, setSpeaking] = useState(false);
 
-  const topicIcon = useMemo(() => {
-    if (activeTopic === "irrigation") return "💧";
-    if (activeTopic === "pest") return "🐛";
-    if (activeTopic === "fertilizer") return "🌾";
-    if (activeTopic === "weather") return "⛈️";
-    return "🤖";
+  const TopicIcon = useMemo(() => {
+    if (activeTopic === "irrigation") return Droplets;
+    if (activeTopic === "pest") return Bug;
+    if (activeTopic === "fertilizer") return Wheat;
+    if (activeTopic === "weather") return CloudLightning;
+    return Bot;
   }, [activeTopic]);
 
   const handleSpeakText = () => {
@@ -153,7 +153,7 @@ export default function CopilotAvatar3D({ adviceText = "Namaste Ramesh ji! Heavy
       {/* Speech bubble header */}
       <div className="p-4 border-b border-[#E5EBE3] bg-[#F7F9F5] flex justify-between items-center z-10">
         <div className="flex gap-2 items-center">
-          <span className="text-xl">{topicIcon}</span>
+          <TopicIcon className="w-5 h-5 text-[#1B5E20]" />
           <div>
             <h3 className="text-xs font-bold text-[#1B5E20] tracking-wide uppercase">AI Agronomy Assistant</h3>
             <p className="text-[9px] text-[#5B6B5B]">Interactive 3D Guidance</p>
