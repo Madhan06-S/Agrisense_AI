@@ -212,12 +212,11 @@ export function getFallbackResponse(query: string, language: string = "en-IN"): 
     return "Your Paddy crop is healthy (NDVI 0.68, soil moisture 38%). Estimated yield is shown on your farm page.";
   }
 
-  // Fallback for score 0 / unknown (Requirement 2)
   if (language === "ta-IN") {
-    return "நான் விவசாய தொடர்பான கேள்விகளுக்கு மட்டுமே பதிலளிக்க முடியும் (பயிர் நலம், நீர்ப்பாசனம், பூச்சி கட்டுப்பாடு, சந்தை விலை). விரைவு கேள்விகளை தேர்வு செய்யவும்.";
+    return "நான் உங்கள் விவசாய மற்றும் பொது கேள்விகளுக்கு உதவ முயற்சிப்பேன். மேலும் விவரங்கள் கேளுங்கள்.";
   }
   if (language === "hi-IN") {
-    return "मैं केवल कृषि संबंधी प्रश्नों का उत्तर दे सकता हूँ (फसल स्वास्थ्य, सिंचाई, कीट नियंत्रण, मंडी भाव)। कृपया त्वरित विकल्प चुनें।";
+    return "मैं आपके कृषि और सामान्य प्रश्नों में मदद करने की कोशिश करूँगा। और विवरण पूछें।";
   }
-  return "I can only assist with farm topics such as crop health, irrigation, pest control, and market prices. Please choose a quick ask option.";
+  return "I'll try to help with your farming and general questions. Ask for more details.";
 }

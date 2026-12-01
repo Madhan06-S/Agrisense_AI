@@ -189,13 +189,17 @@ class AgronomyAdvisor:
         irrig_info = schedule_irrigation(crop, moisture_pct, precip_mm * 2)
         mkt_info = get_market_advisory(crop)
 
-        # SINGLE ADVICE OBJECT RULE:
-        # If forecast rain >= 10.0mm, advice MUST BE "postpone" / "skip" regardless of soil moisture!
-        should_postpone = precip_mm >= 10.0
-        irrigation_advice_enum = "postpone" if should_postpone else ("irrigate" if moisture_pct < 30.0 else "skip")
+        # Irrigation advice derived from the FAO-56 scheduler (not a forced postpone).
+        irrig_action = str(irrig_info.get("action", "")).upper()
+        if irrig_action == "POSTPONE_IRRIGATION":
+            irrigation_advice_enum = "postpone"
+        elif irrig_action == "IRRIGATE_TODAY":
+            irrigation_advice_enum = "irrigate"
+        else:
+            irrigation_advice_enum = "skip" if moisture_pct >= 30.0 else "irrigate"
 
         # Priority Action First (Consistent with single advice object)
-        if should_postpone:
+        if irrigation_advice_enum == "postpone":
             action_first = {
                 "action_english": f"Postpone irrigation for your {crop} field.",
                 "reason_english": f"{precip_mm}mm rain is expected today, naturally saturating soil (moisture {moisture_pct:.1f}%).",
@@ -224,20 +228,22 @@ class AgronomyAdvisor:
             "speech_tamil": f"உங்கள் {crop} நிலம் {'ஆரோக்கியமாக உள்ளது' if is_healthy else 'அழுத்தத்தில் உள்ளது'} (NDVI {ndvi:.2f}, ஈரப்பதம் {moisture_pct:.1f}%)."
         }
 
-        mandi_raw = {"modal_price": 2420, "market": "Punjab Mandi", "source": "STATIC_FALLBACK"}
-        mandi_provenance = "sample price"
+        mandi_price = float(mkt_info.get("mandi_avg_inr", 0) or 0)
+        msp_val = float(mkt_info.get("msp_inr", 0) or 0)
+        mandi_market = mkt_info.get("market", "Regional Mandi")
+        mandi_source = mkt_info.get("source", "")
 
         market_summary = {
             "crop": crop,
-            "modal_price_inr": 2420,
-            "mandi_name": "Punjab Mandi",
-            "provenance": mandi_provenance,
-            "provenance_label": "[sample price]",
-            "msp_inr": 2300,
-            "recommendation": "SELL_NOW",
-            "speech_english": f"MSP 2025-26 for Paddy is ₹2,300 per quintal (Sample). Mandi rate is ₹2,420 per quintal in Punjab Mandi.",
-            "speech_hindi": f"धान का एमएसपी ₹2,300 प्रति क्विंटल (सैंपल) है। मंडी भाव ₹2,420 प्रति क्विंटल है।",
-            "speech_tamil": f"நெல் அரசு ஆதரவு விலை (MSP 2025-26) ₹2,300 குவிண்டால் (மாதிரி). சந்தை விலை ₹2,420 குவிண்டால்."
+            "modal_price_inr": mandi_price,
+            "mandi_name": mandi_market,
+            "provenance": mandi_source,
+            "provenance_label": "" if mandi_source != "STATIC_FALLBACK" else "[fallback]",
+            "msp_inr": msp_val,
+            "recommendation": mkt_info.get("recommendation", "HOLD_FOR_TARGET"),
+            "speech_english": mkt_info.get("advice_english", "Market data unavailable."),
+            "speech_hindi": mkt_info.get("advice_hindi", "Market data unavailable."),
+            "speech_tamil": mkt_info.get("advice_tamil", "Market data unavailable.")
         }
 
         # Single Farm Advice Object
@@ -260,7 +266,7 @@ class AgronomyAdvisor:
             f"Farm: {size_ha}ha {crop} | NDVI: {ndvi:.2f} ({'Healthy' if ndvi >= 0.35 else 'Stressed'}) | "
             f"Soil Moisture: {moisture_pct:.1f}% | Rain Forecast: {precip_mm}mm | "
             f"Pest Risk: {pest_info['risk_level']} ({pest_info['pest_risk_score']}/100) | "
-            f"MSP 2025-26: ₹2,300/q (Sample) vs Mandi: ₹2,420/q"
+            f"MSP: ₹{msp_val}/q vs Mandi: ₹{mandi_price}/q ({mandi_market})"
         )
 
         lang_instructions = {
@@ -278,9 +284,9 @@ class AgronomyAdvisor:
             )
         elif intent == "unknown":
             system_prompt = (
-                f"You are an AI Copilot for a farmer. The user asked a non-agronomy question. "
+                f"You are a helpful AI assistant for an Indian farmer. The user asked a general question. "
                 f"Follow language instruction: {lang_rule}\n"
-                f"Politely explain that you only assist with farm topics such as crop health, irrigation, pest control, and market prices, and suggest using quick ask options."
+                f"Answer helpfully and concisely. If relevant, connect to farming, but do not refuse general questions."
             )
         else:
             system_prompt = (
@@ -288,7 +294,7 @@ class AgronomyAdvisor:
                 f"LIVE FARM METRICS: [{context_summary}].\n"
                 f"Rules:\n"
                 f"1. Follow language instruction: {lang_rule}\n"
-                f"2. Single advice rule: Rain forecast is {precip_mm}mm so irrigation advice MUST BE POSTPONE.\n"
+                f"2. Irrigation advice: {irrigation_advice_enum} based on soil moisture {moisture_pct:.1f}% and rain {precip_mm}mm.\n"
                 f"3. Cite specific numbers: NDVI {ndvi:.2f}, Soil Moisture {moisture_pct:.1f}%, Rain {precip_mm}mm."
             )
 
@@ -428,9 +434,9 @@ class AgronomyAdvisor:
             text_hi = f"धान का एमएसपी 2025-26 ₹2,300 प्रति क्विंटल (सैंपल) है। मंडी भाव ₹2,420 प्रति क्विंटल है।"
             text_en = f"Paddy MSP 2025-26 is ₹2,300/quintal (Sample). Current Mandi rate is ₹2,420/quintal in Punjab Mandi."
         elif intent == "unknown":
-            text_ta = "நான் விவசாய தொடர்பான கேள்விகளுக்கு மட்டுமே பதிலளிக்க முடியும் (பயிர் நலம், நீர்ப்பாசனம், பூச்சி கட்டுப்பாடு, சந்தை விலை). விரைவு கேள்விகளை தேர்வு செய்யவும்."
-            text_hi = "मैं केवल कृषि संबंधी प्रश्नों का उत्तर दे सकता हूँ (फसल स्वास्थ्य, सिंचाई, कीट नियंत्रण, मंडी भाव)। कृपया त्वरित विकल्प चुनें।"
-            text_en = "I can only assist with farm topics such as crop health, irrigation, pest control, and market prices. Please choose a quick ask option."
+            text_ta = "நான் உங்கள் விவசாய மற்றும் பொது கேள்விகளுக்கு உதவ முயற்சிப்பேன். மேலும் விவரங்கள் கேளுங்கள்."
+            text_hi = "मैं आपके कृषि और सामान्य प्रश्नों में मदद करने की कोशिश करूँगा। और विवरण पूछें।"
+            text_en = "I'll try to help with your farming and general questions. Ask for more details."
         else:  # farm_status
             est_yield = yield_info.get('estimated_yield_per_acre', '—')
             text_ta = f"உங்கள் {crop} பயிர் நிலை (NDVI {ndvi:.2f}, மண் ஈரப்பதம் {moisture:.1f}%). மதிப்பிடப்பட்ட விளைச்சல் {est_yield} குவிண்டால்/ஏக்கர்."
