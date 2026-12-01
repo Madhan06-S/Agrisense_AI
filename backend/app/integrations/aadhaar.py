@@ -43,7 +43,7 @@ def send_aadhaar_otp(aadhaar_number: str) -> str:
     # We will auto-fill name, gender, address, photo for the eKYC
     profile = {
         "aadhaar_number": aadhaar_number,
-        "name": "Ramesh Patel" if aadhaar_number.startswith("1234") else "Sunita Devi",
+        "name": "Demo Farmer" if aadhaar_number.startswith("1234") else "Sunita Devi",
         "gender": "Male" if aadhaar_number.startswith("1234") else "Female",
         "address": "H.No. 4-12, Narsampet, Warangal, Telangana, 506132" if aadhaar_number.startswith("1234") else "H.No. 1-24, Bhadrachalam, Khammam, Telangana, 507111",
         "photo_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", # 1x1 blank pixel

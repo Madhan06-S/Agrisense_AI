@@ -22,12 +22,12 @@ def fetch_land_record(state: str, district: str, tehsil: str, khasra_number: str
         raise ValueError("Bhulekh land registry integration not configured in production mode.")
 
     # Demo matching based on khasra numbers to simulate correct matching vs mismatching
-    # Khasra "123" -> Ramesh Patel
+    # Khasra "123" -> Demo Farmer
     # Khasra "456" -> Sunita Devi
     # Khasra "999" -> Owner Name Mismatch (Trigger manual verification flow)
     
     if khasra_number == "123":
-        owner_name = "Ramesh Patel"
+        owner_name = "Demo Farmer"
         area = 2.45
         coords = MOCK_COORDINATES[0]
     elif khasra_number == "456":
@@ -40,7 +40,7 @@ def fetch_land_record(state: str, district: str, tehsil: str, khasra_number: str
         coords = MOCK_COORDINATES[2]
     else:
         # Default fallback mock response
-        owner_name = "Ramesh Patel"
+        owner_name = "Demo Farmer"
         area = round(random.uniform(1.2, 4.5), 2)
         coords = MOCK_COORDINATES[random.randint(0, len(MOCK_COORDINATES) - 1)]
 

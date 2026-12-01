@@ -12,7 +12,7 @@ BENEFICIARY_REGISTRY = {
     "123456789012": {"pm_kisan_id": "PMK-983421", "name": "Ramesh Patel", "status": "ACTIVE"},
     "987654321098": {"pm_kisan_id": "PMK-123984", "name": "Suresh Kumar", "status": "ACTIVE"},
     "555544443333": {"pm_kisan_id": "PMK-449832", "name": "Rajesh Singh", "status": "ACTIVE"},
-    "111122223333": {"pm_kisan_id": "PMK-009832", "name": "Madhan G", "status": "ACTIVE"}
+    "111122223333": {"pm_kisan_id": "PMK-009832", "name": "Sample Beneficiary", "status": "ACTIVE"}
 }
 
 def validate_aadhaar(aadhaar: str) -> bool:

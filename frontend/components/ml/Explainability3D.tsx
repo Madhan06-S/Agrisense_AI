@@ -189,7 +189,7 @@ function WaterfallSteps({
   );
 }
 
-export default function Explainability3D({ farmName = "Basdhara Paddy Fields", shapData }: Explainability3DProps) {
+export default function Explainability3D({ farmName = "Selected Farm", shapData }: Explainability3DProps) {
   // Default values
   const baseVal = shapData?.base_value ?? 0.15;
   const initialPrediction = shapData?.prediction_value ?? 0.42;

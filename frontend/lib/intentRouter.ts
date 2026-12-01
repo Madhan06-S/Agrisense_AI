@@ -195,9 +195,9 @@ export function getFallbackResponse(query: string, language: string = "en-IN"): 
   }
 
   if (intent === "claim") {
-    if (language === "ta-IN") return "உங்கள் பயிர் காப்பீட்டு உரிமை ஒப்புதல் பெறப்பட்டது. தொகை ₹15,000 DBT மூலம் செலுத்தப்பட்டது.";
-    if (language === "hi-IN") return "आपका फसल बीमा दावा स्वीकृत है। ₹15,000 की राशि डीबीटी द्वारा भेजी गई है।";
-    return "Your crop insurance claim #101 is APPROVED. Payout of ₹15,000 sent via DBT.";
+    if (language === "ta-IN") return "உங்கள் பயிர் காப்பீட்டு உரிமை நிலையை உரிமைகள் பக்கத்தில் காணவும்.";
+    if (language === "hi-IN") return "अपने फसल बीमा दावे की स्थिति दावा पृष्ठ पर देखें।";
+    return "See the Claims page for your latest claim status and payout details.";
   }
 
   if (intent === "fertilizer") {
@@ -207,9 +207,9 @@ export function getFallbackResponse(query: string, language: string = "en-IN"): 
   }
 
   if (intent === "crop_status") {
-    if (language === "ta-IN") return "உங்கள் நெல் பயிர் வளர்ச்சி நன்றாக உள்ளது (NDVI 0.68, மண் ஈரப்பதம் 38%). எதிர்பார்க்கப்படும் விளைச்சல் 18.5 குவிண்டால்/ஏக்கர்.";
-    if (language === "hi-IN") return "आपकी धान फसल स्वस्थ है (NDVI 0.68, नमी 38%)। अनुमानित उत्पादन 18.5 क्विंटल/एकड़ है।";
-    return "Your Paddy crop is healthy (NDVI 0.68, soil moisture 38%). Estimated yield is 18.5 q/acre.";
+    if (language === "ta-IN") return "உங்கள் நெல் பயிர் வளர்ச்சி நன்றாக உள்ளது (NDVI 0.68, மண் ஈரப்பதம் 38%). மதிப்பிடப்பட்ட விளைச்சல் உங்கள் பண்ணை பக்கத்தில் காட்டப்படும்.";
+    if (language === "hi-IN") return "आपकी धान फसल स्वस्थ है (NDVI 0.68, नमी 38%)। अनुमानित उत्पादन आपके फार्म पेज पर दिखाया जाता है।";
+    return "Your Paddy crop is healthy (NDVI 0.68, soil moisture 38%). Estimated yield is shown on your farm page.";
   }
 
   // Fallback for score 0 / unknown (Requirement 2)
