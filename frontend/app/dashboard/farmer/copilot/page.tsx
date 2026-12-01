@@ -64,14 +64,14 @@ function CopilotDashboardContent() {
 
   // Single Source Advice Object State (Default values aligned across dashboard and copilot)
   const [farmAdvice, setFarmAdvice] = useState<SingleFarmAdvice>({
-    irrigation: "postpone",
-    reason: "12.5mm rain expected today, naturally saturating soil (moisture 38%).",
-    soil_moisture: 38.0,
-    rain_48h: 12.5,
-    rain_forecast: 12.5,
-    ndvi: 0.68,
-    pest_risk: "Medium Risk (45/100)",
-    price: "Paddy MSP 2025-26: ₹2,300/qtl (indicative, verify with your mandi) | Mandi: ₹2,420/qtl",
+    irrigation: "skip",
+    reason: "Select a farm to see live advisory.",
+    soil_moisture: 0,
+    rain_48h: 0,
+    rain_forecast: 0,
+    ndvi: 0,
+    pest_risk: "Unknown",
+    price: "Not available",
     source: "rules",
     language: "ta-IN"
   });
@@ -341,11 +341,17 @@ function CopilotDashboardContent() {
   };
 
   // Priority Action Text (Single Source of Truth)
-  const priorityActionText = selectedLang === "ta-IN" 
-    ? { action: "உங்கள் நெல் நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும்.", reason: "இன்று 12.5 மிமீ மழை பெய்யக்கூடும் என்பதால் மண் ஈரப்பதம் போதுமானதாக இருக்கும் (ஈரப்பதம் 38%)." }
-    : selectedLang === "hi-IN"
-    ? { action: "अपने धान के खेत में सिंचाई स्थगित करें।", reason: "आज 12.5 मिमी बारिश की संभावना है (मिट्टी की नमी 38%)।" }
-    : { action: "Postpone irrigation for your Paddy field.", reason: "12.5mm rainfall is expected today, naturally saturating soil (soil moisture 38%)." };
+  const priorityActionText = selectedFarm
+    ? (selectedLang === "ta-IN"
+        ? { action: "உங்கள் பயிர் நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும்.", reason: `மண் ஈரப்பதம் ${farmAdvice.soil_moisture}% மற்றும் மழை ${farmAdvice.rain_48h} மிமீ.` }
+        : selectedLang === "hi-IN"
+        ? { action: "अपने खेत में सिंचाई स्थगित करें।", reason: `मिट्टी की नमी ${farmAdvice.soil_moisture}% और बारिश ${farmAdvice.rain_48h} मिमी।` }
+        : { action: "Postpone irrigation for your field.", reason: `Soil moisture ${farmAdvice.soil_moisture}% and rainfall ${farmAdvice.rain_48h}mm.` })
+    : (selectedLang === "ta-IN"
+        ? { action: "ஒரு பண்ணையைத் தேர்ந்தெடுக்கவும்.", reason: "ஆலோசனை கிடைக்க பண்ணையை தேர்வு செய்யவும்." }
+        : selectedLang === "hi-IN"
+        ? { action: "एक फार्म चुनें।", reason: "सलाह के लिए फार्म चुनें।" }
+        : { action: "Select a farm.", reason: "Choose a farm to see live advisory." });
 
   return (
     <div className="min-h-screen bg-[#F7F9F5] text-slate-900 font-sans pb-12">
