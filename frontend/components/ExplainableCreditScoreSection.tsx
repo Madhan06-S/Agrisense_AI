@@ -86,62 +86,6 @@ const BAND_STYLES: Record<string, string> = {
   "Not enough data": "bg-slate-100 text-slate-600 border-slate-300",
 };
 
-// ─── Fallback data ───────────────────────────────────────────────────────────
-
-const DEMO_DATA: CreditScoreData = {
-  farmer_id: 1,
-  score: 78.4,
-  band: "Good",
-  data_completeness: 0.75,
-  factors: [
-    {
-      key: "satellite_productivity",
-      name: "Satellite-verified productivity",
-      value: 82.0,
-      base_weight: 0.35,
-      renormalized_weight: 0.467,
-      available: true,
-      reason: "3 of last 4 seasons maintained peak NDVI above crop baseline",
-      action: "Ensure irrigation and soil health to maintain NDVI above crop baseline across all seasons.",
-    },
-    {
-      key: "soil_health",
-      name: "Soil health trajectory",
-      value: 68.0,
-      base_weight: 0.30,
-      renormalized_weight: 0.400,
-      available: true,
-      reason: "Soil indicators stable across observed seasons",
-      action: "Adopt regenerative practices (composting, cover crops) to improve soil health trend.",
-    },
-    {
-      key: "supply_chain",
-      name: "Supply chain reliability",
-      value: null,
-      base_weight: 0.25,
-      renormalized_weight: 0.0,
-      available: false,
-      reason: "No cooperative delivery records registered yet",
-      action: "Register delivery records with a cooperative or FPC to build your supply chain score.",
-    },
-    {
-      key: "insurance_payment",
-      name: "Insurance & payment record",
-      value: 88.0,
-      base_weight: 0.10,
-      renormalized_weight: 0.133,
-      available: true,
-      reason: "Clean claim history; PMFBY enrolled",
-      action: "Maintain clean claim filing and enroll in PMFBY / AFII continuously.",
-    },
-  ],
-  improvements: [
-    "Register delivery records with a cooperative or FPC to build your supply chain score.",
-    "Adopt regenerative practices (composting, cover crops) to improve soil health trend.",
-    "Ensure irrigation and soil health to maintain NDVI above crop baseline across all seasons.",
-  ],
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Component
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,10 +121,10 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
       if (res.ok) {
         setData(await res.json());
       } else {
-        setData(DEMO_DATA);
+        setData(null);
       }
     } catch {
-      setData(DEMO_DATA);
+      setData(null);
     } finally {
       setLoading(false);
     }
@@ -345,7 +289,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
 
         {/* ── Factor breakdown ─────────────────────────────────────────────── */}
         <div className="space-y-3">
-          {data?.factors.map((factor) => {
+          {(data?.factors || []).map((factor) => {
             const meta = FACTOR_META[factor.key];
             const val = factor.available && factor.value !== null ? factor.value : 0;
             const weightPct = factor.available

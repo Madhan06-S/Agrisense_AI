@@ -86,9 +86,8 @@ async def _compute_raw_factors(farmer_id: int, db: AsyncSession) -> tuple[dict, 
             f"avg NDVI {avg_ndvi:.3f}"
         )
     else:
-        # Demo fallback — 3 of 4 seasons above baseline
-        raw["satellite_productivity"] = 82.0
-        reasons["satellite_productivity"] = "3 of last 4 seasons maintained peak NDVI above crop baseline (demo data)"
+        raw["satellite_productivity"] = None
+        reasons["satellite_productivity"] = "No satellite observations recorded yet for this farmer's farms"
 
     # ── 2. Soil health trajectory (30%) ────────────────────────────────────
     # Trend of soil moisture from sensor readings / satellite proxies.
@@ -123,9 +122,8 @@ async def _compute_raw_factors(farmer_id: int, db: AsyncSession) -> tuple[dict, 
             f"(recent avg NDVI {recent_avg:.3f} vs older {older_avg:.3f} over {len(ndvi_vals)} observations)"
         )
     else:
-        # Demo: stable soil
-        raw["soil_health"] = 68.0
-        reasons["soil_health"] = "Soil indicators stable across observed seasons (demo data)"
+        raw["soil_health"] = None
+        reasons["soil_health"] = "Not enough satellite observations to assess soil health yet"
 
     # ── 3. Supply chain reliability (25%) ──────────────────────────────────
     # From supply_deliveries table: delivery rate, on-time rate, buyer diversity.
@@ -194,9 +192,8 @@ async def _compute_raw_factors(farmer_id: int, db: AsyncSession) -> tuple[dict, 
             f"{'PMFBY/AFII enrolled' if pol_count > 0 else 'no active scheme'}"
         )
     else:
-        # Demo fallback
-        raw["insurance_payment"] = 88.0
-        reasons["insurance_payment"] = "Clean claim history; PMFBY enrolled (demo data)"
+        raw["insurance_payment"] = None
+        reasons["insurance_payment"] = "No claims, payouts or policies recorded yet"
 
     return raw, reasons, actions
 
@@ -447,9 +444,8 @@ async def list_deliveries(
     )
     rows = res.scalars().all()
 
-    # Demo seed if empty
     if not rows:
-        return _demo_deliveries(farmer_id)
+        return []
 
     return [
         {
@@ -466,31 +462,3 @@ async def list_deliveries(
     ]
 
 
-def _demo_deliveries(farmer_id: int) -> List[Dict[str, Any]]:
-    """Returns seeded demo delivery records when no real records exist."""
-    return [
-        {
-            "id": None, "farmer_id": farmer_id,
-            "delivery_date": "2026-06-15", "crop_name": "Rice",
-            "quantity_promised_kg": 1200.0, "quantity_delivered_kg": 1185.0,
-            "on_time": "yes", "buyer_name": "Sahyadri FPC"
-        },
-        {
-            "id": None, "farmer_id": farmer_id,
-            "delivery_date": "2026-03-10", "crop_name": "Wheat",
-            "quantity_promised_kg": 850.0, "quantity_delivered_kg": 820.0,
-            "on_time": "yes", "buyer_name": "ITC e-Choupal"
-        },
-        {
-            "id": None, "farmer_id": farmer_id,
-            "delivery_date": "2025-11-20", "crop_name": "Rice",
-            "quantity_promised_kg": 1100.0, "quantity_delivered_kg": 1100.0,
-            "on_time": "yes", "buyer_name": "Sahyadri FPC"
-        },
-        {
-            "id": None, "farmer_id": farmer_id,
-            "delivery_date": "2025-06-05", "crop_name": "Cotton",
-            "quantity_promised_kg": 600.0, "quantity_delivered_kg": 540.0,
-            "on_time": "partial", "buyer_name": "Maharashtra State Coop"
-        },
-    ]

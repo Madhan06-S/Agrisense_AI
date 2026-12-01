@@ -115,7 +115,7 @@ export default function OfficerClaimDetail() {
           if (found) {
             claimData = {
               id: found.id,
-              farmer_name: "Ramesh Patel",
+              farmer_name: "Farmer",
               farm_name: "Farm record unavailable",
               claim_type: found.claim_type || "flood",
               description: found.description || "Crop loss submitted by farmer",

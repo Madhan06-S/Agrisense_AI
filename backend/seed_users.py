@@ -13,7 +13,7 @@ async def seed_users():
     async with AsyncSessionLocal() as db:
         users = [
             {
-                "full_name": "Ramesh Patel",
+                "full_name": "Farmer",
                 "phone": "9876543210",
                 "email": "ramesh.patel@agrisense.gov.in",
                 "aadhaar_number": "123412341230",
@@ -22,7 +22,7 @@ async def seed_users():
                 "is_active": True
             },
             {
-                "full_name": "Sunita Devi",
+                "full_name": "Farmer",
                 "phone": "9876543211",
                 "email": "sunita.devi@agrisense.gov.in",
                 "aadhaar_number": "123412341231",
@@ -31,7 +31,7 @@ async def seed_users():
                 "is_active": True
             },
             {
-                "full_name": "Priya Sharma",
+                "full_name": "Officer",
                 "phone": "9876543299",
                 "email": "priya.sharma@agrisense.gov.in",
                 "aadhaar_number": "987698769899",

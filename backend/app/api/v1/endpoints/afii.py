@@ -27,8 +27,8 @@ class GrazingZoneCreate(BaseModel):
     state: str
     district: str
     boundary_geojson: Optional[str] = None
-    centroid_lat: float = 18.5204
-    centroid_lng: float = 73.8567
+    centroid_lat: Optional[float] = None
+    centroid_lng: Optional[float] = None
     num_households: int = 120
     livestock_count: int = 850
     area_hectares: float = 100.0
@@ -73,15 +73,6 @@ async def create_grazing_zone(payload: GrazingZoneCreate, db: AsyncSession = Dep
         season="Kharif 2026"
     )
     db.add(policy)
-
-    initial_vci = VCIReading(
-        zone_id=zone.id,
-        vci_score=62.5,
-        ndvi_current=0.52,
-        ndvi_long_term_mean=0.55,
-        source="sentinel-2"
-    )
-    db.add(initial_vci)
     await db.commit()
 
     return zone
@@ -97,66 +88,7 @@ async def list_grazing_zones(db: AsyncSession = Depends(get_db)):
     zones = res_zones.scalars().all()
 
     if not zones:
-        demo_zones = [
-            GrazingZone(
-                id=1,
-                name="Banni Grasslands Grazing Zone",
-                state="Gujarat",
-                district="Kutch",
-                centroid_lat=23.4000,
-                centroid_lng=69.5000,
-                num_households=150,
-                livestock_count=1200,
-                area_hectares=120.0
-            ),
-            GrazingZone(
-                id=2,
-                name="Thar Pastoral Belt",
-                state="Rajasthan",
-                district="Jaisalmer",
-                centroid_lat=26.9157,
-                centroid_lng=70.9083,
-                num_households=210,
-                livestock_count=1850,
-                area_hectares=150.0
-            ),
-            GrazingZone(
-                id=3,
-                name="Kongu Plateau Grazing Zone",
-                state="Tamil Nadu",
-                district="Coimbatore",
-                centroid_lat=11.0168,
-                centroid_lng=76.9558,
-                num_households=95,
-                livestock_count=640,
-                area_hectares=90.0
-            )
-        ]
-        for dz in demo_zones:
-            db.add(dz)
-        await db.commit()
-
-        vci_scores = [58.0, 32.0, 68.0]  # Thar Pastoral Belt breaches VCI (<35%)
-        for i, dz in enumerate(demo_zones):
-            pol = AFIIPolicy(
-                zone_id=dz.id,
-                premium_amount=1500.0,
-                sum_insured_per_household=25000.0,
-                survival_baseline_vci=35.0
-            )
-            db.add(pol)
-
-            read = VCIReading(
-                zone_id=dz.id,
-                vci_score=vci_scores[i],
-                ndvi_current=0.15 + (vci_scores[i] / 100.0) * 0.60,
-                ndvi_long_term_mean=0.55
-            )
-            db.add(read)
-        await db.commit()
-
-        res_zones = await db.execute(select(GrazingZone).order_by(GrazingZone.id.asc()))
-        zones = res_zones.scalars().all()
+        return []
 
     result = []
     for z in zones:
