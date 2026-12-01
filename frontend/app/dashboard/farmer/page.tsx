@@ -502,7 +502,7 @@ export default function FarmerDashboard() {
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
-                        <Link href={`/dashboard/farmer/claims/${claim.id}`} className="type-xs font-bold text-[#15803d] hover:underline">
+                        <Link href={`/dashboard/farmer/claims/decision?claim_id=${claim.id}`} className="type-xs font-bold text-[#15803d] hover:underline">
                           View details
                         </Link>
                       </td>
