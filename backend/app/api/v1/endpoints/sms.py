@@ -9,17 +9,17 @@ from app.services.sms_advisory import generate_sms_risk_advisory, generate_sms_c
 router = APIRouter()
 
 class SMSAdvisoryRequest(BaseModel):
-    mobile: str = "+919876543210"
-    farm_id: int = 1
+    mobile: str
+    farm_id: int
     language: Optional[str] = "en-IN"
 
 class SMSCopilotRequest(BaseModel):
-    mobile: str = "+919876543210"
+    mobile: str
     query: str
     language: Optional[str] = "en-IN"
 
 class USSDRequest(BaseModel):
-    mobile: str = "+919876543210"
+    mobile: str
     code: str = "1"
     language: Optional[str] = "en-IN"
 

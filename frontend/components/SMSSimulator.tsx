@@ -40,7 +40,7 @@ export default function SMSSimulator() {
       {minimized ? (
         <button 
           onClick={() => setMinimized(false)}
-          className="flex items-center gap-2 bg-[#166534] text-white px-4 py-3 rounded-full shadow-lg hover:bg-emerald-800 transition-all text-xs font-semibold animate-bounce"
+          className="flex items-center gap-2 bg-[#166534] text-white px-4 py-3 rounded-lg shadow-lg hover:bg-emerald-800 transition-all text-xs font-semibold animate-bounce"
         >
           <Smartphone className="w-4 h-4" />
           <span>Show SMS Sim</span>

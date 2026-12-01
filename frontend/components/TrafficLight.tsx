@@ -74,18 +74,18 @@ export default function TrafficLight({
 
       <div className="mb-4">
         {isRed && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-red-50 text-red-800 border border-red-200">
-            <XCircle className="w-3.5 h-3.5" /> RED — Score: {score}/100 (Payout Auto-Approved)
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-red-50 text-red-800 border border-red-200">
+            <XCircle className="w-3.5 h-3.5" /> RED · Score: {score}/100 (Payout Auto-Approved)
           </span>
         )}
         {isYellow && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-            <AlertTriangle className="w-3.5 h-3.5" /> YELLOW — Score: {score}/100 (Field Officer Dispatched)
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <AlertTriangle className="w-3.5 h-3.5" /> YELLOW · Score: {score}/100 (Field Officer Dispatched)
           </span>
         )}
         {isGreen && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <CheckCircle className="w-3.5 h-3.5" /> GREEN — Score: {score}/100 (Claim Auto-Closed)
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <CheckCircle className="w-3.5 h-3.5" /> GREEN · Score: {score}/100 (Claim Auto-Closed)
           </span>
         )}
       </div>

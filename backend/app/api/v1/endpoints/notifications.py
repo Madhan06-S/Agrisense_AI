@@ -29,35 +29,7 @@ def get_user_id_from_req(request: Request) -> str:
 
 def seed_notifications_for_user(user_id: str):
     if user_id not in USER_NOTIFICATIONS:
-        USER_NOTIFICATIONS[user_id] = [
-            {
-                "id": f"notif-1",
-                "title": "Claim #12 Approved",
-                "message": "Crop damage verification complete. ₹25,000 will be credited to your linked Aadhaar bank account within 3 working days.",
-                "type": "payment",
-                "is_read": False,
-                "created_at": time.time() - 3600 * 2, # 2 hours ago
-                "action_url": "/dashboard/farmer"
-            },
-            {
-                "id": "notif-2",
-                "title": "Weather Warning",
-                "message": "Heavy rainfall alert: IMD predicts heavy rainfall (70-110mm) in your district tomorrow. Take preventive measures for standing crops.",
-                "type": "alert",
-                "is_read": False,
-                "created_at": time.time() - 3600 * 5, # 5 hours ago
-                "action_url": "/dashboard/farmer/copilot"
-            },
-            {
-                "id": "notif-3",
-                "title": "Additional Photos Needed",
-                "message": "Please submit additional close-up photos of crop damage for Patel Cotton Fields (Claim #13) to expedite processing.",
-                "type": "claim_update",
-                "is_read": False,
-                "created_at": time.time() - 3600 * 24, # 1 day ago
-                "action_url": "/dashboard/farmer"
-            }
-        ]
+        USER_NOTIFICATIONS[user_id] = []
 
 @router.get("/")
 async def get_notifications(request: Request):

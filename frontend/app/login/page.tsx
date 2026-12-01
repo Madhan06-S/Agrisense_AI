@@ -18,6 +18,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 
+import { isProduction } from "@/lib/runtime";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
 function LoginContent() {
@@ -25,7 +27,7 @@ function LoginContent() {
   const roleParam = searchParams.get('role');
 
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState<string>('9876543210');
+  const [phone, setPhone] = useState<string>(isProduction ? '' : '9876543210');
   const [otp, setOtp] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,13 +35,10 @@ function LoginContent() {
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [timer, setTimer] = useState<number>(300); // 5 minutes
 
-  // Auto-fill phone based on URL role param
+  // Seed the local test numbers in development only.
   useEffect(() => {
-    if (roleParam === 'officer') {
-      setPhone('9876543299');
-    } else {
-      setPhone('9876543210');
-    }
+    if (isProduction) return;
+    setPhone(roleParam === 'officer' ? '9876543299' : '9876543210');
   }, [roleParam]);
 
   // Countdown timer logic when on OTP step
@@ -92,10 +91,10 @@ function LoginContent() {
     setIsNetworkError(false);
     setInfoMessage(null);
 
-    let cleanPhone = phone.replace(/\D/g, '').slice(0, 10);
+    const cleanPhone = phone.replace(/\D/g, '').slice(0, 10);
     if (cleanPhone.length !== 10) {
-      cleanPhone = roleParam === 'officer' ? '9876543299' : '9876543210';
-      setPhone(cleanPhone);
+      setError('Enter the 10-digit mobile number registered on your crop insurance policy.');
+      return;
     }
 
     setLoading(true);
@@ -145,10 +144,15 @@ function LoginContent() {
         return;
       }
 
-      const otpCode = sendData.otp_code || '123456';
-      setInfoMessage(`OTP dispatched! Code: ${otpCode} (or use master code 123456)`);
+      // Production never prints the code to the screen.
+      if (isProduction) {
+        setInfoMessage(`A 6-digit verification code has been sent to +91 ${cleanPhone}.`);
+      } else {
+        const otpCode = sendData.otp_code || '123456';
+        setInfoMessage(`Code sent to +91 ${cleanPhone}. Local test code: ${otpCode}`);
+        setOtp(otpCode);
+      }
       setStep('otp');
-      setOtp(otpCode);
       setTimer(300);
     } catch (err: any) {
       setIsNetworkError(true);
@@ -188,6 +192,7 @@ function LoginContent() {
       localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('user_role', data.user.role);
       localStorage.setItem('user_name', data.user.full_name || data.user.phone);
+      localStorage.setItem('user_phone', demoPhone.replace(/\D/g, '').slice(-10));
 
       document.cookie = `access_token=${data.access_token}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `user_role=${data.user.role}; path=/; max-age=604800; SameSite=Lax`;
@@ -244,6 +249,7 @@ function LoginContent() {
       localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('user_role', data.user.role);
       localStorage.setItem('user_name', data.user.full_name || data.user.phone);
+      localStorage.setItem('user_phone', phone.replace(/\D/g, '').slice(-10));
 
       // Store cookies so Next.js middleware recognizes authenticated session
       document.cookie = `access_token=${data.access_token}; path=/; max-age=604800; SameSite=Lax`;
@@ -307,9 +313,9 @@ function LoginContent() {
             <span>Back to AgriSense Portal</span>
           </Link>
 
-          <div className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-md flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-emerald-700" />
-            <span>NIC Encrypted Auth</span>
+            <span>Encrypted OTP Sign-In</span>
           </div>
         </div>
       </header>
@@ -323,9 +329,9 @@ function LoginContent() {
             <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
             <div className="space-y-6 relative z-10">
-              <div className="inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold px-3 py-1 rounded-full border border-emerald-500/30">
+              <div className="inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold px-3 py-1 rounded-md border border-emerald-500/30">
                 <Satellite className="w-3.5 h-3.5" />
-                PMFBY Digital Identity Gateway
+                Registered Farmer Sign-In
               </div>
 
               <h2 className="text-3xl font-extrabold text-white tracking-tight leading-snug">
@@ -350,7 +356,7 @@ function LoginContent() {
             </div>
 
             <div className="text-[10px] font-mono text-emerald-300/60 pt-4 border-t border-emerald-900">
-              Department of Agriculture & Farmers Welfare, Govt of India
+              AgriSense AI · Parametric crop insurance pilot
             </div>
           </div>
 
@@ -363,32 +369,34 @@ function LoginContent() {
                   Sign In to AgriSense
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Select your role account or enter your registered 10-digit mobile number.
+                  Use the mobile number registered under your crop insurance policy.
                 </p>
               </div>
 
-              {/* Role Quick Selector */}
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
-                <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-700" /> Demo Account Role Shortcuts (1-Click Login):
-                </p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleInstantDemoLogin('9876543210')}
-                    className="py-2.5 px-3 text-xs font-semibold rounded-xl border border-emerald-600 bg-emerald-700 text-white hover:bg-emerald-800 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                  >
-                    ⚡ Farmer Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleInstantDemoLogin('9876543299')}
-                    className="py-2.5 px-3 text-xs font-semibold rounded-xl border border-slate-700 bg-slate-800 text-white hover:bg-slate-900 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                  >
-                    ⚡ Officer Sign In
-                  </button>
+              {/* Local test shortcut: never rendered in a production build */}
+              {!isProduction && (
+                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
+                  <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-700" /> Local test accounts
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleInstantDemoLogin('9876543210')}
+                      className="py-2.5 px-3 text-xs font-semibold rounded-xl border border-emerald-600 bg-emerald-700 text-white hover:bg-emerald-800 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      Farmer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInstantDemoLogin('9876543299')}
+                      className="py-2.5 px-3 text-xs font-semibold rounded-xl border border-slate-700 bg-slate-800 text-white hover:bg-slate-900 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      Officer
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Error Alert Box */}
               {error && (
@@ -538,9 +546,16 @@ function LoginContent() {
               )}
             </div>
 
-            <div className="text-[11px] text-slate-400 pt-4 border-t border-slate-100 flex items-center justify-between">
-              <span>Protected by DPDP Act 2023</span>
-              <span className="font-mono text-emerald-800 font-bold">Government of India</span>
+            <div className="text-[11px] text-slate-400 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span>Personal data processed under the DPDP Act, 2023</span>
+              <span className="flex items-center gap-4">
+                <Link href="/privacy" className="hover:text-emerald-700 underline underline-offset-4">
+                  Privacy Policy
+                </Link>
+                <Link href="/terms" className="hover:text-emerald-700 underline underline-offset-4">
+                  Terms
+                </Link>
+              </span>
             </div>
 
           </div>
@@ -550,7 +565,7 @@ function LoginContent() {
 
       {/* Footer */}
       <footer className="py-4 text-center text-[11px] text-slate-400 border-t border-slate-200 bg-white">
-        AgriSense AI Portal — National e-Governance Modernization Stack
+        AgriSense AI · Parametric crop insurance pilot
       </footer>
     </div>
   );

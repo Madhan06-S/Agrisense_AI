@@ -116,7 +116,7 @@ export default function OfficerClaimDetail() {
             claimData = {
               id: found.id,
               farmer_name: "Ramesh Patel",
-              farm_name: "Patel Rice Farm",
+              farm_name: "Farm record unavailable",
               claim_type: found.claim_type || "flood",
               description: found.description || "Crop loss submitted by farmer",
               status: found.status || "under_review",
@@ -303,7 +303,7 @@ export default function OfficerClaimDetail() {
                 <InfoRow label="Damage Type" value={claim.claim_type} capitalize />
                 <InfoRow 
                   label="Submitted" 
-                  value={claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : "—"} 
+                  value={claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : "-"} 
                 />
                 <div className="pt-3 border-t border-slate-100">
                   <span className="text-[#5B6B5B] block text-xs mb-1 uppercase tracking-wide">Description</span>
@@ -327,10 +327,10 @@ export default function OfficerClaimDetail() {
 
           {/* CENTER: Evidence Review */}
           <div className="space-y-4">
-            {/* Satellite Analysis — DIRECT API IMAGE */}
+            {/* Satellite Analysis: direct API image */}
             <div className="bg-white border border-[#E5EBE3] rounded-lg p-5">
               <h3 className="text-xs font-bold text-[#1B5E20] uppercase tracking-wider mb-3">
-                Evidence Review — Satellite Analysis (Sentinel-2 NDVI)
+                Evidence Review: Satellite Analysis (Sentinel-2 NDVI)
               </h3>
               
               <div className="h-52 bg-slate-100 rounded-lg border border-[#E5EBE3] overflow-hidden relative">
@@ -391,7 +391,7 @@ export default function OfficerClaimDetail() {
               <div className="mb-4 bg-white border border-[#E5EBE3] rounded-lg p-4">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-purple-600" />
+                    <CheckCircle className="w-4 h-4 text-teal-600" />
                     <p className="text-xs font-semibold text-[#1B5E20]">
                       Farmer Uploaded Photos ({claim.images.length})
                     </p>
@@ -429,22 +429,25 @@ export default function OfficerClaimDetail() {
                             {isVerified ? (
                               <div className="bg-green-100 text-[#1B5E20] border border-green-300 px-2 py-0.5 rounded font-bold flex items-center gap-1">
                                 <CheckCircle className="w-3 h-3 text-green-700" />
-                                <span>✅ Verified Original</span>
+                                <span>Verified Original</span>
                               </div>
                             ) : (
                               <div className="space-y-0.5">
                                 {flags.map((flag: string, fIdx: number) => (
-                                  <div key={fIdx} className="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded font-medium text-[10px]">
-                                    {flag === "no_location_data" && "⚠️ No location data"}
-                                    {flag === "stale_photo" && "⚠️ Photo taken > 48h ago"}
-                                    {flag === "duplicate_photo" && "⚠️ Duplicate photo"}
-                                    {flag === "location_mismatch" && "⚠️ Location mismatch (> 500m)"}
-                                    {flag === "possible_screenshot" && "⚠️ Possible screenshot"}
+                                  <div key={fIdx} className="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded font-medium text-[10px] flex items-center gap-1">
+                                    <AlertCircle className="w-3 h-3 shrink-0" />
+                                    <span>
+                                      {flag === "no_location_data" && "No location data"}
+                                      {flag === "stale_photo" && "Photo taken more than 48h ago"}
+                                      {flag === "duplicate_photo" && "Duplicate photo"}
+                                      {flag === "location_mismatch" && "Location mismatch (over 500m)"}
+                                      {flag === "possible_screenshot" && "Possible screenshot"}
+                                    </span>
                                   </div>
                                 ))}
                                 {flags.length === 0 && (
-                                  <div className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[10px]">
-                                    ⚠️ Unverified Photo
+                                  <div className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[10px] flex items-center gap-1">
+                                    <AlertCircle className="w-3 h-3 shrink-0" /> Unverified Photo
                                   </div>
                                 )}
                               </div>
@@ -507,7 +510,7 @@ export default function OfficerClaimDetail() {
                 </p>
               </div>
 
-              {/* Weather Validation — LIVE DATA */}
+              {/* Weather Validation: live data */}
               <div className="bg-white border border-[#E5EBE3] rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <CloudRain className="w-4 h-4 text-cyan-600" />
@@ -653,7 +656,7 @@ export default function OfficerClaimDetail() {
                     label="Image Evidence" 
                     score={claim.images.length > 0 ? decision.breakdown.image : 0} 
                     displayValue={claim.images.length > 0 ? `${decision.breakdown.image}/100` : "0/N/A"}
-                    color="purple" 
+                    color="teal" 
                   />
                   <ScoreBar label="Weather" score={decision.breakdown.weather} color="cyan" />
                 </div>
@@ -741,8 +744,9 @@ export default function OfficerClaimDetail() {
                 return (
                   <div className="space-y-2">
                     {!hasVerifiedPhotos && (
-                      <div className="p-2.5 bg-amber-50 border border-amber-300 rounded text-xs text-amber-800 font-medium mb-2">
-                        ⚠️ 0 verified farmer photos. "Approve" and "Reject" are disabled. Only "Request More Evidence" is permitted.
+                      <div className="p-2.5 bg-amber-50 border border-amber-300 rounded text-xs text-amber-800 font-medium mb-2 flex items-start gap-2">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>0 verified farmer photos. "Approve" and "Reject" are disabled. Only "Request More Evidence" is permitted.</span>
                       </div>
                     )}
                     
@@ -836,7 +840,7 @@ function StatusBadge({ status }: { status: string }) {
   };
 
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${styles[status] || styles.submitted}`}>
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border ${styles[status] || styles.submitted}`}>
       {labels[status] || (status === "under_review" ? "Under Review" : status)}
     </span>
   );
@@ -845,7 +849,7 @@ function StatusBadge({ status }: { status: string }) {
 function ScoreBar({ label, score, displayValue, color }: { label: string; score: number; displayValue?: string; color: string }) {
   const colorMap: Record<string, string> = {
     blue: "bg-blue-500",
-    purple: "bg-purple-500",
+    teal: "bg-teal-500",
     cyan: "bg-cyan-500",
   };
   

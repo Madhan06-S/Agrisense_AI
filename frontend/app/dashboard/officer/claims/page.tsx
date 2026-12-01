@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import GovFooter from "@/components/GovFooter";
 
 interface Claim {
   id: number;
@@ -73,6 +74,28 @@ export default function OfficerClaimsQueue() {
   const [afiiPayouts, setAfiiPayouts] = useState<AFIIPayout[]>([]);
   const [approvingPayoutId, setApprovingPayoutId] = useState<number | null>(null);
   const [disbursingPayoutId, setDisbursingPayoutId] = useState<number | null>(null);
+
+  function exportClaimsCsv() {
+    const rows = [
+      ["Claim ID", "Farmer", "Farm", "Type", "Status", "Submitted"],
+      ...filtered.map((c) => [
+        c.id,
+        c.farmer_name || "",
+        c.farm_name || "",
+        c.claim_type || "",
+        c.status || "",
+        c.submitted_at || "",
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `claims-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -234,7 +257,7 @@ export default function OfficerClaimsQueue() {
           </div>
 
           <div className="flex items-center gap-4 type-sm">
-            <span className="text-slate-700">Officer: <span className="font-semibold">Priya Sharma</span></span>
+            <span className="text-slate-700">Officer: <span className="font-semibold">{typeof window !== "undefined" ? (localStorage.getItem("user_name") || "On duty") : "On duty"}</span></span>
             <button onClick={handleLogout} className="p-1 text-slate-400 hover:text-slate-700" title="Logout">
               <LogOut className="w-4 h-4" />
             </button>
@@ -312,6 +335,12 @@ export default function OfficerClaimsQueue() {
                   className="w-full pl-8 pr-2.5 py-1 bg-slate-50 border border-slate-300 rounded type-xs text-slate-800 focus:outline-none"
                 />
               </div>
+              <button
+                onClick={exportClaimsCsv}
+                className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 type-xs font-bold px-3 py-1.5 rounded transition-colors"
+              >
+                Export CSV
+              </button>
             </div>
 
             {/* Claims Table */}
@@ -338,8 +367,8 @@ export default function OfficerClaimsQueue() {
                       return (
                         <tr key={claim.id} className={isYellow ? "bg-amber-50/40 hover:bg-amber-50/70" : "hover:bg-slate-50"}>
                           <td className="py-3 px-3 font-num font-bold text-slate-900">#CLM-{claim.id}</td>
-                          <td className="py-3 px-3 font-semibold text-slate-900">{claim.farmer_name || "Ramesh Patel"}</td>
-                          <td className="py-3 px-3 text-slate-600">{claim.farm_name || "Patel Rice Farm #1"}</td>
+                          <td className="py-3 px-3 font-semibold text-slate-900">{claim.farmer_name || "Not on record"}</td>
+                          <td className="py-3 px-3 text-slate-600">{claim.farm_name || "Not on record"}</td>
                           <td className="py-3 px-3">
                             <div className="flex flex-wrap items-center gap-1 text-[10px]">
                               <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-mono">OPT: LIVE</span>
@@ -379,7 +408,7 @@ export default function OfficerClaimsQueue() {
             <div className="flex justify-between items-center border-b border-slate-200 pb-3">
               <div>
                 <h3 className="type-xl text-slate-900">AFII pastoral index zones</h3>
-                <p className="type-xs text-slate-500">Pay before livestock starve — VCI & DM/ha shortfall dual-trigger monitoring.</p>
+                <p className="type-xs text-slate-500">Pay before livestock starve: VCI and DM/ha shortfall dual-trigger monitoring.</p>
               </div>
               <button onClick={fetchAFIIData} className="p-1.5 text-slate-400 hover:text-slate-700" title="Refresh">
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -524,10 +553,7 @@ export default function OfficerClaimsQueue() {
 
       </main>
 
-      {/* Footer */}
-      <footer className="py-4 text-center type-xs text-slate-400 border-t border-slate-200 bg-white">
-        AgriSense AI — Agriculture Officer Verification Console
-      </footer>
+      <GovFooter label="Agriculture Officer Verification Console" />
     </div>
   );
 }

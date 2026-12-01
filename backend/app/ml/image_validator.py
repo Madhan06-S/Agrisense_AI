@@ -135,8 +135,8 @@ def validate_farmer_photo(file_bytes: bytes, expected_location: Optional[Tuple[f
         "width": 800,
         "height": 600,
         "green_ratio": 0.35,
-        "latitude": res["latitude"] or 18.5204,
-        "longitude": res["longitude"] or 73.8567,
+        "latitude": res["latitude"],
+        "longitude": res["longitude"],
         "brightness": 120.0,
         "authenticity": res
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Key, Link2, Smartphone, Building2, ChevronRight, Lock } from "lucide-react";
+import { ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Key, Link2, Smartphone, Building2, ChevronRight, Lock, Zap } from "lucide-react";
 
 interface LedgerRecord {
   id: number;
@@ -43,8 +43,8 @@ export default function VerificationTrailCard({
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [payoutOption, setPayoutOption] = useState<"mobile_wallet" | "bank_transfer">("mobile_wallet");
-  const [provider, setProvider] = useState("Airtel Money (Simulated)");
-  const [mobileNumber, setMobileNumber] = useState("9876543210");
+  const [provider, setProvider] = useState("Mobile wallet");
+  const [mobileNumber, setMobileNumber] = useState("");
   const [processingPayout, setProcessingPayout] = useState(false);
   const [payoutStepStatus, setPayoutStepStatus] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"trail" | "payout">("trail");
@@ -172,7 +172,7 @@ export default function VerificationTrailCard({
             )}
             <div>
               <span className="font-bold">
-                {verification.valid ? "✓ Chain Intact" : "⚠ Tamper Warning / Broken Link Detected"}
+                {verification.valid ? "Chain Intact" : "Tamper Warning / Broken Link Detected"}
               </span>
               <span className="ml-2 text-slate-600 font-mono">
                 ({verification.total_records} Records Verified)
@@ -207,7 +207,7 @@ export default function VerificationTrailCard({
               : "border-transparent hover:text-slate-900"
           }`}
         >
-          Payout Flow & Disbursement (Simulated)
+          Payout Flow & Disbursement (test mode)
         </button>
       </div>
 
@@ -241,7 +241,7 @@ export default function VerificationTrailCard({
                       </span>
                     </div>
                     <span className="text-[10px] text-slate-500 font-mono">
-                      {rec.timestamp ? new Date(rec.timestamp).toLocaleString() : "—"}
+                      {rec.timestamp ? new Date(rec.timestamp).toLocaleString() : "-"}
                     </span>
                   </div>
 
@@ -249,7 +249,7 @@ export default function VerificationTrailCard({
                     <div className="bg-white p-2 rounded border border-slate-200">
                       <span className="text-slate-400 block text-[9px] uppercase tracking-wider font-sans">Evidence Hash</span>
                       <span className="text-slate-700 truncate block font-bold" title={rec.evidence_hash}>
-                        {rec.evidence_hash ? `${rec.evidence_hash.substring(0, 16)}...` : "—"}
+                        {rec.evidence_hash ? `${rec.evidence_hash.substring(0, 16)}...` : "-"}
                       </span>
                     </div>
 
@@ -267,7 +267,7 @@ export default function VerificationTrailCard({
                       <span className="font-sans text-[10px] font-medium text-emerald-900">Entry Signature (SHA-256):</span>
                       <span className="font-bold text-emerald-800 truncate max-w-[200px] sm:max-w-xs">{rec.hash}</span>
                     </div>
-                    <span className="text-[10px] text-emerald-700 font-sans font-semibold">✓ Verified</span>
+                    <span className="text-[10px] text-emerald-700 font-sans font-semibold">Verified</span>
                   </div>
                 </div>
               ))}
@@ -322,7 +322,7 @@ export default function VerificationTrailCard({
                 >
                   <Smartphone className="w-5 h-5 text-emerald-600 mt-0.5" />
                   <div>
-                    <span className="font-bold block text-xs">Mobile Wallet (Simulated)</span>
+                    <span className="font-bold block text-xs">Mobile Wallet</span>
                     <span className="text-[10px] text-slate-500">Instant credit to Airtel Money / Paytm</span>
                   </div>
                 </button>
@@ -338,7 +338,7 @@ export default function VerificationTrailCard({
                 >
                   <Building2 className="w-5 h-5 text-blue-600 mt-0.5" />
                   <div>
-                    <span className="font-bold block text-xs">Bank Transfer (Simulated)</span>
+                    <span className="font-bold block text-xs">Bank Transfer</span>
                     <span className="text-[10px] text-slate-500">PFMS / UPI Direct Bank Credit</span>
                   </div>
                 </button>
@@ -353,9 +353,9 @@ export default function VerificationTrailCard({
                       onChange={(e) => setProvider(e.target.value)}
                       className="w-full text-xs p-2 rounded border border-slate-300 bg-white font-medium text-slate-800"
                     >
-                      <option value="Airtel Money (Simulated)">Airtel Money (Simulated)</option>
-                      <option value="Paytm (Simulated)">Paytm (Simulated)</option>
-                      <option value="PhonePe (Simulated)">PhonePe Wallet (Simulated)</option>
+                      <option value="Airtel Money">Airtel Money</option>
+                      <option value="Paytm">Paytm</option>
+                      <option value="PhonePe Wallet">PhonePe Wallet</option>
                     </select>
                   </div>
                   <div>
@@ -370,7 +370,7 @@ export default function VerificationTrailCard({
                 </div>
               ) : (
                 <div className="p-2 bg-blue-50 border border-blue-200 rounded text-[11px] text-blue-900">
-                  ⚡ <strong>PFMS Bank Transfer Mode:</strong> Credit will be disbursed directly to linked Aadhaar bank account via Direct Benefit Transfer.
+                  <Zap className="w-3.5 h-3.5 inline-block align-text-bottom mr-1" /> <strong>PFMS Bank Transfer Mode:</strong> Credit will be disbursed directly to linked Aadhaar bank account via Direct Benefit Transfer.
                 </div>
               )}
 

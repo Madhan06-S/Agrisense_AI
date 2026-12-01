@@ -6,8 +6,11 @@ import {
   RefreshCw, 
   Zap, 
   Sparkles,
-  Bell
+  Bell,
+  PawPrint,
+  X
 } from "lucide-react";
+import { isProduction } from "@/lib/runtime";
 
 interface AFIIZone {
   id: number;
@@ -89,7 +92,7 @@ export default function AFIIPastoralInsurance() {
       });
       if (res.ok) {
         const data = await res.json();
-        setMessage(`🚨 Low VCI (28.0%) injected into Zone #${zoneId}. Parametric forage payout auto-triggered!`);
+        setMessage(`Low VCI (28.0%) injected into Zone #${zoneId}. Parametric forage payout auto-triggered!`);
         await fetchAFIIZones();
       }
     } catch (e) {
@@ -123,15 +126,15 @@ export default function AFIIPastoralInsurance() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#EEF2EE] pb-4 gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="text-2xl">🐪</span>
+          <PawPrint className="w-6 h-6 text-[#1B5E20] shrink-0" />
           <div>
             <h2 className="text-lg font-extrabold text-[#1B5E20]">AREA-BASED FORAGE INDEX INSURANCE (AFII)</h2>
-            <p className="text-xs text-[#5B6B5B]">Pay Before Livestock Starve — Parametric VCI & Biomass Dual-Trigger Protection</p>
+            <p className="text-xs text-[#5B6B5B]">Pay Before Livestock Starve: Parametric VCI and Biomass Dual-Trigger Protection</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono bg-[#E8F5E9] text-[#1B5E20] px-2.5 py-1 rounded-full border border-[#2E7D32]/20 font-bold flex items-center gap-1">
+          <span className="text-[10px] font-mono bg-[#E8F5E9] text-[#1B5E20] px-2.5 py-1 rounded-md border border-[#2E7D32]/20 font-bold flex items-center gap-1">
             <Zap className="w-3 h-3 text-[#1B5E20]" />
             PARAMETRIC DUAL-TRIGGER
           </span>
@@ -148,7 +151,9 @@ export default function AFIIPastoralInsurance() {
       {message && (
         <div className="p-3 bg-red-50 border border-red-300 rounded-md text-xs text-red-800 font-medium flex items-center justify-between">
           <span>{message}</span>
-          <button onClick={() => setMessage("")} className="text-red-600 font-bold ml-2">✕</button>
+          <button onClick={() => setMessage("")} className="text-red-600 font-bold ml-2" aria-label="Dismiss message">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -176,7 +181,7 @@ export default function AFIIPastoralInsurance() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${badge.color}`}>
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold border ${badge.color}`}>
                     <span className={`w-2 h-2 rounded-full ${badge.dot}`} />
                     VCI: {zone.vci_score}% ({badge.label})
                   </span>
@@ -217,7 +222,7 @@ export default function AFIIPastoralInsurance() {
                   <div className="flex items-center justify-between font-bold text-amber-900">
                     <span className="flex items-center gap-1.5">
                       <Bell className="w-4 h-4 text-amber-700" />
-                      ⚠️ EARLY WARNING: WATCH STATE (PROJECTED BREACH IN {zone.days_to_breach?.toFixed(0) ?? 30} DAYS)
+                      EARLY WARNING: WATCH STATE (PROJECTED BREACH IN {zone.days_to_breach?.toFixed(0) ?? 30} DAYS)
                     </span>
                     <span className="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-mono uppercase">
                       SMS Advisory Dispatched
@@ -235,7 +240,7 @@ export default function AFIIPastoralInsurance() {
                   <div className="flex items-center justify-between font-bold text-red-900">
                     <span className="flex items-center gap-1.5">
                       <AlertTriangle className="w-4 h-4 text-red-700" />
-                      🚨 AUTOMATIC FORAGE PAYOUT TRIGGERED
+                      AUTOMATIC FORAGE PAYOUT TRIGGERED
                     </span>
                     <span className="text-[10px] bg-red-200 text-red-900 px-2 py-0.5 rounded font-mono">
                       REF: {zone.active_payout?.reference_id}
@@ -246,7 +251,7 @@ export default function AFIIPastoralInsurance() {
                   </p>
                   <div className="flex items-center justify-between pt-1 border-t border-red-200 text-[11px] text-red-700">
                     <span>Status: <strong className="uppercase font-mono bg-red-200 px-1.5 py-0.5 rounded text-red-900">{zone.active_payout?.status}</strong></span>
-                    <span>Pay before livestock starve — Disbursing via DBT / PFMS.</span>
+                    <span>Pay before livestock starve: disbursing via DBT / PFMS.</span>
                   </div>
                 </div>
               )}
@@ -262,8 +267,8 @@ export default function AFIIPastoralInsurance() {
                   Scan Zone VCI Now
                 </button>
 
-                {/* Demo Test Injection Button */}
-                {process.env.NEXT_PUBLIC_DEMO_MODE === "true" && (
+                {/* Local test control: never rendered in a production build */}
+                {!isProduction && process.env.NEXT_PUBLIC_DEMO_MODE === "true" && (
                   <button
                     onClick={() => handleInjectLowVCITest(zone.id)}
                     disabled={injectingTest}

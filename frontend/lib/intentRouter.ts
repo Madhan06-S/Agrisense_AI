@@ -185,7 +185,7 @@ export function getFallbackResponse(query: string, language: string = "en-IN"): 
   if (intent === "price") {
     if (language === "ta-IN") return "நெல் அரசு ஆதரவு விலை (MSP 2025-26) ₹2,300/குவிண்டால் (மாதிரி). சந்தை விலை ₹2,420/குவிண்டால்.";
     if (language === "hi-IN") return "धान का एमएसपी 2025-26 ₹2,300 प्रति क्विंटल (सैंपल) है। मंडी भाव ₹2,420 प्रति क्विंटल है।";
-    return "Paddy MSP 2025-26 is ₹2,300/quintal (Sample). Current Mandi price is ₹2,420/quintal in Punjab Mandi.";
+    return "Paddy MSP 2025-26 is ₹2,300/quintal (indicative, verify with your mandi). Current Mandi price is ₹2,420/quintal in Punjab Mandi.";
   }
 
   if (intent === "weather") {

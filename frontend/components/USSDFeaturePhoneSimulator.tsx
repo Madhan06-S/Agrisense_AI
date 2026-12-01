@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Smartphone, Send, RotateCcw, Volume2, Globe } from "lucide-react";
+import { Smartphone, Send, RotateCcw, Volume2, Globe, Signal, Wheat, FileText, CloudRain, IndianRupee } from "lucide-react";
 
 interface USSDResponse {
   status: string;
@@ -88,7 +88,7 @@ export default function USSDFeaturePhoneSimulator() {
       <div className="bg-[#8ba888] text-slate-950 p-4 rounded-xl font-mono shadow-inner border-4 border-slate-800 space-y-2 min-h-[140px] flex flex-col justify-between relative overflow-hidden">
         {/* Screen Status Bar */}
         <div className="flex justify-between text-[10px] font-bold border-b border-slate-800/20 pb-1">
-          <span>📶 GSM SMS</span>
+          <span className="flex items-center gap-1"><Signal className="w-3 h-3" /> GSM SMS</span>
           <span>&lt; 160 chars</span>
         </div>
 
@@ -122,10 +122,10 @@ export default function USSDFeaturePhoneSimulator() {
         <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Press Shortcode Button:</p>
         <div className="grid grid-cols-2 gap-2">
           {[
-            { code: "1", label: "1: Farm Status", icon: "🌾" },
-            { code: "2", label: "2: Claim Status", icon: "📄" },
-            { code: "3", label: "3: Weather", icon: "🌧" },
-            { code: "4", label: "4: Mandi Prices", icon: "💰" }
+            { code: "1", label: "1: Farm Status", Icon: Wheat },
+            { code: "2", label: "2: Claim Status", Icon: FileText },
+            { code: "3", label: "3: Weather", Icon: CloudRain },
+            { code: "4", label: "4: Mandi Prices", Icon: IndianRupee }
           ].map((item) => (
             <button
               key={item.code}
@@ -138,14 +138,14 @@ export default function USSDFeaturePhoneSimulator() {
               }`}
             >
               <span>{item.label}</span>
-              <span>{item.icon}</span>
+              <item.Icon className="w-4 h-4" />
             </button>
           ))}
         </div>
       </div>
 
       <p className="text-[10px] text-slate-500 text-center italic">
-        GSM SMS/USSD Gateway Protocol — Works on basic ₹800 feature phones without internet.
+        GSM SMS/USSD Gateway Protocol: works on basic ₹800 feature phones without internet.
       </p>
     </div>
   );

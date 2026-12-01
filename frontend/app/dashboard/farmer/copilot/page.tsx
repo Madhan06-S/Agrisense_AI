@@ -22,7 +22,9 @@ import {
   DollarSign,
   Image as ImageIcon,
   CheckCircle2,
-  Phone
+  Phone,
+  Leaf,
+  Calendar
 } from "lucide-react";
 import { Farm } from "@/components/MapComponent";
 import Link from "next/link";
@@ -69,7 +71,7 @@ function CopilotDashboardContent() {
     rain_forecast: 12.5,
     ndvi: 0.68,
     pest_risk: "Medium Risk (45/100)",
-    price: "Paddy MSP 2025-26: ₹2,300/qtl (Sample) | Mandi: ₹2,420/qtl",
+    price: "Paddy MSP 2025-26: ₹2,300/qtl (indicative, verify with your mandi) | Mandi: ₹2,420/qtl",
     source: "rules",
     language: "ta-IN"
   });
@@ -494,7 +496,7 @@ function CopilotDashboardContent() {
                   : connectionState === "NETWORK_ERROR"
                   ? "Failed to reach AI Copilot server (Offline rules active)"
                   : connectionState === "BACKEND_ERROR"
-                  ? "Server error (500) — Rule-based advice active"
+                  ? "Server error (500). Rule-based advice active"
                   : "Rule-based advice active"}
               </p>
             </div>
@@ -550,33 +552,37 @@ function CopilotDashboardContent() {
           <div className="p-3 bg-white border-t border-[#E5EBE3] flex items-center gap-2 overflow-x-auto">
             <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">Quick ask:</span>
             {(selectedLang === "ta-IN" ? [
-              { label: "🌾 பயிர் வளர்ச்சி", query: "பயிர் வளர்ச்சி எவ்வாறு உள்ளது?" },
-              { label: "🐛 பூச்சி ஆபத்து", query: "பூச்சி ஆபத்து எவ்வளவு உள்ளது?" },
-              { label: "💧 பாசனம் தேவையா?", query: "இன்று பாசனம் செய்ய வேண்டுமா?" },
-              { label: "💰 சந்தை விலை", query: "சந்தை நெல் விலை என்ன?" },
-              { label: "📅 இன்றைய தேதி", query: "இன்றைய தேதி என்ன?" }
+              { label: "பயிர் வளர்ச்சி", query: "பயிர் வளர்ச்சி எவ்வாறு உள்ளது?" },
+              { label: "பூச்சி ஆபத்து", query: "பூச்சி ஆபத்து எவ்வளவு உள்ளது?" },
+              { label: "பாசனம் தேவையா?", query: "இன்று பாசனம் செய்ய வேண்டுமா?" },
+              { label: "சந்தை விலை", query: "சந்தை நெல் விலை என்ன?" },
+              { label: "இன்றைய தேதி", query: "இன்றைய தேதி என்ன?" }
             ] : selectedLang === "hi-IN" ? [
-              { label: "🌾 फसल स्वास्थ्य", query: "मेरी फसल का स्वास्थ्य कैसा है?" },
-              { label: "🐛 कीट जोखिम", query: "कीट जोखिम कितना है?" },
-              { label: "💧 क्या सिंचाई करें?", query: "क्या आज सिंचाई करनी चाहिए?" },
-              { label: "💰 मंडी भाव", query: "मंडी में धान का भाव क्या है?" },
-              { label: "📅 आज की तारीख", query: "आज की तारीख क्या है?" }
+              { label: "फसल स्वास्थ्य", query: "मेरी फसल का स्वास्थ्य कैसा है?" },
+              { label: "कीट जोखिम", query: "कीट जोखिम कितना है?" },
+              { label: "क्या सिंचाई करें?", query: "क्या आज सिंचाई करनी चाहिए?" },
+              { label: "मंडी भाव", query: "मंडी में धान का भाव क्या है?" },
+              { label: "आज की तारीख", query: "आज की तारीख क्या है?" }
             ] : [
-              { label: "🌾 Crop Health", query: "How is my crop health and vigor?" },
-              { label: "🐛 Pest Risk", query: "What is the pest risk level this week?" },
-              { label: "💧 Irrigate Today?", query: "Should I irrigate my field today?" },
-              { label: "💰 Market Price", query: "What is the current Paddy Mandi price vs MSP?" },
-              { label: "📅 Today's Date", query: "What is today's date?" }
-            ]).map((chip, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleSendMessage(chip.query)}
-                disabled={isSending}
-                className="bg-emerald-50 hover:bg-emerald-100 text-[#1B5E20] border border-[#2E7D32]/20 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer"
-              >
-                {chip.label}
-              </button>
-            ))}
+              { label: "Crop Health", query: "How is my crop health and vigor?" },
+              { label: "Pest Risk", query: "What is the pest risk level this week?" },
+              { label: "Irrigate Today?", query: "Should I irrigate my field today?" },
+              { label: "Market Price", query: "What is the current Paddy Mandi price vs MSP?" },
+              { label: "Today's Date", query: "What is today's date?" }
+            ]).map((chip, idx) => {
+              const ChipIcon = [Leaf, Bug, Droplets, DollarSign, Calendar][idx] ?? Leaf;
+              return (
+                <button
+                  key={idx}
+                  onClick={() => handleSendMessage(chip.query)}
+                  disabled={isSending}
+                  className="bg-emerald-50 hover:bg-emerald-100 text-[#1B5E20] border border-[#2E7D32]/20 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <ChipIcon className="w-3.5 h-3.5 shrink-0" />
+                  {chip.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Chat Input Bar */}
@@ -646,7 +652,7 @@ function CopilotDashboardContent() {
                   <Bug className="w-4 h-4 text-amber-600" />
                   <span className="font-bold text-slate-800">Pest risk</span>
                 </div>
-                <span className="font-semibold text-amber-800">{farmAdvice.pest_risk} — Brown Plant Hopper</span>
+                <span className="font-semibold text-amber-800">{farmAdvice.pest_risk}: Brown Plant Hopper</span>
               </div>
 
               {/* Row 3: Irrigation */}
@@ -667,7 +673,7 @@ function CopilotDashboardContent() {
                 <span className="font-semibold text-slate-800">{farmAdvice.price}</span>
               </div>
 
-              {/* Leaf Scanner Demo Section */}
+              {/* Leaf scanner */}
               <div className="pt-3 border-t border-slate-200">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
@@ -675,14 +681,14 @@ function CopilotDashboardContent() {
                     <span className="font-bold text-slate-800">Leaf disease scanner</span>
                   </div>
                   <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-300">
-                    Demo preview
+                    Preview
                   </span>
                 </div>
 
                 <label className="border-2 border-dashed border-emerald-200 hover:border-[#1B5E20] p-3 rounded-xl flex flex-col items-center justify-center cursor-pointer transition bg-emerald-50/30">
                   <input type="file" accept="image/*" className="hidden" onChange={handleLeafUpload} />
                   <UploadCloud className="w-6 h-6 text-[#1B5E20] mb-1" />
-                  <span className="text-xs font-bold text-[#1B5E20]">Upload leaf photo (Demo preview)</span>
+                  <span className="text-xs font-bold text-[#1B5E20]">Upload leaf photo</span>
                 </label>
 
                 {leafDiagnosis && (
@@ -708,7 +714,7 @@ function CopilotDashboardContent() {
             <div className="flex items-center gap-2">
               <Phone className="w-4 h-4 text-[#1B5E20]" />
               <div>
-                <h3 className="text-sm font-bold text-[#1B5E20]">Feature phone preview (*99*4# demo)</h3>
+                <h3 className="text-sm font-bold text-[#1B5E20]">Feature phone preview (*99*4#)</h3>
                 <p className="text-xs text-slate-500 font-medium">Simulate SMS and USSD protocol for non-smartphones</p>
               </div>
             </div>

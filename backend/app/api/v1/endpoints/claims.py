@@ -93,23 +93,14 @@ async def create_claim(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_farmer),
 ):
-    # Verify farm exists, or auto-create/link if needed
+    # Verify the farm exists and belongs to this farmer
     result = await db.execute(
         select(Farm).where(Farm.id == payload.farm_id)
     )
     farm = result.scalar_one_or_none()
     if not farm:
-        farm = Farm(
-            id=payload.farm_id,
-            farmer_id=current_user.id,
-            name=f"Insured Farm #{payload.farm_id}",
-            crop_type="Rice",
-            sowing_date=datetime.now(timezone.utc).date(),
-            insurance_policy_number=f"PMFBY-MH-2026-00{payload.farm_id}"
-        )
-        db.add(farm)
-        await db.flush()
-    elif farm.farmer_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Farm not found. Register the farm before filing a claim.")
+    if farm.farmer_id != current_user.id:
         raise HTTPException(status_code=403, detail="Farm belongs to another user")
 
 
@@ -367,8 +358,7 @@ async def verify_image_preupload(
                 farm_location = (poly.centroid.y, poly.centroid.x)
             except Exception:
                 pass
-        if not farm_location:
-            farm_location = (18.5204, 73.8567)  # default Pune farm location for testing
+        # No fallback coordinates: if the farm has no boundary, skip the distance check.
 
     client_loc = (client_lat, client_lng) if (client_lat and client_lng) else None
 
@@ -488,8 +478,7 @@ async def upload_images(
             farm_location = (poly.centroid.y, poly.centroid.x)
         except Exception:
             pass
-    if not farm_location:
-        farm_location = (18.5204, 73.8567)  # Fallback reference location
+    # No fallback coordinates: if the farm has no boundary, skip the distance check.
 
     # Fetch existing SHA-256 hashes for duplicate detection
     res_hashes = await db.execute(select(ClaimImage.sha256_hash).where(ClaimImage.sha256_hash.isnot(None)))

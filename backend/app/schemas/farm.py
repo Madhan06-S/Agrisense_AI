@@ -11,6 +11,11 @@ class FarmCreate(BaseModel):
     insurance_policy_number: Optional[str] = None
     khasra_number: Optional[str] = None
     season: Optional[str] = "Kharif"
+    # Location of the plot, detected from the map pin / reverse geocoding
+    state: Optional[str] = None
+    district: Optional[str] = None
+    taluka: Optional[str] = None
+    village: Optional[str] = None
     # GeoJSON polygon from Leaflet draw
     boundary_geojson: Optional[dict] = None
 
@@ -30,6 +35,10 @@ class FarmUpdate(BaseModel):
     sowing_date: Optional[date] = None
     insurance_policy_number: Optional[str] = None
     khasra_number: Optional[str] = None
+    state: Optional[str] = None
+    district: Optional[str] = None
+    taluka: Optional[str] = None
+    village: Optional[str] = None
     boundary_geojson: Optional[dict] = None
 
 
@@ -42,6 +51,10 @@ class FarmOut(BaseModel):
     sowing_date: Optional[date]
     insurance_policy_number: Optional[str]
     khasra_number: Optional[str] = None
+    state: Optional[str] = None
+    district: Optional[str] = None
+    taluka: Optional[str] = None
+    village: Optional[str] = None
     boundary_geojson: Optional[dict] = None  # populated by endpoint
     created_at: datetime
 

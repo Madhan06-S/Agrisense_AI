@@ -176,7 +176,8 @@ export function calculatePolygonAreaHectares(coords: [number, number][]): number
   }
 
   const areaHa = Math.abs(area / 2) / 10000;
-  return Math.round(areaHa * 100) / 100;
+  // Keep 4 decimals (0.0001 ha = 1 m²) so small plots are not rounded down to zero.
+  return Math.round(areaHa * 10000) / 10000;
 }
 
 /**

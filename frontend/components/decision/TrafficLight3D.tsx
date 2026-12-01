@@ -78,7 +78,7 @@ function VolumetricLight({
   );
 }
 
-// GREEN: Rising gold coins — micro-payout received
+// GREEN: Rising gold coins, micro-payout received
 function RisingCoins({ count = 20 }) {
   const groupRef = useRef<THREE.Group>(null);
   const coins = useMemo(() => {
@@ -119,7 +119,7 @@ function RisingCoins({ count = 20 }) {
   );
 }
 
-// RED: Broken terrain shards — pasture devastation
+// RED: Broken terrain shards, pasture devastation
 function DevastedTerrain() {
   const shards = useMemo(() => {
     return Array.from({ length: 20 }).map((_, i) => ({
@@ -159,7 +159,7 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
       return {
         label: "AUTO-CLOSE: NO DAMAGE",
         colorClass: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
-        payoutDesc: "Pasture Health Index is normal. De-Risking Status: Claim closed. Your pasture is healthy — no insurance payout needed.",
+        payoutDesc: "Pasture Health Index is normal. De-Risking Status: Claim closed. Your pasture is healthy, so no insurance payout is needed.",
         walletMsg: null
       };
     }
@@ -191,7 +191,7 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
           <ambientLight intensity={0.6} />
           <directionalLight position={[5, 10, 5]} intensity={1.5} />
 
-          {/* Support frame — binary: only two lights */}
+          {/* Support frame: binary, only two lights */}
           <group position={[0, 1.5, 0]}>
             <mesh position={[0, 0, 0]}>
               <boxGeometry args={[3.2, 0.15, 0.15]} />
@@ -238,7 +238,7 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
           <OrbitControls enableDamping maxPolarAngle={Math.PI / 1.9} minDistance={5} maxDistance={15} />
         </Canvas>
 
-        {/* Payout wallet badge — RED state */}
+        {/* Payout wallet badge: RED state */}
         {decisionColor === "RED" && textInfo.walletMsg && (
           <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-red-950/80 border border-red-500/30 px-3 py-1.5 rounded-lg text-center pointer-events-none backdrop-blur-md flex gap-2 items-center">
             <Wallet className="w-4 h-4 text-red-400 flex-shrink-0" />
@@ -248,11 +248,11 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
             </div>
           </div>
         )}
-        {/* No payout badge — GREEN state */}
+        {/* No payout badge: GREEN state */}
         {decisionColor === "GREEN" && (
           <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-emerald-950/80 border border-emerald-500/30 px-3 py-1.5 rounded-lg text-center pointer-events-none backdrop-blur-md">
             <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider block">Pasture Health Index</span>
-            <span className="text-sm font-bold text-white">Healthy — No Payout Required</span>
+            <span className="text-sm font-bold text-white">Healthy: No Payout Required</span>
           </div>
         )}
       </div>
@@ -261,7 +261,7 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
       <div className="p-3 border-t border-[#E5EBE3] bg-[#F7F9F5] text-[9.5px] text-[#5B6B5B] flex flex-col gap-1">
         <div className="flex items-center gap-1 text-[#1B5E20]">
           <HelpCircle className="w-3.5 h-3.5 text-[#5B6B5B]" />
-          <span>Digital Trust Verification — How was this decided?</span>
+          <span>Digital Trust Verification: how was this decided?</span>
         </div>
         <p className="leading-relaxed">
           {textInfo.payoutDesc} Evidence Trail verified using 47 satellite images (Sentinel-1 SAR + Sentinel-2 NDVI).

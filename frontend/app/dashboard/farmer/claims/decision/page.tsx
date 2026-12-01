@@ -250,7 +250,7 @@ function DecisionDashboardContent() {
               </span>
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-500 font-semibold">Payment State:</span>
-                <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
                   {paymentStatus || decisionData.status || "initiated"}
                 </span>
               </div>
