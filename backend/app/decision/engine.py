@@ -13,6 +13,7 @@ from app.models.satellite_data import SatelliteData
 from app.decision.payout import calculate_parametric_payout
 from app.api.v1.endpoints.sensors import get_latest_sensor_reading
 from app.integrations.weather_service import get_farm_weather
+from app.integrations.nasa_power_service import get_land_surface_temperature, get_soil_moisture
 from sqlalchemy import desc
 
 logger = logging.getLogger(__name__)
@@ -254,6 +255,19 @@ async def _extract_multi_signals(
         lst_prov = "unavailable"
         lst_conf = 0.0
         lst_damage = False
+        if farm is not None:
+            try:
+                lat, lon = _get_farm_centroid(farm, allow_default=False)
+                if lat is not None and lon is not None:
+                    reading = get_land_surface_temperature(lat, lon)
+                    if reading.get("status") == "live" and reading.get("value") is not None:
+                        lst_val = reading["value"]
+                        lst_anomaly = reading.get("anomaly", 0.0)
+                        lst_prov = "live"
+                        lst_conf = 0.90
+                        lst_damage = lst_anomaly >= 3.5 or (lst_val is not None and lst_val >= 40.0)
+            except Exception as e:
+                logger.warning("LST fetch failed for farm %s: %s", farm_id, e)
 
     thermal_lst_signal = {
         "name": "Thermal LST (MODIS LST)",
@@ -279,6 +293,18 @@ async def _extract_multi_signals(
         smap_prov = "unavailable"
         smap_conf = 0.0
         smap_damage = False
+        if farm is not None:
+            try:
+                lat, lon = _get_farm_centroid(farm, allow_default=False)
+                if lat is not None and lon is not None:
+                    reading = get_soil_moisture(lat, lon)
+                    if reading.get("status") == "live" and reading.get("value") is not None:
+                        smap_val = reading["value"]
+                        smap_prov = "live"
+                        smap_conf = 0.88
+                        smap_damage = smap_val < 20.0 or smap_val >= 90.0
+            except Exception as e:
+                logger.warning("SMAP fetch failed for farm %s: %s", farm_id, e)
 
     soil_moisture_signal = {
         "name": "Soil Moisture (NASA SMAP)",
