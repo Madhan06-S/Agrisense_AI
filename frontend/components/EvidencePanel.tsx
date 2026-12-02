@@ -30,76 +30,17 @@ interface Props {
 }
 
 export default function EvidencePanel({ evidence }: Props) {
-  if (!evidence || !evidence.signals) {
-    const defaultSignals: Record<string, SignalDetail> = {
-      optical: {
-        name: "Optical (Sentinel-2 NDVI)",
-        value: 0.24,
-        unit: "NDVI",
-        confidence: 0.95,
-        provenance: "live",
-        indicates_damage: true,
-        agree: true,
-        reason: "NDVI drop 58% below parcel 3-season baseline"
-      },
-      flood_sar: {
-        name: "Flood SAR (Sentinel-1 S1_GRD)",
-        value: 0.12,
-        unit: "Water Fraction",
-        confidence: 0.92,
-        provenance: "live",
-        indicates_damage: false,
-        agree: false,
-        reason: "No standing water detected inside farm polygon"
-      },
-      thermal_lst: {
-        name: "Thermal LST (MODIS LST)",
-        value: 41.5,
-        unit: "°C LST",
-        confidence: 0.90,
-        provenance: "live",
-        indicates_damage: true,
-        agree: true,
-        reason: "MODIS LST anomaly +4.5°C indicates heat stress"
-      },
-      soil_moisture: {
-        name: "Soil Moisture (NASA SMAP)",
-        value: 12.0,
-        unit: "% Moisture",
-        confidence: 0.88,
-        provenance: "live",
-        indicates_damage: true,
-        agree: true,
-        reason: "NASA SMAP soil moisture 12.0% (severe deficit)"
-      },
-      weather: {
-        name: "Weather (Open-Meteo 48h)",
-        value: 0.0,
-        unit: "mm 48h rain",
-        confidence: 0.95,
-        provenance: "live",
-        indicates_damage: true,
-        agree: true,
-        reason: "Zero 48h rainfall with max temp 41.5°C"
-      },
-      ground_sensor: {
-        name: "Ground Sensors (IoT Node)",
-        value: 12.5,
-        unit: "% Moisture",
-        confidence: 0.98,
-        provenance: "live",
-        indicates_damage: true,
-        agree: true,
-        reason: "Ground sensor node reports 12.5% moisture"
-      }
-    };
-
-    evidence = {
-      verdict_reason: "Multi-signal fusion evaluation complete across optical, SAR, thermal, SMAP, weather, and ground IoT sensors.",
-      provenance_overall: "live",
-      signals: defaultSignals,
-      fraud_checks: { has_fraud_flag: false, flags: [] }
-    };
+  if (!evidence || !evidence.signals || Object.keys(evidence.signals).length === 0) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <h3 className="type-sm font-bold text-slate-900 uppercase tracking-wider">
+          Multi-Signal Verdict Evidence Panel
+        </h3>
+        <p className="type-xs text-slate-500 mt-1">
+          No multi-signal evidence recorded for this claim.
+        </p>
+      </div>
+    );
   }
 
   const signalsList = Object.values(evidence.signals || {});
@@ -112,7 +53,7 @@ export default function EvidencePanel({ evidence }: Props) {
             Multi-Signal Verdict Evidence Panel
           </h3>
           <p className="type-xs text-slate-500 mt-0.5">
-            {evidence.verdict_reason || "Empirical cross-validation across 6 independent sensing modalities"}
+            {evidence.verdict_reason || "No verdict reason recorded"}
           </p>
         </div>
         <span className={`px-2.5 py-1 text-xs font-mono font-bold rounded border ${
@@ -120,7 +61,11 @@ export default function EvidencePanel({ evidence }: Props) {
             ? "bg-emerald-50 text-emerald-800 border-emerald-300"
             : "bg-amber-50 text-amber-800 border-amber-300"
         }`}>
-          {evidence.provenance_overall === "live" ? "PROVENANCE: LIVE" : "PROVENANCE: ARCHIVE FALLBACK"}
+          {evidence.provenance_overall === "live"
+            ? "PROVENANCE: LIVE"
+            : evidence.provenance_overall
+              ? `PROVENANCE: ${evidence.provenance_overall.toUpperCase()}`
+              : "PROVENANCE: NOT RECORDED"}
         </span>
       </div>
 
