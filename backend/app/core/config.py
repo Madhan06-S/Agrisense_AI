@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_ROOT_DIR = os.path.dirname(_BASE_DIR)
 _DB_PATH = os.path.join(_BASE_DIR, "agrisense.db")
 
 class Settings(BaseSettings):
@@ -33,6 +34,12 @@ class Settings(BaseSettings):
     # OpenWeatherMap
     OPENWEATHER_API_KEY: Optional[str] = None
 
+    # SMS / OTP delivery (Fast2SMS Bulk V2)
+    FAST2SMS_API_KEY: Optional[str] = None
+    # Abuse guards for /auth/send-otp (each send costs real money when the key is set)
+    OTP_RESEND_COOLDOWN_SECONDS: int = 60
+    OTP_MAX_SENDS_PER_PHONE_PER_DAY: int = 5
+
     # Google Earth Engine (GEE)
     GEE_SERVICE_ACCOUNT: Optional[str] = None
     GEE_KEY_FILE: Optional[str] = None
@@ -50,7 +57,9 @@ class Settings(BaseSettings):
     MINIO_BUCKET_PROCESSED: str = "processed-data"
     
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Resolve the project-root .env independently of the working directory,
+        # with an optional backend/.env taking precedence when present.
+        env_file=(os.path.join(_ROOT_DIR, ".env"), os.path.join(_BASE_DIR, ".env")),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"

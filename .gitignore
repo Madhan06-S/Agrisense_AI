@@ -17,6 +17,7 @@
 /.next/
 /out/
 frontend/.next/
+frontend/node_modules/
 
 # production
 /build
@@ -33,6 +34,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -64,6 +66,7 @@ firebase-admin.json
 
 # Local databases and uploads
 agrisense.db
+agrisense.db.bak-*
 .env.local
 uploads/
 media/

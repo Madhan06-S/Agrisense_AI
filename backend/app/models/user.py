@@ -21,7 +21,8 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(255), unique=True, nullable=True, index=True)
     phone = Column(String(15), unique=True, nullable=False, index=True)
-    password_hash = Column(String(255), nullable=False)
+    # NULL means the account has no password and authenticates by OTP/PIN only.
+    password_hash = Column(String(255), nullable=True)
     role = Column(SAEnum(UserRole), nullable=False, default=UserRole.farmer)
 
     full_name = Column(String(200), nullable=False)

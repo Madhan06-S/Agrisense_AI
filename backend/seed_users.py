@@ -17,7 +17,7 @@ async def seed_users():
                 "phone": "9876543210",
                 "email": "ramesh.patel@agrisense.gov.in",
                 "aadhaar_number": "123412341230",
-                "password_hash": "pbkdf2:sha256:260000$mock_hash_placeholder",
+                "password_hash": None,
                 "role": "farmer",
                 "is_active": True
             },
@@ -26,7 +26,7 @@ async def seed_users():
                 "phone": "9876543211",
                 "email": "sunita.devi@agrisense.gov.in",
                 "aadhaar_number": "123412341231",
-                "password_hash": "pbkdf2:sha256:260000$mock_hash_placeholder",
+                "password_hash": None,
                 "role": "farmer",
                 "is_active": True
             },
@@ -35,7 +35,7 @@ async def seed_users():
                 "phone": "9876543299",
                 "email": "priya.sharma@agrisense.gov.in",
                 "aadhaar_number": "987698769899",
-                "password_hash": "pbkdf2:sha256:260000$mock_hash_placeholder",
+                "password_hash": None,
                 "role": "officer",
                 "pin": "1234",
                 "is_active": True
@@ -45,7 +45,16 @@ async def seed_users():
                 "phone": "8838803421",
                 "email": "madhan@agrisense.gov.in",
                 "aadhaar_number": "883880342100",
-                "password_hash": "pbkdf2:sha256:260000$mock_hash_placeholder",
+                "password_hash": None,
+                "role": "farmer",
+                "is_active": True
+            },
+            {
+                "full_name": "Abinaya",
+                "phone": "9344354338",
+                "email": "abinaya@agrisense.gov.in",
+                "aadhaar_number": "934435433800",
+                "password_hash": None,
                 "role": "farmer",
                 "is_active": True
             }

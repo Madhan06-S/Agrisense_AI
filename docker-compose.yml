@@ -65,6 +65,7 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadminpassword}
       MINIO_SECURE: "false"
+      FAST2SMS_API_KEY: ${FAST2SMS_API_KEY:-}
     ports:
       - "8000:8000"
     depends_on:

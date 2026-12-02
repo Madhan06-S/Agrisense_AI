@@ -257,6 +257,9 @@ export default function OfficerClaimsQueue() {
           </div>
 
           <div className="flex items-center gap-4 type-sm">
+            <Link href="/dashboard/officer/farmers" className="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded font-semibold hover:bg-emerald-100">
+              + Register farmer
+            </Link>
             <span className="text-slate-700">Officer: <span className="font-semibold">{typeof window !== "undefined" ? (localStorage.getItem("user_name") || "On duty") : "On duty"}</span></span>
             <button onClick={handleLogout} className="p-1 text-slate-400 hover:text-slate-700" title="Logout">
               <LogOut className="w-4 h-4" />

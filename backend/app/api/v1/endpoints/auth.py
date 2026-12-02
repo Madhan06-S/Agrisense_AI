@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import get_db
 from app.models import User
-from app.core.otp_service import generate_otp, verify_otp, clean_phone_number
+from app.core.otp_service import generate_otp, verify_otp, clean_phone_number, reserve_send_slot
 from app.core.security import create_access_token, create_refresh_token, decode_token, decode_jwt
 
 logger = logging.getLogger(__name__)
@@ -96,19 +96,38 @@ async def send_otp(data: PhoneRequest, db: AsyncSession = Depends(get_db)):
             detail="Account deactivated"
         )
         
+    quota = reserve_send_slot(cleaned)
+    if not quota["allowed"]:
+        logger.warning(
+            f"[AUTH] OTP send throttled for mobile ending {cleaned[-4:]} ({quota['reason']})"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=quota["message"],
+            headers={"Retry-After": str(quota["retry_after"])},
+        )
+
     otp_res = generate_otp(cleaned)
+    sms_delivered = bool(otp_res.get("delivered"))
+    delivered_msg = (
+        f"OTP sent by SMS to +91 {cleaned}."
+        if sms_delivered
+        else f"SMS could not be delivered to +91 {cleaned} right now."
+    )
     
     if settings.DEMO_MODE:
         return {
             "success": True,
-            "message": f"OTP sent to {cleaned}. (Demo OTP: {otp_res['code']})",
+            "message": f"{delivered_msg} (Demo OTP: {otp_res['code']})",
             "otp_code": otp_res["code"],
+            "delivered": sms_delivered,
             "method": otp_res["method"]
         }
     
     return {
         "success": True,
-        "message": f"OTP sent to {cleaned}.",
+        "message": delivered_msg,
+        "delivered": sms_delivered,
         "method": otp_res["method"]
     }
 
