@@ -125,8 +125,8 @@ export default function OfficerClaimDetail() {
               ai_damage_score: found.ai_score || 82,
               payout_amount: found.payout_amount || 25000,
               images: [],
-              ndvi_mean: 0.28,
-              gee_status: "success",
+              ndvi_mean: null,
+              gee_status: null,
               farm_id: found.farm_id || 1,
               weather: {
                 rainfall_48h: 120,
@@ -334,56 +334,51 @@ export default function OfficerClaimDetail() {
               </h3>
               
               <div className="h-52 bg-slate-100 rounded-lg border border-[#E5EBE3] overflow-hidden relative">
-                <img 
-                  src={`${backendUrl}/api/v1/claims/${claimId}/satellite-image`}
-                  alt="Sentinel-2 NDVI"
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = 800; canvas.height = 320;
-                    const ctx = canvas.getContext('2d');
-                    if (ctx) {
-                      const block = 40;
-                      const base = assessment?.satellite_score && assessment.satellite_score > 50 ? [34, 139, 34] : [218, 165, 32];
-                      for (let r = 0; r < 320/block; r++) {
-                        for (let c = 0; c < 800/block; c++) {
-                          const rv = Math.max(0, Math.min(255, base[0] + (Math.random()*80 - 40)));
-                          const gv = Math.max(0, Math.min(255, base[1] + (Math.random()*80 - 40)));
-                          const bv = Math.max(0, Math.min(255, base[2] + (Math.random()*80 - 40)));
-                          ctx.fillStyle = `rgb(${rv},${gv},${bv})`;
-                          ctx.fillRect(c*block, r*block, block-1, block-1);
-                        }
+                {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined ? (
+                  <img 
+                    src={`${backendUrl}/api/v1/claims/${claimId}/satellite-image`}
+                    alt="Sentinel-2 NDVI measurement"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      const canvas = document.createElement('canvas');
+                      canvas.width = 800; canvas.height = 320;
+                      const ctx = canvas.getContext('2d');
+                      if (ctx) {
+                        ctx.fillStyle = '#F1F5F0';
+                        ctx.fillRect(0, 0, 800, 320);
+                        ctx.fillStyle = '#5B6B5B';
+                        ctx.font = 'bold 20px sans-serif';
+                        ctx.fillText('NDVI image unavailable', 24, 150);
+                        ctx.font = '14px sans-serif';
+                        ctx.fillText('The stored measurement could not be rendered.', 24, 180);
+                        (e.target as HTMLImageElement).src = canvas.toDataURL();
                       }
-                      ctx.fillStyle = '#1a1a1a';
-                      ctx.fillRect(0, 260, 800, 60);
-                      ctx.fillStyle = '#fff';
-                      ctx.font = 'bold 18px sans-serif';
-                      ctx.fillText(`SENTINEL-2 NDVI | Farm ${claim.farm_id || ''}`, 20, 290);
-                      ctx.fillStyle = '#ccc';
-                      ctx.font = '14px sans-serif';
-                      ctx.fillText(`Score: ${assessment?.satellite_score || 65}/100 | NDVI Mean: 0.28`, 20, 312);
-                      (e.target as HTMLImageElement).src = canvas.toDataURL();
-                    }
-                  }}
-                />
-                
-                <div className="absolute bottom-2 right-2 bg-white/95 px-2.5 py-1 rounded text-xs font-semibold text-[#1B5E20] border border-[#E5EBE3] shadow-sm">
-                  NDVI Mean: {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined ? claim.ndvi_mean : (assessment?.satellite_score ? (assessment.satellite_score/100).toFixed(2) : "0.28")}
-                </div>
-                
-                {claim.gee_status === "fallback" && (
-                  <div className="absolute top-2 left-2 bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded border border-slate-300">
-                    REGIONAL AVERAGE
+                    }}
+                  />
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-center px-6">
+                    <p className="text-sm font-semibold text-[#374151]">No satellite reading</p>
+                    <p className="text-xs text-[#5B6B5B] mt-1">
+                      No cloud-free Sentinel-2 scene covers this farm yet.
+                    </p>
                   </div>
                 )}
+                
+                <div className="absolute bottom-2 right-2 bg-white/95 px-2.5 py-1 rounded text-xs font-semibold text-[#1B5E20] border border-[#E5EBE3] shadow-sm">
+                  NDVI Mean: {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined ? claim.ndvi_mean : "Not available"}
+                </div>
               </div>
               
               <div className="flex items-center justify-between mt-2">
                 <p className="text-xs text-[#374151]">
-                  {claim.gee_status === "success" ? "Sentinel-2 SR Harmonized" : "Sentinel-2 Multispectral Index"}
+                  {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined
+                    ? "Sentinel-2 L2A surface reflectance"
+                    : "No Sentinel-2 reading for this farm"}
                 </p>
                 <p className="text-xs font-bold text-[#1B5E20]">
-                  Score: {assessment?.satellite_score || 65}/100
+                  Score: {assessment?.satellite_score !== null && assessment?.satellite_score !== undefined
+                    ? `${assessment.satellite_score}/100`
+                    : "Not available"}
                 </p>
               </div>
             </div>

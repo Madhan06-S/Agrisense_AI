@@ -179,7 +179,10 @@ async def get_zone_detail(zone_id: int, db: AsyncSession = Depends(get_db)):
 @router.post("/zones/{zone_id}/scan")
 async def scan_zone_vci(zone_id: int, db: AsyncSession = Depends(get_db)):
     """Triggers fresh VCI & DM computation and checks auto-payout breach."""
-    reading = await compute_zone_vci(zone_id, db)
+    try:
+        reading = await compute_zone_vci(zone_id, db)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     payouts = await auto_trigger_check(db)
     return {
         "status": "success",
