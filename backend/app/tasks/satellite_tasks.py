@@ -1,4 +1,5 @@
 import asyncio
+import os
 import random
 import time
 from datetime import datetime, date, timedelta
@@ -32,6 +33,33 @@ from app.catalog.metadata_store import register_image_metadata, register_lineage
 
 logger = structlog.get_logger(__name__)
 
+def _resolve_band_path(file_path: str) -> Optional[str]:
+    """Local filesystem path for a stored band file.
+
+    Image records hold the storage key written by the fetcher (for example
+    ``farm-1/sentinel-2/2026-11-11/bands.tif``), not an absolute path, so the key
+    is resolved through the configured storage backend.
+    """
+    if not file_path:
+        return None
+    if os.path.exists(file_path):
+        return file_path
+
+    try:
+        from app.core.storage import get_storage_backend
+
+        storage = get_storage_backend()
+    except Exception as e:
+        logger.warning("Storage backend unavailable", error=str(e))
+        return None
+
+    base_dir = getattr(storage, "base_dir", None)
+    if base_dir:
+        candidate = os.path.join(base_dir, file_path.lstrip("/"))
+        return candidate if os.path.exists(candidate) else None
+    return None
+
+
 def _read_band_indices(file_path: str) -> Optional[Dict[str, Optional[float]]]:
     """Mean vegetation indices from the stored 6-band GeoTIFF (B2, B3, B4, B8, B11, B12).
 
@@ -41,17 +69,22 @@ def _read_band_indices(file_path: str) -> Optional[Dict[str, Optional[float]]]:
     """
     import numpy as np
 
+    local_path = _resolve_band_path(file_path)
+    if local_path is None:
+        logger.warning("Feature cube found no band file", path=file_path)
+        return None
+
     try:
         import rasterio
 
-        with rasterio.open(file_path) as dataset:
+        with rasterio.open(local_path) as dataset:
             if dataset.count < 6:
                 return None
             blue, green, red, nir, swir1, swir2 = (
                 dataset.read(index).astype("float32") for index in range(1, 7)
             )
     except Exception as e:
-        logger.warning("Feature cube could not read bands", path=file_path, error=str(e))
+        logger.warning("Feature cube could not read bands", path=local_path, error=str(e))
         return None
 
     valid = (nir > 0) & (red > 0) & (green > 0) & (blue > 0) & (swir1 > 0) & (swir2 > 0)
@@ -206,14 +239,16 @@ def fetch_satellite_data(self, farm_id: int, start_date: str, end_date: str, run
                             extra_metadata={
                                 "acquisition_date": img["date"],
                                 "satellite": img["satellite"],
-                                "bands": ["B2", "B3", "B4", "B8"] if img["satellite"] == "sentinel-2" else ["VV", "VH"],
+                                "bands": (
+                                    ["B2", "B3", "B4", "B8", "B11", "B12"]
+                                    if img["satellite"] == "sentinel-2"
+                                    else ["VV", "VH"]
+                                ),
                                 "resolution": 10.0,
                                 "cloud_cover": img.get("cloud_cover", 0.0),
                                 "crs": "EPSG:4326",
-                                "processing_level": "L1C" if img["satellite"] == "sentinel-2" else "GRD",
-                                "orbit_number": 42,
-                                "tile_id": "43QED",
-                                "bounding_box": [76.5, 28.5, 76.6, 28.6]
+                                # S2_SR_HARMONIZED is surface reflectance already.
+                                "processing_level": "L2A" if img["satellite"] == "sentinel-2" else "GRD",
                             }
                         )
                         db.add(db_img)
@@ -292,12 +327,18 @@ def preprocess_images(self, farm_id: int, run_id: int) -> Dict[str, Any]:
                 count = 0
                 for img in unprocessed:
                     img.is_processed = True
-                    img.file_path = img.file_path.replace(".tif", "_processed.tif")
-                    
-                    extra = img.extra_metadata or {}
-                    extra["processing_level"] = "L2A"
-                    img.extra_metadata = extra
-                    
+                    # The fetcher stores the Sentinel-2 L2A surface-reflectance band
+                    # stack that feature engineering reads. Nothing is rewritten
+                    # here, so the stored path must not be renamed to a file that
+                    # does not exist.
+                    if _resolve_band_path(img.file_path) is None:
+                        logger.warning(
+                            "Image marked processed but its band file is missing",
+                            farm_id=farm_id,
+                            image_id=img.id,
+                            path=img.file_path,
+                        )
+
                     await register_lineage(db, "processed_image", img.id, "image", img.id)
                     count += 1
                 

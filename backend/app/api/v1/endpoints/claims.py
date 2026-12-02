@@ -2,6 +2,7 @@ import os
 import shutil
 import uuid
 import hashlib
+import logging
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -29,7 +30,40 @@ from app.decision.engine import apply_traffic_light_decision
 
 router = APIRouter(prefix="/claims", tags=["Claims"])
 
+logger = logging.getLogger(__name__)
+
 MEDIA_DIR = getattr(settings, "MEDIA_DIR", "media")
+
+
+async def analyze_claim(claim_id: int) -> None:
+    """Run the claim analysis outside the submission request.
+
+    The first Sentinel-2 NDVI read for a farm can take around half a minute, so
+    the submission returns as soon as the claim is stored and the assessment is
+    written here, in its own database session.
+    """
+    from app.core.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(select(Claim).where(Claim.id == claim_id))
+        claim = result.scalar_one_or_none()
+        if claim is None:
+            logger.warning("Claim %s disappeared before analysis", claim_id)
+            return
+
+        claim.analysis_status = "running"
+        await db.commit()
+
+        try:
+            await run_fusion_pipeline(claim_id, db)
+            await apply_traffic_light_decision(claim_id, db)
+            claim.analysis_status = "completed"
+            claim.analysis_error_reason = None
+        except Exception as e:
+            logger.exception("Claim %s analysis failed", claim_id)
+            claim.analysis_status = "failed"
+            claim.analysis_error_reason = str(e)
+        await db.commit()
 
 
 def _save_file_locally(data: bytes, filename: str) -> str:
@@ -90,6 +124,7 @@ def _compute_phash(data: bytes) -> str:
 @router.post("", status_code=201)
 async def create_claim(
     payload: ClaimCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_farmer),
 ):
@@ -145,31 +180,18 @@ async def create_claim(
     except Exception as e:
         print(f"Audit chain note: {e}")
 
-    
-    # Run AI pipeline and record analysis status
-    assessment = None
-    try:
-        assessment = await run_fusion_pipeline(claim.id, db)
-        await apply_traffic_light_decision(claim.id, db)
-        claim.analysis_status = "completed"
-        claim.analysis_error_reason = None
-        await db.commit()
-        await db.refresh(claim)
-    except Exception as e:
-        print(f"AI pipeline failure: {e}")
-        claim.analysis_status = "failed"
-        claim.analysis_error_reason = str(e)
-        await db.commit()
-        await db.refresh(claim)
-    
+    # Analysis runs after the response: the first Sentinel-2 NDVI read can take
+    # ~30 s and must not hold up the farmer's submission.
+    background_tasks.add_task(analyze_claim, claim.id)
+
     return {
         "claim_id": claim.id,
         "status": claim.status,
         "analysis_status": claim.analysis_status,
-        "analysis_error_reason": claim.analysis_error_reason,
+        "analysis_error_reason": None,
         "recommended_payout_amount": getattr(claim, "recommended_payout_amount", None),
-        "ai_score": assessment.combined_score if assessment else (claim.ai_damage_score or 0.0),
-        "message": "Claim submitted and analyzed. Check dashboard for decision."
+        "ai_score": claim.ai_damage_score,
+        "message": "Claim submitted. Analysis is running and will appear on the claim page."
     }
 
 
@@ -203,7 +225,7 @@ async def get_my_claims(
             "analysis_status": getattr(claim, "analysis_status", "completed"),
             "analysis_error_reason": getattr(claim, "analysis_error_reason", None),
             "submitted_at": claim.submitted_at.isoformat() if claim.submitted_at else None,
-            "ai_score": assessment.combined_score if assessment else (claim.ai_damage_score or 0.0),
+            "ai_score": claim.ai_damage_score,
             "officer_remarks": claim.officer_remarks,
             "recommended_payout_amount": getattr(claim, "recommended_payout_amount", None),
             "payout_amount": claim.payout_amount,
@@ -281,6 +303,9 @@ async def get_claim(
         "submitted_at": claim.submitted_at.isoformat() if claim.submitted_at else None,
         "officer_remarks": claim.officer_remarks,
         "ai_damage_score": claim.ai_damage_score,
+        "analysis_status": claim.analysis_status,
+        "analysis_error_reason": claim.analysis_error_reason,
+        "ai_decision": getattr(claim, "ai_decision", None),
         "images": image_objs,
         "farmer_id": claim.farmer_id,
         "satellite_image": satellite_img,
