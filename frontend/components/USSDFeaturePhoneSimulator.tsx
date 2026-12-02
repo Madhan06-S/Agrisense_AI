@@ -10,14 +10,14 @@ interface USSDResponse {
   char_count: number;
 }
 
-export default function USSDFeaturePhoneSimulator() {
+export default function USSDFeaturePhoneSimulator({ farmId }: { farmId?: number }) {
   const [selectedCode, setSelectedCode] = useState<string>("1");
   const [selectedLang, setSelectedLang] = useState<"en-IN" | "hi-IN" | "ta-IN">("hi-IN");
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<USSDResponse | null>({
-    status: "success",
+    status: "idle",
     code: "1",
-    message: "एग्रीसेंस [1]: खेत #1 धान NDVI 0.58। फसल स्थिति: स्वस्थ। नमी 38%।",
+    message: "Select a code to read this farm's live status from the backend.",
     char_count: 60
   });
 
@@ -31,7 +31,8 @@ export default function USSDFeaturePhoneSimulator() {
         body: JSON.stringify({
           mobile: "+919876543210",
           code: codeStr,
-          language: selectedLang
+          language: selectedLang,
+          ...(farmId ? { farm_id: farmId } : {})
         })
       });
       if (res.ok) {
@@ -42,8 +43,8 @@ export default function USSDFeaturePhoneSimulator() {
       setResponse({
         status: "error",
         code: codeStr,
-        message: `AgriSense USSD [${codeStr}]: Offline mode fallback. Farm NDVI 0.58 healthy.`,
-        char_count: 72
+        message: `AgriSense USSD [${codeStr}]: Backend unreachable. No farm reading available.`,
+        char_count: 66
       });
     } finally {
       setLoading(false);

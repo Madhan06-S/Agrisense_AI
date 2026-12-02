@@ -21,6 +21,7 @@ from app.copilot.ml_models import (
 from app.api.v1.endpoints.features import get_farm_fused_vector
 from app.models.copilot_log import CopilotLog
 from app.models.farm import Farm
+from app.services.telemetry import get_unified_farm_telemetry
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -219,27 +220,34 @@ async def diagnose_leaf(payload: LeafDiagnoseRequest):
 @router.get("/insights/{farm_id}", response_model=Dict[str, Any])
 async def get_farm_insights(farm_id: int, db: AsyncSession = Depends(get_db)):
     """
-    Returns farm-specific insights computed from all 5 ML models (Yield, Pest Matrix, ET Irrigation, Market MSP).
+    Returns farm-specific insights computed from the unified telemetry payload.
+
+    Every input is a real reading. An insight that depends on a missing reading is
+    returned as null instead of being estimated from placeholder values.
     """
     try:
-        from sqlalchemy import text
-        farm_res = await db.execute(text(f"SELECT id, name, crop_type, area_hectares FROM farms WHERE id = {farm_id}"))
-        farm = farm_res.first()
-        crop = farm[2] if farm else "Rice"
-        area = farm[3] if farm else 2.5
+        telemetry = await get_unified_farm_telemetry(farm_id, db)
+        if telemetry is None:
+            raise HTTPException(status_code=404, detail="Farm not found")
 
-        try:
-            fused_res = await get_farm_fused_vector(farm_id, db)
-            vector = fused_res["vector"]
-            ndvi = float(vector[0])
-            moisture = normalize_moisture_humidity(float(vector[18]))
-        except Exception:
-            ndvi = 0.28
-            moisture = 38.0
+        crop = telemetry["crop_type"]
+        area = telemetry["area_hectares"]
+        ndvi = telemetry["satellite"]["ndvi"]
+        weather = telemetry["weather"]
+        moisture = weather.get("humidity")
+        temperature = weather.get("temperature")
+        rain_48h = weather.get("rainfall_48h")
+        rain_7day = weather.get("rain_forecast_7day_mm")
 
-        yield_data = estimate_yield([ndvi], crop, area)
-        pest_data = forecast_pest_risk(crop, moisture, 31.0, 12.5)
-        irrig_data = schedule_irrigation(crop, moisture, 25.0)
+        yield_data = estimate_yield([ndvi], crop, area) if ndvi is not None and area is not None else None
+        pest_data = (
+            forecast_pest_risk(crop, moisture, temperature, rain_48h)
+            if None not in (moisture, temperature, rain_48h) else None
+        )
+        irrig_data = (
+            schedule_irrigation(crop, moisture, rain_7day)
+            if None not in (moisture, rain_7day) else None
+        )
         market_data = get_market_advisory(crop)
 
         return {
@@ -255,6 +263,8 @@ async def get_farm_insights(farm_id: int, db: AsyncSession = Depends(get_db)):
                 "market": market_data
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error fetching farm insights: {e}")
         raise HTTPException(status_code=400, detail=str(e))

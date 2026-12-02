@@ -35,16 +35,22 @@ def _get_farm_centroid(farm: Farm, allow_default: bool = True) -> Tuple[Optional
 
     try:
         raw_boundary = farm.boundary
-        if isinstance(raw_boundary, str):
-            boundary_dict = json.loads(raw_boundary)
+        if isinstance(raw_boundary, dict):
+            poly = shape(raw_boundary)
         elif hasattr(raw_boundary, "__geo_interface__"):
-            boundary_dict = raw_boundary.__geo_interface__
-        elif isinstance(raw_boundary, dict):
-            boundary_dict = raw_boundary
+            poly = shape(raw_boundary.__geo_interface__)
         else:
-            boundary_dict = json.loads(str(raw_boundary))
+            # SQLite dev stores the boundary as WKT text; PostGIS rows arrive as WKB hex.
+            raw_text = str(raw_boundary).strip()
+            if raw_text[:1] in "{[":
+                poly = shape(json.loads(raw_text))
+            else:
+                from shapely import wkt as shapely_wkt
 
-        poly = shape(boundary_dict)
+                poly = shapely_wkt.loads(raw_text)
+
+        if poly.is_empty:
+            raise ValueError("empty boundary geometry")
         centroid = poly.centroid
         return round(float(centroid.y), 6), round(float(centroid.x), 6)
     except Exception as e:
