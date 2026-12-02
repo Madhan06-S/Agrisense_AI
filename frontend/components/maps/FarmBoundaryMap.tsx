@@ -49,10 +49,10 @@ export default function FarmBoundaryMap({ boundary, center, height = 420 }: Farm
     <div className="w-full rounded-md overflow-hidden border border-[#C7D3C4]" style={{ height }}>
       <MapContainer center={fallbackCenter} zoom={16} className="w-full h-full" zoomControl>
         <TileLayer
-          url={MAP_TILE_URL}
-          attribution={MAP_TILE_ATTRIBUTION}
-          maxNativeZoom={MAP_TILE_MAX_NATIVE_ZOOM}
-          maxZoom={MAP_TILE_MAX_ZOOM}
+          url="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+          attribution='Imagery \u00a9 Google, Map data \u00a9 Google'
+          maxNativeZoom={22}
+          maxZoom={22}
         />
         <FitToBoundary positions={positions} />
         <ScaleControl position="bottomleft" imperial={false} />

@@ -226,6 +226,10 @@ export default function MapComponent({
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsMessage, setGpsMessage] = useState<string | null>(null);
   const [detectedPlace, setDetectedPlace] = useState<string | null>(null);
+  // Google's official Map Tiles API (createSession) requires the "Map Tiles API"
+  // to be enabled on the key's project and is 403 for the supplied key, so we use
+  // Google's hybrid satellite tile endpoint directly, which shows roads, place,
+  // village and street names down to the deepest zoom without a key.
 
 
 
@@ -446,11 +450,11 @@ export default function MapComponent({
           zoomControl={false}
         >
           <TileLayer
-            key="satellite"
-            url={MAP_TILE_URL}
-            attribution={MAP_TILE_ATTRIBUTION}
-            maxNativeZoom={MAP_TILE_MAX_NATIVE_ZOOM}
-            maxZoom={MAP_TILE_MAX_ZOOM}
+            key="google-hybrid"
+            url="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+            attribution='Imagery \u00a9 Google, Map data \u00a9 Google'
+            maxNativeZoom={22}
+            maxZoom={22}
           />
 
 
@@ -687,7 +691,8 @@ export default function MapComponent({
           )}
         </div>
         <p className="text-[11px] text-[#5B6B5B]">
-          <span className="font-semibold text-[#1B5E20]">{MAP_TILE_LABEL}:</span> {MAP_TILE_NOTE}
+          <span className="font-semibold text-[#1B5E20]">Satellite (Google hybrid):</span>{" "}
+          Google satellite imagery with roads, district, town, village and street names overlaid (zoom 0-22).
           {insuredFarmLocation && (
             <span className="font-mono text-[#374151]">
               {" "}
