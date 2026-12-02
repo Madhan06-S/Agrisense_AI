@@ -70,13 +70,14 @@ async def get_unified_farm_telemetry(farm_id: int, db: AsyncSession) -> Optional
         acq_date: Optional[str] = sat_row.acquisition_date.strftime("%Y-%m-%d") if sat_row.acquisition_date else None
         sat_source: Optional[str] = sat_row.source or "Sentinel-2 L2A"
         sat_provenance = "measured"
+        # VCI is a separate measurement; it is never derived from a single NDVI.
+        vci_val: Optional[float] = round(float(sat_row.vci), 1) if sat_row.vci is not None else None
     else:
         ndvi_val = None
+        vci_val = None
         acq_date = None
         sat_source = None
         sat_provenance = "unavailable"
-
-    vci_val = round(ndvi_val * 100 * 0.88, 1) if ndvi_val is not None else None
 
     return {
         "farm_id": farm.id,

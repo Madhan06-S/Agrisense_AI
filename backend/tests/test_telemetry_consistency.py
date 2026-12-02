@@ -291,6 +291,43 @@ async def test_analysis_persists_ndvi_for_telemetry(db_session, monkeypatch):
     assert payload["satellite"]["acquisition_date"] == "2026-11-11"
     assert payload["satellite"]["source"] == "Sentinel-2 L2A"
     assert payload["satellite"]["provenance"] == "measured"
+    # VCI is not derived from NDVI, so an NDVI-only reading leaves it null.
+    assert payload["satellite"]["vci"] is None
+
+    # A stored VCI is reported as measured.
+    stored[0].vci = 41.5
+    await db_session.commit()
+    with_vci = await telemetry_service.get_unified_farm_telemetry(9, db_session)
+    assert with_vci["satellite"]["vci"] == 41.5
+
+
+def test_feature_cube_reads_band_indices(tmp_path):
+    """Feature indices come from the stored bands, never from random values."""
+    import numpy as np
+    import rasterio
+
+    from app.tasks.satellite_tasks import _read_band_indices
+
+    path = tmp_path / "bands.tif"
+    reflectance = [0.1, 0.2, 0.3, 0.6, 0.4, 0.35]  # B2, B3, B4, B8, B11, B12
+    with rasterio.open(
+        path, "w", driver="GTiff", height=2, width=2, count=6, dtype="float32"
+    ) as dataset:
+        for band, value in enumerate(reflectance, start=1):
+            dataset.write(np.full((2, 2), value, dtype="float32"), band)
+
+    indices = _read_band_indices(str(path))
+
+    assert indices["ndvi"] == pytest.approx(0.3333, abs=1e-4)
+    assert indices["ndwi"] == pytest.approx(-0.5, abs=1e-4)
+    assert indices["msi"] == pytest.approx(1.5, abs=1e-4)
+    assert indices["gci"] == pytest.approx(2.0, abs=1e-4)
+    # No red-edge band in the product, and no invented derived metrics.
+    assert indices["ndre"] is None
+    assert "ndvi_trend" not in indices
+    assert "rainfall_anomaly" not in indices
+
+    assert _read_band_indices(str(tmp_path / "missing.tif")) is None
 
 
 def test_boundary_to_geojson_parses_stored_wkt():

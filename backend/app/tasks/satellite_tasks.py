@@ -3,6 +3,18 @@ import random
 import time
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
+
+from app.features.indices import (
+    compute_ndvi,
+    compute_ndwi,
+    compute_evi,
+    compute_savi,
+    compute_gndvi,
+    compute_msi,
+    compute_ndbi,
+    compute_nbr,
+    compute_gci,
+)
 from sqlalchemy import select
 from celery import shared_task
 from app.tasks.celery_app import celery
@@ -19,6 +31,51 @@ from app.pipeline.metrics import TOTAL_FETCHES, FETCH_DURATION, PREPROCESS_DURAT
 from app.catalog.metadata_store import register_image_metadata, register_lineage
 
 logger = structlog.get_logger(__name__)
+
+def _read_band_indices(file_path: str) -> Optional[Dict[str, Optional[float]]]:
+    """Mean vegetation indices from the stored 6-band GeoTIFF (B2, B3, B4, B8, B11, B12).
+
+    Returns None when the bands cannot be read, so the caller writes no feature
+    row rather than a made-up one. NDRE needs the red-edge band, which this
+    product does not carry, so it stays None.
+    """
+    import numpy as np
+
+    try:
+        import rasterio
+
+        with rasterio.open(file_path) as dataset:
+            if dataset.count < 6:
+                return None
+            blue, green, red, nir, swir1, swir2 = (
+                dataset.read(index).astype("float32") for index in range(1, 7)
+            )
+    except Exception as e:
+        logger.warning("Feature cube could not read bands", path=file_path, error=str(e))
+        return None
+
+    valid = (nir > 0) & (red > 0) & (green > 0) & (blue > 0) & (swir1 > 0) & (swir2 > 0)
+    if not valid.any():
+        return None
+
+    def mean(values) -> Optional[float]:
+        arr = np.asarray(values, dtype="float32")[valid]
+        arr = arr[np.isfinite(arr)]
+        return round(float(arr.mean()), 4) if arr.size else None
+
+    return {
+        "ndvi": mean(compute_ndvi(nir, red)),
+        "ndwi": mean(compute_ndwi(green, nir)),
+        "evi": mean(compute_evi(nir, red, blue)),
+        "savi": mean(compute_savi(nir, red)),
+        "gndvi": mean(compute_gndvi(nir, green)),
+        "ndre": None,
+        "msi": mean(compute_msi(nir, swir1)),
+        "ndbi": mean(compute_ndbi(swir1, nir)),
+        "nbr": mean(compute_nbr(nir, swir2)),
+        "gci": mean(compute_gci(nir, green)),
+    }
+
 
 def run_async(coro):
     """Helper to run async coroutines in synchronous Celery task context."""
@@ -362,35 +419,22 @@ def generate_feature_cube(self, farm_id: int, date_range: str, run_id: int) -> D
                     if chk_res.scalars().first():
                         continue
 
-                    ndvi = round(random.uniform(0.3, 0.8), 4)
-                    ndwi = round(random.uniform(-0.4, 0.2), 4)
-                    evi = round(random.uniform(0.2, 0.7), 4)
-                    savi = round(random.uniform(0.25, 0.75), 4)
-                    gndvi = round(random.uniform(0.3, 0.75), 4)
-                    ndre = round(random.uniform(0.15, 0.5), 4)
-                    msi = round(random.uniform(0.4, 1.2), 4)
-                    ndbi = round(random.uniform(-0.5, 0.1), 4)
-                    nbr = round(random.uniform(-0.2, 0.6), 4)
-                    gci = round(random.uniform(1.0, 4.0), 4)
+                    indices = _read_band_indices(img.file_path)
+                    if indices is None:
+                        logger.warning(
+                            "Skipping feature vector: bands not readable",
+                            farm_id=farm_id,
+                            image_id=img.id,
+                            path=img.file_path,
+                        )
+                        continue
 
                     feat = FeatureVector(
                         farm_id=farm_id,
                         date=img.acquisition_date,
-                        ndvi=ndvi,
-                        ndwi=ndwi,
-                        evi=evi,
-                        savi=savi,
-                        gndvi=gndvi,
-                        ndre=ndre,
-                        msi=msi,
-                        ndbi=ndbi,
-                        nbr=nbr,
-                        gci=gci,
-                        ndvi_trend=round(random.uniform(-0.05, 0.05), 4),
-                        rainfall_anomaly=round(random.uniform(-10.0, 10.0), 2),
-                        temperature_stress=round(random.uniform(0.0, 5.0), 2),
                         is_valid=True,
-                        outlier_flags={"outliers": []}
+                        outlier_flags={"outliers": []},
+                        **indices,
                     )
                     db.add(feat)
                     await db.flush()
