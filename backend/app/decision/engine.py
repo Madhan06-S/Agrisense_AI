@@ -604,7 +604,12 @@ async def evaluate_traffic_light(
         score_val = 55.0
         confidence_val = 0.60
         auto_action = "field_visit_required"
-        reason = "insufficient live data (relies on archive fallback provenance). Routed for officer field visit."
+        live_signal_count = sum(1 for s in signals.values() if s["provenance"] == "live")
+        reason = (
+            "Partially live data: some signals are unavailable. Routed for officer field visit."
+            if live_signal_count
+            else "insufficient live data (relies on archive fallback provenance). Routed for officer field visit."
+        )
 
     elif not damage_detected:
         # All signals normal -> GREEN
@@ -651,7 +656,10 @@ async def evaluate_traffic_light(
         "verdict_reason": reason,
         "provenance_overall": (
             "archive" if any(s["provenance"] == "archive" for s in signals.values())
-            else ("unavailable" if any(s["provenance"] == "unavailable" for s in signals.values()) else "live")
+            else (
+                "live" if all(s["provenance"] == "live" for s in signals.values())
+                else ("partial" if any(s["provenance"] == "live" for s in signals.values()) else "unavailable")
+            )
         ),
         "signals": signals,
         "fraud_checks": fraud_checks
