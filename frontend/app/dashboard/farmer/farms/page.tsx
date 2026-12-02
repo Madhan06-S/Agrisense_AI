@@ -259,8 +259,16 @@ function DashboardContent() {
       const res = await fetch(`/api/v1/farms/${farmId}/ndvi-history`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (res.ok) setNdviHistory(await res.json());
-      else setNdviHistory([]);
+      if (res.ok) {
+        const data = await res.json();
+        setNdviHistory(data);
+        // Auto-fetch real satellite readings when none exist yet.
+        if (Array.isArray(data) && data.length === 0) {
+          refreshSatelliteMutation.mutate(farmId);
+        }
+      } else {
+        setNdviHistory([]);
+      }
     } catch {
       setNdviHistory([]);
     } finally {

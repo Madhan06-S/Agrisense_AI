@@ -16,6 +16,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
+import os
+os.environ.setdefault("AWS_NO_SIGN_REQUEST", "YES")
 
 logger = logging.getLogger(__name__)
 
