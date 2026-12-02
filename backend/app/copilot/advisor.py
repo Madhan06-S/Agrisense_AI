@@ -239,11 +239,12 @@ class AgronomyAdvisor:
         else:
             price_text = "Price data unavailable"
 
+        provenance = "live" if mandi_source == "AGMARKNET_LIVE" else ("sample price" if mandi_source == "STATIC_FALLBACK" else mandi_source)
         market_summary = {
             "crop": crop,
             "modal_price_inr": mandi_price,
             "mandi_name": mandi_market,
-            "provenance": mandi_source,
+            "provenance": provenance,
             "provenance_label": "" if mandi_source != "STATIC_FALLBACK" else "[fallback]",
             "msp_inr": msp_val,
             "recommendation": mkt_info.get("recommendation", "HOLD_FOR_TARGET"),

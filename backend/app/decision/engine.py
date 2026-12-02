@@ -214,6 +214,8 @@ async def _extract_multi_signals(
     }
 
     # Signal 2: Flood SAR (Sentinel-1 SAR backscatter) - no live source wired; unavailable unless supplied.
+    # Note: Element 84 Sentinel-1 GRD is published as SAFE (not COG) and requires GDAL/S3;
+    # a COG-based fetcher is not yet implemented, so this stays unavailable.
     sar_over = override_signals.get("flood_sar", {})
     if sar_over:
         sar_val = sar_over.get("value", None)

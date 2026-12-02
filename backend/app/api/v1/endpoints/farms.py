@@ -105,7 +105,12 @@ async def create_farm(
             poly = shape(payload.boundary_geojson)
             boundary_geom = from_shape(poly, srid=4326)
         except Exception:
-            boundary_geom = None
+            # SQLite/dev or missing geoalchemy2: store the GeoJSON as text so
+            # downstream features (centroid, weather, NDVI) still work.
+            try:
+                boundary_geom = json.dumps(payload.boundary_geojson)
+            except Exception:
+                boundary_geom = None
 
     calculated_area = _calculate_area_hectares(payload.boundary_geojson) if payload.boundary_geojson else None
 
