@@ -11,6 +11,8 @@ import {
   AlertCircle,
   UserPlus,
   ArrowLeft,
+  Upload,
+  FileText,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import GovFooter from "@/components/GovFooter";
@@ -43,6 +45,9 @@ export default function OfficerFarmersPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<any>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const loadFarmers = useCallback(async () => {
     try {
@@ -127,6 +132,35 @@ export default function OfficerFarmersPage() {
       setError(e instanceof ApiError ? e.message : "Could not register this farmer.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleImport(file: File) {
+    setImportError(null);
+    setImportResult(null);
+    setImporting(true);
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`${API_BASE}/api/v1/officer/farmers/import`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.detail || `Import failed (${res.status})`);
+      }
+      setImportResult(data);
+      // Refresh list
+      await loadFarmers();
+    } catch (e: any) {
+      setImportError(e?.message || "Could not import CSV.");
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -309,14 +343,31 @@ export default function OfficerFarmersPage() {
                 Registered farmers{" "}
                 <span className="font-mono font-normal text-slate-500">({farmers.length})</span>
               </h2>
-              <div className="relative w-full sm:w-60">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  className="w-full rounded border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
-                  placeholder="Search name, mobile, village"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                  {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  {importing ? "Importing…" : "Import CSV"}
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    disabled={importing}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleImport(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                <div className="relative w-full sm:w-60">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    className="w-full rounded border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                    placeholder="Search name, mobile, village"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
 
@@ -366,6 +417,60 @@ export default function OfficerFarmersPage() {
             )}
           </div>
         </div>
+        {(importError || importResult) && (
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-12 pb-6 w-full">
+            {importError && (
+              <div className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-900 rounded-lg px-3 py-2.5 type-sm mb-3">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{importError}</span>
+              </div>
+            )}
+            {importResult && (
+              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <FileText className="w-4 h-4 text-emerald-700" />
+                  Import finished: {importResult.created} created, {importResult.skipped} skipped, {importResult.failed} failed (of {importResult.total})
+                </div>
+                <div className="max-h-64 overflow-y-auto">
+                  <table className="w-full text-left type-xs">
+                    <thead className="text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="py-1.5 pr-2 font-semibold">Row</th>
+                        <th className="py-1.5 pr-2 font-semibold">Name</th>
+                        <th className="py-1.5 pr-2 font-semibold">Phone</th>
+                        <th className="py-1.5 pr-2 font-semibold">Status</th>
+                        <th className="py-1.5 font-semibold">Message</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(importResult.rows || []).map((r: any, i: number) => (
+                        <tr key={i} className="border-b border-slate-100 last:border-0">
+                          <td className="py-1.5 pr-2 font-mono text-slate-500">{r.row}</td>
+                          <td className="py-1.5 pr-2 text-slate-900">{r.full_name || "—"}</td>
+                          <td className="py-1.5 pr-2 font-mono text-slate-700">{r.phone ? `+91 ${r.phone}` : "—"}</td>
+                          <td className="py-1.5 pr-2">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-semibold ${
+                                r.status === "created"
+                                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                  : r.status === "skipped"
+                                  ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                  : "bg-red-50 text-red-800 border border-red-200"
+                              }`}
+                            >
+                              {r.status}
+                            </span>
+                          </td>
+                          <td className="py-1.5 text-slate-600">{r.message}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </main>
 
       <GovFooter />
