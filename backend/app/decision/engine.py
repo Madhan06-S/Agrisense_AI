@@ -1,4 +1,5 @@
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone, timedelta
@@ -259,7 +260,7 @@ async def _extract_multi_signals(
             try:
                 lat, lon = _get_farm_centroid(farm, allow_default=False)
                 if lat is not None and lon is not None:
-                    reading = get_land_surface_temperature(lat, lon)
+                    reading = await asyncio.to_thread(get_land_surface_temperature, lat, lon)
                     if reading.get("status") == "live" and reading.get("value") is not None:
                         lst_val = reading["value"]
                         lst_anomaly = reading.get("anomaly", 0.0)
@@ -270,7 +271,7 @@ async def _extract_multi_signals(
                 logger.warning("LST fetch failed for farm %s: %s", farm_id, e)
 
     thermal_lst_signal = {
-        "name": "Thermal LST (MODIS LST)",
+        "name": "Thermal LST (NASA POWER proxy)",
         "signal_key": "thermal_lst",
         "value": round(float(lst_val), 1) if lst_val is not None else None,
         "unit": "°C LST",
@@ -278,7 +279,7 @@ async def _extract_multi_signals(
         "provenance": lst_prov,
         "indicates_damage": bool(lst_damage),
         "damage_type": "drought" if lst_damage else "none",
-        "reason": (f"MODIS LST anomaly +{lst_anomaly:.1f}°C indicates severe thermal heat stress" if lst_damage else (f"LST temperature {lst_val:.1f}°C is within normal seasonal limits" if lst_val is not None else "No MODIS LST reading available"))
+        "reason": (f"NASA POWER LST anomaly +{lst_anomaly:.1f}°C indicates severe thermal heat stress" if lst_damage else (f"LST temperature {lst_val:.1f}°C is within normal seasonal limits" if lst_val is not None else "No NASA POWER LST reading available"))
     }
 
     # Signal 4: Soil Moisture (NASA SMAP) - no live source wired; unavailable unless supplied.
@@ -297,7 +298,7 @@ async def _extract_multi_signals(
             try:
                 lat, lon = _get_farm_centroid(farm, allow_default=False)
                 if lat is not None and lon is not None:
-                    reading = get_soil_moisture(lat, lon)
+                    reading = await asyncio.to_thread(get_soil_moisture, lat, lon)
                     if reading.get("status") == "live" and reading.get("value") is not None:
                         smap_val = reading["value"]
                         smap_prov = "live"
@@ -307,7 +308,7 @@ async def _extract_multi_signals(
                 logger.warning("SMAP fetch failed for farm %s: %s", farm_id, e)
 
     soil_moisture_signal = {
-        "name": "Soil Moisture (NASA SMAP)",
+        "name": "Soil Moisture (NASA POWER proxy)",
         "signal_key": "soil_moisture",
         "value": round(float(smap_val), 1) if smap_val is not None else None,
         "unit": "% Moisture",
@@ -316,9 +317,9 @@ async def _extract_multi_signals(
         "indicates_damage": bool(smap_damage),
         "damage_type": "flood" if (smap_val is not None and smap_val >= 90.0) else ("drought" if (smap_val is not None and smap_val < 20.0) else "none"),
         "reason": (
-            f"NASA SMAP soil moisture {smap_val:.1f}% indicates severe moisture deficit" if (smap_val is not None and smap_val < 20.0)
-            else (f"NASA SMAP soil moisture {smap_val:.1f}% indicates saturation" if (smap_val is not None and smap_val >= 90.0)
-            else ("Soil moisture levels are adequate" if smap_val is not None else "No NASA SMAP reading available"))
+            f"NASA POWER soil wetness {smap_val:.1f}% indicates severe moisture deficit" if (smap_val is not None and smap_val < 20.0)
+            else (f"NASA POWER soil wetness {smap_val:.1f}% indicates saturation" if (smap_val is not None and smap_val >= 90.0)
+            else ("Soil moisture levels are adequate" if smap_val is not None else "No NASA POWER soil-wetness reading available"))
         )
     }
 
