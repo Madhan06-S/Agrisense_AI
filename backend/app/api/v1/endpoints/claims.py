@@ -138,8 +138,21 @@ async def create_claim(
     if farm.farmer_id != current_user.id:
         raise HTTPException(status_code=403, detail="Farm belongs to another user")
 
-
-
+    # Abuse guard: a farm may only have one active (submitted/under_review) claim
+    # at a time. Mirrors the OTP resend cooldown to stop duplicate submissions.
+    active_statuses = (ClaimStatus.submitted, ClaimStatus.under_review, ClaimStatus.pending_evidence, ClaimStatus.field_visit_required)
+    existing = await db.execute(
+        select(Claim).where(
+            Claim.farm_id == payload.farm_id,
+            Claim.farmer_id == current_user.id,
+            Claim.status.in_(active_statuses),
+        )
+    )
+    if existing.scalars().first() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An active claim already exists for this farm. Wait for it to be resolved before filing another.",
+        )
 
     now_time = datetime.now(timezone.utc)
     claim = Claim(
