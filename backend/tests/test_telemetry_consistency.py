@@ -153,6 +153,67 @@ async def test_claim_ndvi_is_unavailable_without_a_reading(db_session, monkeypat
     assert data["provenance"] == "unavailable"
 
 
+@pytest.mark.asyncio
+async def test_claim_satellite_card_uses_stored_reading(db_session):
+    """The card renders the NDVI stored at analysis time and never refetches live."""
+    from app.models.claim import Claim, ClaimStatus, ClaimType
+    from app.models.damage_assessment import DamageAssessment
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    farm = Farm(id=7, farmer_id=1, name="Card Farm", crop_type="Rice", area_hectares=2.0)
+    analysed = Claim(
+        id=701,
+        farm_id=7,
+        farmer_id=1,
+        claim_type=ClaimType.flood,
+        description="Standing water over the plot",
+        status=ClaimStatus.submitted,
+    )
+    assessment = DamageAssessment(
+        claim_id=701,
+        satellite_score=39,
+        image_score=0,
+        weather_score=0,
+        combined_score=16,
+        confidence=0.88,
+        explanation_json={
+            "ndvi_mean": 0.4,
+            "ndvi_acquisition_date": "2026-11-11",
+            "ndvi_scene_id": "S2A_43QCA_20261111_0_L2A",
+            "gee_status": "success",
+        },
+    )
+    unread = Claim(
+        id=702,
+        farm_id=7,
+        farmer_id=1,
+        claim_type=ClaimType.flood,
+        description="No satellite reading stored",
+        status=ClaimStatus.submitted,
+    )
+    db_session.add_all([farm, analysed, assessment, unread])
+    await db_session.commit()
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            card = await ac.get("/api/v1/claims/701/satellite-image")
+            assert card.status_code == 200
+            assert card.headers["content-type"] == "image/png"
+            assert card.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+            # The farm here has no boundary or imagery, so a 404 proves the card
+            # is served from the stored reading rather than a live fetch.
+            storeless = await ac.get("/api/v1/claims/702/satellite-image")
+            assert storeless.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_boundary_to_geojson_parses_stored_wkt():
     """The WKT boundary stored by farm registration must be readable for NDVI reads."""
     from app.services.sentinel_ndvi import boundary_to_geojson

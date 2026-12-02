@@ -34,6 +34,8 @@ interface ClaimDetail {
   images: string[];
   satellite_image?: string | null;
   ndvi_mean?: number | null;
+  ndvi_acquisition_date?: string | null;
+  ndvi_scene_id?: string | null;
   gee_status?: string | null;
   farm_id?: number;
   weather?: {
@@ -372,7 +374,7 @@ export default function OfficerClaimDetail() {
               <div className="flex items-center justify-between mt-2">
                 <p className="text-xs text-[#374151]">
                   {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined
-                    ? "Sentinel-2 L2A surface reflectance"
+                    ? `Sentinel-2 L2A surface reflectance${claim.ndvi_acquisition_date ? ` · ${claim.ndvi_acquisition_date}` : ""}`
                     : "No Sentinel-2 reading for this farm"}
                 </p>
                 <p className="text-xs font-bold text-[#1B5E20]">
