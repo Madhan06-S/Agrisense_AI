@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { MapContainer, TileLayer, Polygon, Marker, ScaleControl, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { BASE_MAPS } from "@/components/MapComponent";
+import { MAP_TILE_URL, MAP_TILE_ATTRIBUTION, MAP_TILE_MAX_NATIVE_ZOOM, MAP_TILE_MAX_ZOOM } from "@/components/MapComponent";
 
 const pinIcon = L.divIcon({
   className: "farm-boundary-pin",
@@ -49,10 +49,10 @@ export default function FarmBoundaryMap({ boundary, center, height = 420 }: Farm
     <div className="w-full rounded-md overflow-hidden border border-[#C7D3C4]" style={{ height }}>
       <MapContainer center={fallbackCenter} zoom={16} className="w-full h-full" zoomControl>
         <TileLayer
-          url={BASE_MAPS.satellite.url}
-          attribution={BASE_MAPS.satellite.attribution}
-          maxNativeZoom={BASE_MAPS.satellite.maxNativeZoom}
-          maxZoom={BASE_MAPS.satellite.maxZoom}
+          url={MAP_TILE_URL}
+          attribution={MAP_TILE_ATTRIBUTION}
+          maxNativeZoom={MAP_TILE_MAX_NATIVE_ZOOM}
+          maxZoom={MAP_TILE_MAX_ZOOM}
         />
         <FitToBoundary positions={positions} />
         <ScaleControl position="bottomleft" imperial={false} />

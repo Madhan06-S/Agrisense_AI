@@ -9,8 +9,11 @@ from sqlalchemy import select, text
 from shapely.geometry import shape, Point
 
 from app.models import Claim, DamageAssessment, Farm, ClaimImage
+from app.models.satellite_data import SatelliteData
 from app.decision.payout import calculate_parametric_payout
 from app.api.v1.endpoints.sensors import get_latest_sensor_reading
+from app.integrations.weather_service import get_farm_weather
+from sqlalchemy import desc
 
 logger = logging.getLogger(__name__)
 
@@ -150,134 +153,216 @@ async def _extract_multi_signals(
     """
     override_signals = override_signals or {}
 
+    # Load the farm once so weather can use its real centroid (no default coords).
+    farm = None
+    if db is not None:
+        try:
+            f_res = await db.execute(select(Farm).where(Farm.id == farm_id))
+            farm = f_res.scalar_one_or_none()
+        except Exception as e:
+            logger.warning("Could not load farm %s: %s", farm_id, e)
+
     # Signal 1: Optical (Sentinel-2 NDVI)
     opt_over = override_signals.get("optical", {})
-    opt_val = opt_over.get("value", 0.58)
-    opt_prov = opt_over.get("provenance", "live")
-    opt_conf = opt_over.get("confidence", 0.95 if opt_prov == "live" else 0.60)
-    opt_baseline = opt_over.get("baseline", 0.60)
-    opt_drop = ((opt_baseline - opt_val) / opt_baseline) * 100.0 if opt_baseline > 0 else 0.0
-    opt_damage = opt_over.get("indicates_damage", opt_drop >= 30.0 or opt_val < 0.35)
+    if opt_over:
+        opt_val = opt_over.get("value", None)
+        opt_prov = opt_over.get("provenance", "live")
+        opt_conf = opt_over.get("confidence", 0.95 if opt_prov == "live" else 0.60)
+        opt_baseline = opt_over.get("baseline", 0.60)
+        opt_drop = ((opt_baseline - opt_val) / opt_baseline) * 100.0 if (opt_val is not None and opt_baseline and opt_baseline > 0) else 0.0
+        opt_damage = opt_over.get("indicates_damage", (opt_drop >= 30.0 or (opt_val is not None and opt_val < 0.35)))
+    else:
+        # Build from a stored measured reading only; never invent an NDVI.
+        opt_val = None
+        opt_prov = "unavailable"
+        opt_conf = 0.0
+        opt_baseline = 0.60
+        opt_drop = 0.0
+        opt_damage = False
+        if db is not None:
+            try:
+                sat_res = await db.execute(
+                    select(SatelliteData)
+                    .where(SatelliteData.farm_id == farm_id, SatelliteData.ndvi.isnot(None))
+                    .order_by(desc(SatelliteData.acquisition_date))
+                    .limit(1)
+                )
+                sat_row = sat_res.scalars().first()
+                if sat_row is not None and sat_row.ndvi is not None:
+                    opt_val = float(sat_row.ndvi)
+                    opt_prov = "live"
+                    opt_conf = 0.95
+                    opt_drop = ((opt_baseline - opt_val) / opt_baseline) * 100.0 if opt_baseline > 0 else 0.0
+                    opt_damage = opt_drop >= 30.0 or opt_val < 0.35
+            except Exception as e:
+                logger.warning("Could not load stored NDVI for farm %s: %s", farm_id, e)
 
     optical_signal = {
         "name": "Optical (Sentinel-2 NDVI)",
         "signal_key": "optical",
-        "value": round(float(opt_val), 3),
+        "value": round(float(opt_val), 3) if opt_val is not None else None,
         "unit": "NDVI",
         "confidence": round(float(opt_conf), 2),
         "provenance": opt_prov,
         "indicates_damage": bool(opt_damage),
         "damage_type": "drought" if opt_damage else "none",
-        "reason": f"NDVI {opt_val:.2f} is a {opt_drop:.1f}% drop below 3-season baseline ({opt_baseline:.2f})" if opt_damage else f"NDVI {opt_val:.2f} is within normal baseline range"
+        "reason": (
+            f"NDVI {opt_val:.2f} is a {opt_drop:.1f}% drop below 3-season baseline ({opt_baseline:.2f})"
+            if (opt_damage and opt_val is not None)
+            else (f"NDVI {opt_val:.2f} is within normal baseline range" if opt_val is not None else "No Sentinel-2 NDVI reading available")
+        ),
     }
 
-    # Signal 2: Flood SAR (Sentinel-1 SAR backscatter)
+    # Signal 2: Flood SAR (Sentinel-1 SAR backscatter) - no live source wired; unavailable unless supplied.
     sar_over = override_signals.get("flood_sar", {})
-    sar_val = sar_over.get("value", 0.12)
-    sar_prov = sar_over.get("provenance", "live")
-    sar_conf = sar_over.get("confidence", 0.92 if sar_prov == "live" else 0.60)
-    sar_damage = sar_over.get("indicates_damage", sar_val >= 0.70)
+    if sar_over:
+        sar_val = sar_over.get("value", None)
+        sar_prov = sar_over.get("provenance", "live")
+        sar_conf = sar_over.get("confidence", 0.92 if sar_prov == "live" else 0.60)
+        sar_damage = sar_over.get("indicates_damage", (sar_val is not None and sar_val >= 0.70))
+    else:
+        sar_val = None
+        sar_prov = "unavailable"
+        sar_conf = 0.0
+        sar_damage = False
 
     flood_sar_signal = {
         "name": "Flood SAR (Sentinel-1 S1_GRD)",
         "signal_key": "flood_sar",
-        "value": round(float(sar_val), 3),
+        "value": round(float(sar_val), 3) if sar_val is not None else None,
         "unit": "Water Fraction",
         "confidence": round(float(sar_conf), 2),
         "provenance": sar_prov,
         "indicates_damage": bool(sar_damage),
         "damage_type": "flood" if sar_damage else "none",
-        "reason": f"Sentinel-1 SAR backscatter detects {sar_val * 100:.1f}% standing water extent" if sar_damage else "No abnormal standing water detected by Sentinel-1 SAR"
+        "reason": (f"Sentinel-1 SAR backscatter detects {sar_val * 100:.1f}% standing water extent" if sar_damage else ("No abnormal standing water detected by Sentinel-1 SAR" if sar_val is not None else "No Sentinel-1 SAR reading available"))
     }
 
-    # Signal 3: Thermal LST (MODIS LST anomaly)
+    # Signal 3: Thermal LST (MODIS LST anomaly) - no live source wired; unavailable unless supplied.
     lst_over = override_signals.get("thermal_lst", {})
-    lst_val = lst_over.get("value", 28.5)
-    lst_anomaly = lst_over.get("anomaly", 0.5)
-    lst_prov = lst_over.get("provenance", "live")
-    lst_conf = lst_over.get("confidence", 0.90 if lst_prov == "live" else 0.60)
-    lst_damage = lst_over.get("indicates_damage", lst_anomaly >= 3.5 or lst_val >= 40.0)
+    if lst_over:
+        lst_val = lst_over.get("value", None)
+        lst_anomaly = lst_over.get("anomaly", 0.0)
+        lst_prov = lst_over.get("provenance", "live")
+        lst_conf = lst_over.get("confidence", 0.90 if lst_prov == "live" else 0.60)
+        lst_damage = lst_over.get("indicates_damage", (lst_anomaly >= 3.5 or (lst_val is not None and lst_val >= 40.0)))
+    else:
+        lst_val = None
+        lst_anomaly = 0.0
+        lst_prov = "unavailable"
+        lst_conf = 0.0
+        lst_damage = False
 
     thermal_lst_signal = {
         "name": "Thermal LST (MODIS LST)",
         "signal_key": "thermal_lst",
-        "value": round(float(lst_val), 1),
+        "value": round(float(lst_val), 1) if lst_val is not None else None,
         "unit": "°C LST",
         "confidence": round(float(lst_conf), 2),
         "provenance": lst_prov,
         "indicates_damage": bool(lst_damage),
         "damage_type": "drought" if lst_damage else "none",
-        "reason": f"MODIS LST anomaly +{lst_anomaly:.1f}°C indicates severe thermal heat stress" if lst_damage else f"LST temperature {lst_val:.1f}°C is within normal seasonal limits"
+        "reason": (f"MODIS LST anomaly +{lst_anomaly:.1f}°C indicates severe thermal heat stress" if lst_damage else (f"LST temperature {lst_val:.1f}°C is within normal seasonal limits" if lst_val is not None else "No MODIS LST reading available"))
     }
 
-    # Signal 4: Soil Moisture (NASA SMAP)
+    # Signal 4: Soil Moisture (NASA SMAP) - no live source wired; unavailable unless supplied.
     smap_over = override_signals.get("soil_moisture", {})
-    smap_val = smap_over.get("value", 42.0)
-    smap_prov = smap_over.get("provenance", "live")
-    smap_conf = smap_over.get("confidence", 0.88 if smap_prov == "live" else 0.60)
-    smap_damage = smap_over.get("indicates_damage", smap_val < 20.0 or smap_val >= 90.0)
+    if smap_over:
+        smap_val = smap_over.get("value", None)
+        smap_prov = smap_over.get("provenance", "live")
+        smap_conf = smap_over.get("confidence", 0.88 if smap_prov == "live" else 0.60)
+        smap_damage = smap_over.get("indicates_damage", (smap_val is not None and (smap_val < 20.0 or smap_val >= 90.0)))
+    else:
+        smap_val = None
+        smap_prov = "unavailable"
+        smap_conf = 0.0
+        smap_damage = False
 
     soil_moisture_signal = {
         "name": "Soil Moisture (NASA SMAP)",
         "signal_key": "soil_moisture",
-        "value": round(float(smap_val), 1),
+        "value": round(float(smap_val), 1) if smap_val is not None else None,
         "unit": "% Moisture",
         "confidence": round(float(smap_conf), 2),
         "provenance": smap_prov,
         "indicates_damage": bool(smap_damage),
-        "damage_type": "flood" if smap_val >= 90.0 else ("drought" if smap_val < 20.0 else "none"),
-        "reason": f"NASA SMAP soil moisture {smap_val:.1f}% indicates severe moisture deficit" if smap_val < 20.0 else (f"NASA SMAP soil moisture {smap_val:.1f}% indicates saturation" if smap_val >= 90.0 else "Soil moisture levels are adequate")
+        "damage_type": "flood" if (smap_val is not None and smap_val >= 90.0) else ("drought" if (smap_val is not None and smap_val < 20.0) else "none"),
+        "reason": (
+            f"NASA SMAP soil moisture {smap_val:.1f}% indicates severe moisture deficit" if (smap_val is not None and smap_val < 20.0)
+            else (f"NASA SMAP soil moisture {smap_val:.1f}% indicates saturation" if (smap_val is not None and smap_val >= 90.0)
+            else ("Soil moisture levels are adequate" if smap_val is not None else "No NASA SMAP reading available"))
+        )
     }
 
-    # Signal 5: Weather (Open-Meteo 48h)
+    # Signal 5: Weather (Open-Meteo 48h) - real fetch only when a centroid exists.
     wx_over = override_signals.get("weather", {})
-    wx_rain = wx_over.get("value", 12.0)
-    wx_temp = wx_over.get("air_temp", 29.0)
-    wx_prov = wx_over.get("provenance", "live")
-    wx_conf = wx_over.get("confidence", 0.95 if wx_prov == "live" else 0.60)
-    wx_damage = wx_over.get("indicates_damage", wx_rain >= 80.0 or (wx_rain == 0.0 and wx_temp >= 39.0))
+    if wx_over:
+        wx_rain = wx_over.get("value", None)
+        wx_temp = wx_over.get("air_temp", None)
+        wx_prov = wx_over.get("provenance", "live")
+        wx_conf = wx_over.get("confidence", 0.95 if wx_prov == "live" else 0.60)
+        wx_damage = wx_over.get("indicates_damage", (wx_rain is not None and (wx_rain >= 80.0 or (wx_rain == 0.0 and (wx_temp or 0) >= 39.0))))
+    else:
+        wx_rain = None
+        wx_temp = None
+        wx_prov = "unavailable"
+        wx_conf = 0.0
+        wx_damage = False
+        if farm is not None:
+            try:
+                lat, lon = _get_farm_centroid(farm, allow_default=False)
+                if lat is not None and lon is not None:
+                    raw = get_farm_weather(lat, lon)
+                    if raw.get("status") == "live" and raw.get("rainfall_48h") is not None:
+                        wx_rain = raw["rainfall_48h"]
+                        wx_temp = raw.get("temperature")
+                        wx_prov = "live"
+                        wx_conf = 0.95
+                        wx_damage = wx_rain >= 80.0 or (wx_rain == 0.0 and (wx_temp or 0) >= 39.0)
+            except Exception as e:
+                logger.warning("Weather fetch failed for farm %s: %s", farm_id, e)
 
     weather_signal = {
         "name": "Weather (Open-Meteo 48h)",
         "signal_key": "weather",
-        "value": round(float(wx_rain), 1),
+        "value": round(float(wx_rain), 1) if wx_rain is not None else None,
         "unit": "mm 48h rain",
         "confidence": round(float(wx_conf), 2),
         "provenance": wx_prov,
         "indicates_damage": bool(wx_damage),
-        "damage_type": "flood" if wx_rain >= 80.0 else ("drought" if wx_rain == 0.0 and wx_temp >= 39.0 else "none"),
-        "reason": f"Open-Meteo 48h rainfall {wx_rain:.1f}mm breaches 80mm flood threshold" if wx_rain >= 80.0 else (f"48h rainfall 0mm with high temp {wx_temp:.1f}°C" if wx_damage else "48h weather conditions normal")
+        "damage_type": "flood" if (wx_rain is not None and wx_rain >= 80.0) else ("drought" if (wx_rain == 0.0 and (wx_temp or 0) >= 39.0) else "none"),
+        "reason": (f"Open-Meteo 48h rainfall {wx_rain:.1f}mm breaches 80mm flood threshold" if (wx_rain is not None and wx_rain >= 80.0) else (f"48h rainfall 0mm with high temp {wx_temp:.1f}°C" if (wx_damage and wx_temp is not None) else ("48h weather conditions normal" if wx_rain is not None else "No live weather reading available")))
     }
 
     # Signal 6: Ground Sensors (IoT Node)
     sensor_reading = get_latest_sensor_reading(farm_id)
     sens_over = override_signals.get("ground_sensor", {})
     if sens_over:
-        sens_val = sens_over.get("value", 45.0)
+        sens_val = sens_over.get("value", None)
         sens_prov = sens_over.get("provenance", "live")
         sens_conf = sens_over.get("confidence", 0.98 if sens_prov == "live" else 0.60)
-        sens_damage = sens_over.get("indicates_damage", sens_val < 20.0 or sens_val >= 90.0)
+        sens_damage = sens_over.get("indicates_damage", (sens_val is not None and (sens_val < 20.0 or sens_val >= 90.0)))
     elif sensor_reading:
-        sens_val = sensor_reading["soil_moisture"]
+        sens_val = sensor_reading.get("soil_moisture")
         sens_prov = sensor_reading.get("provenance", "live")
         sens_conf = 0.98
-        sens_damage = sens_val < 20.0 or sens_val >= 90.0 or sensor_reading.get("rainfall_mm", 0) >= 80.0
+        sens_damage = sens_val is not None and (sens_val < 20.0 or sens_val >= 90.0 or sensor_reading.get("rainfall_mm", 0) >= 80.0)
     else:
-        sens_val = 45.0
-        sens_prov = "archive"
-        sens_conf = 0.60
+        sens_val = None
+        sens_prov = "unavailable"
+        sens_conf = 0.0
         sens_damage = False
 
     ground_sensor_signal = {
         "name": "Ground Sensors (IoT Node)",
         "signal_key": "ground_sensor",
-        "value": round(float(sens_val), 1),
+        "value": round(float(sens_val), 1) if sens_val is not None else None,
         "unit": "% Moisture",
         "confidence": round(float(sens_conf), 2),
         "provenance": sens_prov,
         "indicates_damage": bool(sens_damage),
-        "damage_type": "drought" if sens_val < 20.0 else ("flood" if sens_val >= 90.0 else "none"),
-        "reason": f"Ground sensor soil moisture {sens_val:.1f}% indicates critical anomaly" if sens_damage else "Ground IoT sensor telemetry operating within normal threshold"
+        "damage_type": "drought" if (sens_val is not None and sens_val < 20.0) else ("flood" if (sens_val is not None and sens_val >= 90.0) else "none"),
+        "reason": (f"Ground sensor soil moisture {sens_val:.1f}% indicates critical anomaly" if sens_damage else ("Ground IoT sensor telemetry operating within normal threshold" if sens_val is not None else "No ground sensor reading available"))
     }
 
     return {
@@ -413,8 +498,8 @@ async def evaluate_traffic_light(
     signals = await _extract_multi_signals(farm_id, db, override_signals)
     fraud_checks = await _check_fraud_rules(claim_id, db, override_fraud_checks)
 
-    # Check for archive provenance fallback across signals
-    has_archive_fallback = any(s["provenance"] == "archive" for s in signals.values())
+    # Check for archive/unavailable provenance across signals
+    has_archive_fallback = any(s["provenance"] in ("archive", "unavailable") for s in signals.values())
 
     # Evaluate signal agreement based on claim type
     opt = signals["optical"]
@@ -430,8 +515,8 @@ async def evaluate_traffic_light(
 
     if claim_type == "flood":
         # SAR flood + Rain evidence required for RED
-        sar_indicates = sar["indicates_damage"]
-        wx_indicates = wx["indicates_damage"] or (sens["indicates_damage"] and sens["damage_type"] == "flood")
+        sar_indicates = sar["indicates_damage"] and sar["provenance"] not in ("archive", "unavailable")
+        wx_indicates = (wx["indicates_damage"] and wx["provenance"] not in ("archive", "unavailable")) or (sens["indicates_damage"] and sens["damage_type"] == "flood" and sens["provenance"] not in ("archive", "unavailable"))
 
         if sar_indicates and wx_indicates:
             signals_agree_for_red = True
@@ -449,9 +534,9 @@ async def evaluate_traffic_light(
             signals_agree_for_red = False
 
     else:  # drought / default
-        opt_indicates = opt["indicates_damage"]
-        lst_indicates = lst["indicates_damage"]
-        smap_indicates = smap["indicates_damage"] or (sens["indicates_damage"] and sens["damage_type"] == "drought")
+        opt_indicates = opt["indicates_damage"] and opt["provenance"] not in ("archive", "unavailable")
+        lst_indicates = lst["indicates_damage"] and lst["provenance"] not in ("archive", "unavailable")
+        smap_indicates = (smap["indicates_damage"] and smap["provenance"] not in ("archive", "unavailable")) or (sens["indicates_damage"] and sens["damage_type"] == "drought" and sens["provenance"] not in ("archive", "unavailable"))
 
         indicates_count = sum([1 for flag in [opt_indicates, lst_indicates, smap_indicates] if flag])
 
@@ -473,7 +558,15 @@ async def evaluate_traffic_light(
             signals_agree_for_red = False
 
     # Apply Fusion Decision Rules
-    if not damage_detected:
+    if has_archive_fallback:
+        # Missing/fallback data -> YELLOW (insufficient live data)
+        light = TrafficLight.YELLOW
+        score_val = 55.0
+        confidence_val = 0.60
+        auto_action = "field_visit_required"
+        reason = "insufficient live data (relies on archive fallback provenance). Routed for officer field visit."
+
+    elif not damage_detected:
         # All signals normal -> GREEN
         light = TrafficLight.GREEN
         score_val = 15.0
@@ -483,14 +576,6 @@ async def evaluate_traffic_light(
             reason = "Signals normal: All satellite & weather telemetry healthy. Auto-closed with fraud flag logged for officer audit."
         else:
             reason = "All telemetry signals normal. Pasture healthy with no damage detected."
-
-    elif has_archive_fallback:
-        # Fallback-only data -> YELLOW
-        light = TrafficLight.YELLOW
-        score_val = 55.0
-        confidence_val = 0.60
-        auto_action = "field_visit_required"
-        reason = "insufficient live data (relies on archive fallback provenance). Routed for officer field visit."
 
     elif not signals_agree_for_red:
         # Signals disagree -> YELLOW
@@ -524,7 +609,10 @@ async def evaluate_traffic_light(
         "claim_id": claim_id,
         "verdict": light.value,
         "verdict_reason": reason,
-        "provenance_overall": "archive" if has_archive_fallback else "live",
+        "provenance_overall": (
+            "archive" if any(s["provenance"] == "archive" for s in signals.values())
+            else ("unavailable" if any(s["provenance"] == "unavailable" for s in signals.values()) else "live")
+        ),
         "signals": signals,
         "fraud_checks": fraud_checks
     }

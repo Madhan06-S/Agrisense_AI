@@ -4,10 +4,10 @@ import { AlertTriangle } from "lucide-react";
 
 interface SignalDetail {
   name: string;
-  value: number;
+  value: number | null;
   unit: string;
   confidence: number;
-  provenance: "live" | "archive" | string;
+  provenance: "live" | "archive" | "unavailable" | string;
   indicates_damage: boolean;
   agree: boolean;
   reason: string;
@@ -108,10 +108,12 @@ export default function EvidencePanel({ evidence }: Props) {
                     className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
                       isLive
                         ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                        : "bg-amber-100 text-amber-800 border border-amber-200"
+                        : sig.provenance === "unavailable"
+                          ? "bg-slate-100 text-slate-600 border border-slate-200"
+                          : "bg-amber-100 text-amber-800 border border-amber-200"
                     }`}
                   >
-                    {isLive ? "LIVE" : "ARCHIVE"}
+                    {isLive ? "LIVE" : sig.provenance === "unavailable" ? "UNAVAILABLE" : "ARCHIVE"}
                   </span>
 
                   {/* Agreement Indicator */}
@@ -130,7 +132,7 @@ export default function EvidencePanel({ evidence }: Props) {
               {/* Value & Confidence */}
               <div className="flex items-center justify-between type-xs font-num text-slate-700">
                 <span>
-                  Value: <strong className="text-slate-900">{sig.value} {sig.unit}</strong>
+                  Value: <strong className="text-slate-900">{sig.value !== null && sig.value !== undefined ? sig.value : "n/a"} {sig.unit}</strong>
                 </span>
                 <span className="text-slate-500">
                   Confidence: <strong>{(sig.confidence * 100).toFixed(0)}%</strong>

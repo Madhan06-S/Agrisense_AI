@@ -10,6 +10,8 @@ async def test_traffic_light_multi_signal_red():
         "thermal_lst": {"value": 42.0, "anomaly": 4.0, "indicates_damage": True, "provenance": "live"},
         "soil_moisture": {"value": 15.0, "indicates_damage": True, "provenance": "live"},
         "ground_sensor": {"value": 14.0, "indicates_damage": True, "provenance": "live"},
+        "flood_sar": {"value": 0.05, "indicates_damage": False, "provenance": "live"},
+        "weather": {"value": 0.0, "air_temp": 42.0, "indicates_damage": True, "provenance": "live"},
     }
     res = await evaluate_traffic_light(
         claim_id=999,
@@ -28,6 +30,9 @@ async def test_traffic_light_multi_signal_disagree_yellow():
         "optical": {"value": 0.25, "baseline": 0.60, "indicates_damage": True, "provenance": "live"},
         "thermal_lst": {"value": 28.0, "anomaly": 0.5, "indicates_damage": False, "provenance": "live"},
         "soil_moisture": {"value": 45.0, "indicates_damage": False, "provenance": "live"},
+        "flood_sar": {"value": 0.05, "indicates_damage": False, "provenance": "live"},
+        "weather": {"value": 10.0, "air_temp": 28.0, "indicates_damage": False, "provenance": "live"},
+        "ground_sensor": {"value": 45.0, "indicates_damage": False, "provenance": "live"},
     }
     res = await evaluate_traffic_light(
         claim_id=999,
@@ -48,6 +53,7 @@ async def test_traffic_light_multi_signal_normal_green():
         "soil_moisture": {"value": 50.0, "indicates_damage": False, "provenance": "live"},
         "flood_sar": {"value": 0.05, "indicates_damage": False, "provenance": "live"},
         "weather": {"value": 10.0, "air_temp": 28.0, "indicates_damage": False, "provenance": "live"},
+        "ground_sensor": {"value": 48.0, "indicates_damage": False, "provenance": "live"},
     }
     res = await evaluate_traffic_light(
         claim_id=999,
