@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 
 from app.models.farm import Farm
-from app.models.models import SatelliteImage
+from app.models.satellite_data import SatelliteData
 from app.integrations.weather_service import get_farm_weather
 from app.decision.engine import _get_farm_centroid
 
@@ -56,22 +56,20 @@ async def get_unified_farm_telemetry(farm_id: int, db: AsyncSession) -> Optional
                 "provenance": "unavailable"
             }
 
-    # 3. Get Latest Satellite Image
+    # 3. Latest measured NDVI stored for this farm (written at claim analysis).
     sat_res = await db.execute(
-        select(SatelliteImage)
-        .where(SatelliteImage.farm_id == farm_id)
-        .order_by(desc(SatelliteImage.acquisition_date))
+        select(SatelliteData)
+        .where(SatelliteData.farm_id == farm_id, SatelliteData.ndvi.isnot(None))
+        .order_by(desc(SatelliteData.acquisition_date))
         .limit(1)
     )
-    sat_img = sat_res.scalars().first()
+    sat_row = sat_res.scalars().first()
 
-    # Satellite values only exist when a processed image with an NDVI mean exists.
-    if sat_img and sat_img.ndvi_mean is not None:
-        ndvi_val: Optional[float] = round(float(sat_img.ndvi_mean), 2)
-        acq_date: Optional[str] = sat_img.acquisition_date.strftime("%Y-%m-%d") if sat_img.acquisition_date else None
-        sat_source: Optional[str] = sat_img.source or "Sentinel-2 L2A"
-        from app.services.gee_auth import get_gee_status
-        sat_provenance = get_gee_status().get("source") or "archive"
+    if sat_row is not None:
+        ndvi_val: Optional[float] = round(float(sat_row.ndvi), 2)
+        acq_date: Optional[str] = sat_row.acquisition_date.strftime("%Y-%m-%d") if sat_row.acquisition_date else None
+        sat_source: Optional[str] = sat_row.source or "Sentinel-2 L2A"
+        sat_provenance = "measured"
     else:
         ndvi_val = None
         acq_date = None

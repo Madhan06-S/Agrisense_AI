@@ -214,6 +214,85 @@ async def test_claim_satellite_card_uses_stored_reading(db_session):
         app.dependency_overrides.clear()
 
 
+@pytest.mark.asyncio
+async def test_analysis_persists_ndvi_for_telemetry(db_session, monkeypatch):
+    """Claim analysis stores the measurement that farm telemetry then reports."""
+    from datetime import date
+
+    from sqlalchemy import select as sa_select
+
+    from app.ml import fusion_engine
+    from app.models.claim import Claim, ClaimStatus, ClaimType
+    from app.models.satellite_data import SatelliteData
+    from app.services import telemetry as telemetry_service
+
+    farm = Farm(
+        id=9,
+        farmer_id=1,
+        name="Persisted NDVI Farm",
+        crop_type="Rice",
+        area_hectares=3.0,
+        boundary=(
+            "POLYGON ((73.9195 18.8515, 73.9215 18.8515, 73.9215 18.8533, "
+            "73.9195 18.8533, 73.9195 18.8515))"
+        ),
+    )
+    claim = Claim(
+        id=901,
+        farm_id=9,
+        farmer_id=1,
+        claim_type=ClaimType.flood,
+        description="Waterlogging",
+        status=ClaimStatus.submitted,
+    )
+    db_session.add_all([farm, claim])
+    await db_session.commit()
+
+    async def fake_ndvi(farm_id, db):
+        return {
+            "ndvi_mean": 0.4,
+            "ndvi_score": 39,
+            "acquisition_date": "2026-11-11",
+            "scene_id": "S2A_43QCA_20261111_0_L2A",
+            "cloud_cover_pct": 0.0,
+            "status": "success",
+            "provenance": "live",
+            "source": "Sentinel-2 L2A",
+            "farm_name": "Persisted NDVI Farm",
+        }
+
+    def fake_weather(lat, lon):
+        return {
+            "rainfall_48h": 4.0,
+            "temperature": 28.0,
+            "wind_speed": 9.0,
+            "humidity": 61,
+            "source": "Open-Meteo",
+            "status": "live",
+            "provenance": "live",
+        }
+
+    monkeypatch.setattr(fusion_engine, "get_farm_ndvi_data", fake_ndvi)
+    monkeypatch.setattr(fusion_engine, "get_farm_weather", fake_weather)
+    monkeypatch.setattr(telemetry_service, "get_farm_weather", fake_weather)
+
+    await fusion_engine.run_fusion_pipeline(901, db_session)
+
+    stored = (
+        await db_session.execute(sa_select(SatelliteData).where(SatelliteData.farm_id == 9))
+    ).scalars().all()
+    assert len(stored) == 1
+    assert stored[0].ndvi == pytest.approx(0.4)
+    assert stored[0].acquisition_date == date(2026, 11, 11)
+    assert stored[0].source == "Sentinel-2 L2A"
+
+    payload = await telemetry_service.get_unified_farm_telemetry(9, db_session)
+    assert payload["satellite"]["ndvi"] == 0.4
+    assert payload["satellite"]["acquisition_date"] == "2026-11-11"
+    assert payload["satellite"]["source"] == "Sentinel-2 L2A"
+    assert payload["satellite"]["provenance"] == "measured"
+
+
 def test_boundary_to_geojson_parses_stored_wkt():
     """The WKT boundary stored by farm registration must be readable for NDVI reads."""
     from app.services.sentinel_ndvi import boundary_to_geojson

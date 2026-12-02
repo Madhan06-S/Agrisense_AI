@@ -39,12 +39,12 @@ interface ClaimDetail {
   gee_status?: string | null;
   farm_id?: number;
   weather?: {
-    rainfall_48h: number;
-    temperature: number;
-    wind_speed: number;
-    humidity: number;
-    source: string;
-    status: string;
+    rainfall_48h: number | null;
+    temperature: number | null;
+    wind_speed: number | null;
+    humidity: number | null;
+    source: string | null;
+    status: string | null;
   } | null;
 }
 
@@ -83,6 +83,7 @@ export default function OfficerClaimDetail() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState("");
+  const [decisionUnavailable, setDecisionUnavailable] = useState(false);
 
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -115,29 +116,24 @@ export default function OfficerClaimDetail() {
           const cachedList = JSON.parse(cachedStr);
           const found = cachedList.find((c: any) => String(c.id) === String(claimId));
           if (found) {
+            // The cached entry only holds what the farmer submission stored, so
+            // assessment, satellite, weather and payout values stay unset.
             claimData = {
               id: found.id,
               farmer_name: "Farmer",
               farm_name: "Farm record unavailable",
-              claim_type: found.claim_type || "flood",
-              description: found.description || "Crop loss submitted by farmer",
-              status: found.status || "under_review",
-              submitted_at: found.submitted_at || new Date().toISOString(),
+              claim_type: found.claim_type || "unknown",
+              description: found.description || "No description recorded",
+              status: found.status || "unknown",
+              submitted_at: found.submitted_at || "",
               officer_remarks: found.officer_remarks || null,
-              ai_damage_score: found.ai_score || 82,
-              payout_amount: found.payout_amount || 25000,
+              ai_damage_score: found.ai_score ?? null,
+              payout_amount: found.payout_amount ?? null,
               images: [],
               ndvi_mean: null,
               gee_status: null,
-              farm_id: found.farm_id || 1,
-              weather: {
-                rainfall_48h: 120,
-                temperature: 34,
-                wind_speed: 45,
-                humidity: 65,
-                source: "OpenWeatherMap",
-                status: "live"
-              }
+              farm_id: found.farm_id ?? undefined,
+              weather: null
             };
           }
         }
@@ -158,32 +154,22 @@ export default function OfficerClaimDetail() {
         }
       } catch (e) {}
 
-      // Fetch traffic light decision
+      // Fetch traffic light decision. A failure shows no decision at all rather
+      // than a fabricated verdict.
+      setDecision(null);
+      setDecisionUnavailable(false);
       try {
         const decisionRes = await fetch(`${API_BASE}/api/v1/decision/evaluate/${claimId}`, {
           method: "POST",
           headers
         });
         if (decisionRes.ok) {
-          const decisionData = await decisionRes.json();
-          setDecision(decisionData);
+          setDecision(await decisionRes.json());
         } else {
-          setDecision({
-            light: "yellow",
-            score: claimData.ai_damage_score || 82,
-            confidence: 0.91,
-            message: "Automated assessment complete. Flood damage detected on crop canopy.",
-            breakdown: { satellite: 65, image: 88, weather: 90 }
-          });
+          setDecisionUnavailable(true);
         }
       } catch (e) {
-        setDecision({
-          light: "yellow",
-          score: claimData.ai_damage_score || 82,
-          confidence: 0.91,
-          message: "Automated assessment complete. Flood damage detected on crop canopy.",
-          breakdown: { satellite: 65, image: 88, weather: 90 }
-        });
+        setDecisionUnavailable(true);
       }
     } catch (e: any) {
       setError(e.message || "Failed to load claim data");
@@ -465,7 +451,13 @@ export default function OfficerClaimDetail() {
 
                 <p className="text-xs text-[#374151] mt-3 font-semibold flex items-center justify-between">
                   <span>Image Analysis Score:</span>
-                  <span className="font-bold text-[#1B5E20]">{claim.images.length > 0 ? (assessment?.image_score || 88) : "N/A"}/100</span>
+                  <span className="font-bold text-[#1B5E20]">
+                    {claim.images.length === 0
+                      ? "No photos"
+                      : assessment?.image_score != null
+                        ? `${assessment.image_score}/100`
+                        : "Not available"}
+                  </span>
                 </p>
               </div>
 
@@ -513,7 +505,7 @@ export default function OfficerClaimDetail() {
                   <CloudRain className="w-4 h-4 text-cyan-600" />
                   <p className="text-xs font-semibold text-[#1B5E20]">Weather Validation (Open-Meteo)</p>
                   <span className="text-[10px] bg-green-100 text-[#1B5E20] px-1.5 py-0.5 rounded border border-green-200 font-medium">
-                    {claim.weather?.status === "live" ? "LIVE API" : "ESTIMATE"}
+                    {claim.weather?.status === "live" ? "LIVE API" : "UNAVAILABLE"}
                   </span>
                 </div>
                 
@@ -521,31 +513,31 @@ export default function OfficerClaimDetail() {
                   <WeatherRow 
                     icon={<CloudRain className="w-3.5 h-3.5" />} 
                     label="Rainfall (48h)" 
-                    value={claim.weather?.rainfall_48h !== undefined ? `${claim.weather.rainfall_48h}mm` : "0mm"}
+                    value={claim.weather?.rainfall_48h != null ? `${claim.weather.rainfall_48h}mm` : "Not available"}
                   />
                   <WeatherRow 
                     icon={<Wind className="w-3.5 h-3.5" />} 
                     label="Wind Speed" 
-                    value={claim.weather?.wind_speed !== undefined ? `${claim.weather.wind_speed} km/h` : "0 km/h"}
+                    value={claim.weather?.wind_speed != null ? `${claim.weather.wind_speed} km/h` : "Not available"}
                   />
                   <WeatherRow 
                     icon={<Thermometer className="w-3.5 h-3.5" />} 
                     label="Temperature" 
-                    value={claim.weather?.temperature !== undefined ? `${claim.weather.temperature}°C` : "0°C"}
+                    value={claim.weather?.temperature != null ? `${claim.weather.temperature}°C` : "Not available"}
                   />
                   <WeatherRow 
                     icon={<Droplets className="w-3.5 h-3.5" />} 
                     label="Humidity" 
-                    value={claim.weather?.humidity !== undefined ? `${claim.weather.humidity}%` : "0%"}
+                    value={claim.weather?.humidity != null ? `${claim.weather.humidity}%` : "Not available"}
                   />
                 </div>
                 
                 <div className="flex items-center justify-between mt-2">
                   <p className="text-xs text-[#5B6B5B]">
-                    Source: {claim.weather?.source || "Open-Meteo Realtime API"}
+                    Source: {claim.weather?.source || "No weather source"}
                   </p>
                   <p className="text-xs font-bold text-[#1B5E20]">
-                    Score: {assessment?.weather_score || 90}/100
+                    Score: {assessment?.weather_score != null ? `${assessment.weather_score}/100` : "Not available"}
                   </p>
                 </div>
               </div>
@@ -556,12 +548,22 @@ export default function OfficerClaimDetail() {
             <VerificationTrailCard 
               claimId={Number(claimId)} 
               claimStatus={claim.status} 
-              payoutAmount={claim.payout_amount || 25000} 
+              payoutAmount={claim.payout_amount ?? undefined} 
               isOfficer={true} 
               onPayoutProcessed={fetchClaimData} 
             />
             <EvidencePanel evidence={(claim as any)?.ai_evidence || (decision as any)?.ai_evidence} />
 
+            {decisionUnavailable && (
+              <div className="bg-white border border-[#E5EBE3] rounded-lg p-5">
+                <h3 className="text-xs font-bold text-[#1B5E20] uppercase tracking-wider mb-2">
+                  Automated Decision
+                </h3>
+                <p className="text-xs text-[#5B6B5B]">
+                  The automated decision could not be loaded. Review the evidence above before deciding.
+                </p>
+              </div>
+            )}
 
             {decision && (
               <TrafficLight 
@@ -573,7 +575,10 @@ export default function OfficerClaimDetail() {
             )}
 
             {/* TASK 4: XGBoost Calibrated Class Probabilities Bar Chart */}
-            {decision && (
+            {decision &&
+              decision.p_no_damage != null &&
+              decision.p_moderate != null &&
+              decision.p_severe != null && (
               <div className="bg-white border border-[#E5EBE3] rounded-lg p-5">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-xs font-bold text-[#1B5E20] uppercase tracking-wider">
@@ -593,13 +598,13 @@ export default function OfficerClaimDetail() {
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-[#374151] font-medium">No Damage (Green)</span>
                       <span className="font-mono font-bold text-emerald-700">
-                        {((decision.p_no_damage ?? 0.10) * 100).toFixed(1)}%
+                        {(decision.p_no_damage * 100).toFixed(1)}%
                       </span>
                     </div>
                     <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                       <div 
                         className="h-full bg-emerald-500 transition-all duration-300" 
-                        style={{ width: `${Math.min(100, Math.max(0, (decision.p_no_damage ?? 0.10) * 100))}%` }} 
+                        style={{ width: `${Math.min(100, Math.max(0, decision.p_no_damage * 100))}%` }} 
                       />
                     </div>
                   </div>
@@ -608,13 +613,13 @@ export default function OfficerClaimDetail() {
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-[#374151] font-medium">Moderate Damage (Yellow)</span>
                       <span className="font-mono font-bold text-amber-700">
-                        {((decision.p_moderate ?? 0.25) * 100).toFixed(1)}%
+                        {(decision.p_moderate * 100).toFixed(1)}%
                       </span>
                     </div>
                     <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                       <div 
                         className="h-full bg-amber-500 transition-all duration-300" 
-                        style={{ width: `${Math.min(100, Math.max(0, (decision.p_moderate ?? 0.25) * 100))}%` }} 
+                        style={{ width: `${Math.min(100, Math.max(0, decision.p_moderate * 100))}%` }} 
                       />
                     </div>
                   </div>
@@ -623,21 +628,21 @@ export default function OfficerClaimDetail() {
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-[#374151] font-medium">Severe Damage (Red)</span>
                       <span className="font-mono font-bold text-rose-700">
-                        {((decision.p_severe ?? 0.65) * 100).toFixed(1)}%
+                        {(decision.p_severe * 100).toFixed(1)}%
                       </span>
                     </div>
                     <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                       <div 
                         className="h-full bg-rose-500 transition-all duration-300" 
-                        style={{ width: `${Math.min(100, Math.max(0, (decision.p_severe ?? 0.65) * 100))}%` }} 
+                        style={{ width: `${Math.min(100, Math.max(0, decision.p_severe * 100))}%` }} 
                       />
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Decision Basis: <strong className="text-slate-700">{decision.basis || "xgboost_probs"}</strong></span>
-                  <span>Confidence: <strong className="text-slate-700">{((decision.confidence || 0.90) * 100).toFixed(0)}%</strong></span>
+                  <span>Decision Basis: <strong className="text-slate-700">{decision.basis || "not recorded"}</strong></span>
+                  <span>Confidence: <strong className="text-slate-700">{decision.confidence != null ? `${(decision.confidence * 100).toFixed(0)}%` : "Not available"}</strong></span>
                 </div>
               </div>
             )}
@@ -659,7 +664,7 @@ export default function OfficerClaimDetail() {
                 </div>
                 <div className="mt-3 pt-3 border-t border-slate-100">
                   <p className="text-xs text-[#5B6B5B]">
-                    Confidence: {((decision.confidence || 0.92) * 100).toFixed(0)}%
+                    Confidence: {decision.confidence != null ? `${(decision.confidence * 100).toFixed(0)}%` : "Not available"}
                   </p>
                 </div>
               </div>
@@ -718,7 +723,9 @@ export default function OfficerClaimDetail() {
                         <span className="font-semibold">Payout Processed</span>
                       </div>
                       <p className="text-xs mt-1 opacity-80">
-                        ₹{(claim.payout_amount || 25000)?.toLocaleString()} marked for disbursement
+                        {claim.payout_amount != null
+                          ? `₹${claim.payout_amount.toLocaleString()} marked for disbursement`
+                          : "Payout amount not recorded"}
                       </p>
                     </div>
                   );

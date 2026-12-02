@@ -34,7 +34,7 @@ interface VerificationTrailCardProps {
 export default function VerificationTrailCard({
   claimId,
   claimStatus,
-  payoutAmount = 25000,
+  payoutAmount,
   isOfficer = false,
   onPayoutProcessed
 }: VerificationTrailCardProps) {
@@ -377,12 +377,14 @@ export default function VerificationTrailCard({
               <div className="pt-2 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-slate-500 uppercase block font-semibold">Disbursement Amount</span>
-                  <span className="text-base font-bold text-slate-900">₹{payoutAmount.toLocaleString()}</span>
+                  <span className="text-base font-bold text-slate-900">
+                    {payoutAmount != null ? `₹${payoutAmount.toLocaleString()}` : "Amount not set"}
+                  </span>
                 </div>
 
                 <button
                   onClick={handleTriggerRedPayout}
-                  disabled={processingPayout}
+                  disabled={processingPayout || payoutAmount == null}
                   className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-sm transition"
                 >
                   {processingPayout ? (

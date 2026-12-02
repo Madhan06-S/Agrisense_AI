@@ -1,8 +1,13 @@
+import logging
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models import DamageAssessment, Claim, Farm
 from app.integrations.gee_service import get_farm_ndvi_data
 from app.integrations.weather_service import get_farm_weather, calculate_weather_score
+from app.services.satellite_readings import record_farm_ndvi
+
+logger = logging.getLogger(__name__)
 
 async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
     """
@@ -32,6 +37,13 @@ async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
         # No reading means no satellite evidence; it never means a guessed NDVI.
         satellite_score = 0
     satellite_image = f"/api/v1/claims/{claim_id}/satellite-image" if has_satellite_reading else None
+
+    # Store the measurement once so farm telemetry reports the same NDVI as the claim.
+    if has_satellite_reading:
+        try:
+            await record_farm_ndvi(db, claim.farm_id, gee_data)
+        except Exception as e:
+            logger.warning("Could not store NDVI reading for farm %s: %s", claim.farm_id, e)
     
     # --- REAL WEATHER ---
     # Retrieve coordinates from farm boundary centroid; no fabricated fallback
