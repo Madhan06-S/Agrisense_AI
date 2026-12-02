@@ -1,5 +1,6 @@
 import logging
 import json
+import os
 import ee
 from typing import Optional
 from google.oauth2 import service_account

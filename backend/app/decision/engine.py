@@ -285,7 +285,7 @@ async def _extract_multi_signals(
         "provenance": lst_prov,
         "indicates_damage": bool(lst_damage),
         "damage_type": "drought" if lst_damage else "none",
-        "reason": (f"NASA POWER LST anomaly +{lst_anomaly:.1f}°C indicates severe thermal heat stress" if lst_damage else (f"LST temperature {lst_val:.1f}°C is within normal seasonal limits" if lst_val is not None else "No NASA POWER LST reading available"))
+        "reason": (f"LST anomaly +{lst_anomaly:.1f}°C indicates severe thermal heat stress" if lst_damage else (f"LST temperature {lst_val:.1f}°C is within normal seasonal limits" if lst_val is not None else "No LST reading available"))
     }
 
     # Signal 4: Soil Moisture (NASA SMAP) - no live source wired; unavailable unless supplied.
@@ -328,9 +328,9 @@ async def _extract_multi_signals(
         "indicates_damage": bool(smap_damage),
         "damage_type": "flood" if (smap_val is not None and smap_val >= 90.0) else ("drought" if (smap_val is not None and smap_val < 20.0) else "none"),
         "reason": (
-            f"NASA POWER soil wetness {smap_val:.1f}% indicates severe moisture deficit" if (smap_val is not None and smap_val < 20.0)
-            else (f"NASA POWER soil wetness {smap_val:.1f}% indicates saturation" if (smap_val is not None and smap_val >= 90.0)
-            else ("Soil moisture levels are adequate" if smap_val is not None else "No NASA POWER soil-wetness reading available"))
+            f"Soil moisture {smap_val:.1f}% indicates severe moisture deficit" if (smap_val is not None and smap_val < 20.0)
+            else (f"Soil moisture {smap_val:.1f}% indicates saturation" if (smap_val is not None and smap_val >= 90.0)
+            else ("Soil moisture levels are adequate" if smap_val is not None else "No soil-moisture reading available"))
         )
     }
 

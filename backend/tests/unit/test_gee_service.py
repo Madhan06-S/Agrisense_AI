@@ -34,10 +34,17 @@ def test_initialize_failure_marks_failed(monkeypatch):
 def _install_fake_ee(lst_features, sm_features):
     fake = types.ModuleType("ee")
 
+    class Point:
+        def __init__(self, coords):
+            self.coords = coords
+
+        def buffer(self, distance):
+            return self
+
     class Geometry:
         @staticmethod
         def Point(coords):
-            return coords
+            return Point(coords)
 
     fake.Geometry = Geometry
 
