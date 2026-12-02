@@ -165,9 +165,14 @@ export function getFallbackResponse(query: string, language: string = "en-IN"): 
   const { intent } = scoreQueryIntent(query);
 
   if (intent === "date") {
-    if (language === "ta-IN") return "இன்றைய தேதி அக்டோபர் 4, 2026.";
-    if (language === "hi-IN") return "आज की तारीख 4 अक्टूबर 2026 है।";
-    return "Today's date is October 4, 2026.";
+    const today = new Date().toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    if (language === "ta-IN") return `இன்றைய தேதி ${today}.`;
+    if (language === "hi-IN") return `आज की तारीख ${today} है।`;
+    return `Today's date is ${today}.`;
   }
 
   if (intent === "irrigation") {

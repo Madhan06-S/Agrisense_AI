@@ -52,35 +52,45 @@ class FeedbackRequest(BaseModel):
 async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depends(get_db)):
 
     """
-    Generates agronomic advisory chat replies & actionable cards using OpenRouter Gemini 2.5 Flash
+    Generates agronomic advisory chat replies & actionable cards using the configured OpenRouter model
     grounded in live farm vector (NDVI, soil humidity, weather) & 5 ML algorithms.
     """
     start_time = time.time()
     try:
         from app.services.telemetry import get_unified_farm_telemetry
-        telemetry = await get_unified_farm_telemetry(payload.farm_id, db)
-        
-        farm_profile = {
-            "id": telemetry["farm_id"],
-            "name": telemetry["farm_name"],
-            "crop_type": telemetry["crop_type"],
-            "area_hectares": telemetry["area_hectares"],
-            "farmer_id": 1
-        }
 
-        sat_ndvi = telemetry["satellite"]["ndvi"]
-        humidity_val = telemetry["weather"]["humidity"]
+        if payload.farm_id and payload.farm_id > 0:
+            telemetry = await get_unified_farm_telemetry(payload.farm_id, db)
+            farm_profile = {
+                "id": telemetry["farm_id"],
+                "name": telemetry["farm_name"],
+                "crop_type": telemetry["crop_type"],
+                "area_hectares": telemetry["area_hectares"],
+                "farmer_id": 1
+            }
+            sat_ndvi = telemetry["satellite"]["ndvi"]
+            humidity_val = telemetry["weather"]["humidity"]
+            weather = {
+                "precip_probability": 0.0,
+                "temp_c": telemetry["weather"]["temperature"],
+                "precip_mm": telemetry["weather"]["rainfall_48h"]
+            }
+        else:
+            # General question without a selected farm: no fabricated farm metrics.
+            farm_profile = {
+                "id": 0,
+                "name": "",
+                "crop_type": "",
+                "area_hectares": 0.0,
+                "farmer_id": 1
+            }
+            sat_ndvi = 0.0
+            humidity_val = 0.0
+            weather = {"precip_probability": 0.0, "temp_c": 0.0, "precip_mm": 0.0}
 
         # Construction vector where vector[0] is NDVI and vector[18] is humidity
         vector = [sat_ndvi] + [0.0] * 17 + [humidity_val]
-
-        weather = {
-            "precip_probability": 0.82,
-            "temp_c": telemetry["weather"]["temperature"],
-            "precip_mm": telemetry["weather"]["rainfall_48h"]
-        }
-        historical = [{"date": "2025-07-28", "damage_type": "flood"}]
-
+        historical: List[Dict[str, Any]] = []
         res = advisor.generate_advisory(
             farm_profile=farm_profile,
             latest_vector=vector,
@@ -101,7 +111,7 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
             "crop": farm_profile["crop_type"],
             "advisories": res["advisories"],
             "source": res["source"],
-            "model_used": res.get("model_used", "Gemini 2.5 Flash"),
+            "model_used": res.get("model_used", "AI model"),
             "is_heuristic": res.get("is_heuristic", False),
             "is_rate_limited": res.get("is_rate_limited", False),
             "latency_ms": latency_ms,
@@ -114,23 +124,24 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
             ADVISORY_HISTORY[payload.farm_id] = []
         ADVISORY_HISTORY[payload.farm_id].append(advisory_record)
 
-        try:
-            mode_str = "heuristic" if res.get("is_heuristic") else "llm"
-            log_entry = CopilotLog(
-                farmer_id=farm_profile.get("farmer_id", 1),
-                farm_id=payload.farm_id,
-                query_text=payload.prompt or "System Auto-Advisory",
-                mode=mode_str,
-                response_text=top_advisory_text,
-                tokens_used=res.get("tokens_used", 0),
-                latency_ms=latency_ms,
-                language=payload.language or "en-IN"
-            )
-            db.add(log_entry)
-            await db.commit()
-        except Exception as log_err:
-            logger.warning(f"Failed to save CopilotLog: {log_err}")
-            await db.rollback()
+        if payload.farm_id and payload.farm_id > 0:
+            try:
+                mode_str = "heuristic" if res.get("is_heuristic") else "llm"
+                log_entry = CopilotLog(
+                    farmer_id=farm_profile.get("farmer_id", 1),
+                    farm_id=payload.farm_id,
+                    query_text=payload.prompt or "System Auto-Advisory",
+                    mode=mode_str,
+                    response_text=top_advisory_text,
+                    tokens_used=res.get("tokens_used", 0),
+                    latency_ms=latency_ms,
+                    language=payload.language or "en-IN"
+                )
+                db.add(log_entry)
+                await db.commit()
+            except Exception as log_err:
+                logger.warning(f"Failed to save CopilotLog: {log_err}")
+                await db.rollback()
 
         return advisory_record
     except Exception as e:
