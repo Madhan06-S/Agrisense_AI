@@ -45,12 +45,12 @@ interface ChatMessage {
 }
 
 interface SingleFarmAdvice {
-  irrigation: "irrigate" | "skip" | "postpone";
+  irrigation: "irrigate" | "skip" | "postpone" | "unknown";
   reason: string;
-  soil_moisture: number;
-  rain_48h: number;
-  rain_forecast: number;
-  ndvi: number;
+  soil_moisture: number | null;
+  rain_48h: number | null;
+  rain_forecast: number | null;
+  ndvi: number | null;
   pest_risk: string;
   price: string;
   source: "live" | "archive" | "rules";
@@ -73,12 +73,12 @@ interface HydratedAdvisoryCard {
 }
 
 const EMPTY_ADVICE: SingleFarmAdvice = {
-  irrigation: "skip",
+  irrigation: "unknown",
   reason: "Select a farm to see live advisory.",
-  soil_moisture: 0,
-  rain_48h: 0,
-  rain_forecast: 0,
-  ndvi: 0,
+  soil_moisture: null,
+  rain_48h: null,
+  rain_forecast: null,
+  ndvi: null,
   pest_risk: "Unknown",
   price: "Not available",
   source: "rules",
@@ -715,12 +715,14 @@ function CopilotDashboardContent() {
                   <span className="font-bold text-slate-800">Irrigation schedule</span>
                 </div>
                 <span className="font-semibold text-blue-900">
-                  {farmAdvice.irrigation === "postpone"
+                  {farmAdvice.irrigation === "unknown"
+                    ? "Reading unavailable"
+                    : farmAdvice.irrigation === "postpone"
                     ? "Postpone irrigation"
                     : farmAdvice.irrigation === "irrigate"
                     ? "Irrigate today"
                     : "No irrigation needed"}
-                  {farmAdvice.rain_48h > 0 ? ` (${farmAdvice.rain_48h}mm rain expected)` : ""}
+                  {typeof farmAdvice.rain_48h === "number" && farmAdvice.rain_48h > 0 ? ` (${farmAdvice.rain_48h}mm rain expected)` : ""}
                 </span>
               </div>
 

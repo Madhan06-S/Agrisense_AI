@@ -106,10 +106,10 @@ class AgronomyAdvisor:
         self,
         crop: str,
         size_ha: float,
-        ndvi: float,
-        moisture_pct: float,
-        precip_mm: float,
-        temp_c: float,
+        ndvi: Optional[float],
+        moisture_pct: Optional[float],
+        precip_mm: Optional[float],
+        temp_c: Optional[float],
         language: str = "en-IN",
         has_farm: bool = True
     ) -> Dict[str, Any]:
@@ -117,23 +117,66 @@ class AgronomyAdvisor:
         Builds the single-source advice card (priority action, farm_advice object, ML
         insights, market summary) from live telemetry. No LLM call, so the copilot UI can
         hydrate its priority card on page load.
+
+        Missing satellite or weather readings are reported as unavailable; they are never
+        replaced with invented NDVI, moisture, temperature or rainfall values.
         """
-        yield_info = estimate_yield([ndvi], crop, size_ha)
-        pest_info = forecast_pest_risk(crop, moisture_pct, temp_c, precip_mm)
-        irrig_info = schedule_irrigation(crop, moisture_pct, precip_mm * 2)
+        has_ndvi = ndvi is not None
+        has_soil = moisture_pct is not None
+        has_rain = precip_mm is not None
+
+        if has_ndvi:
+            yield_info = estimate_yield([float(ndvi)], crop, size_ha)
+        else:
+            yield_info = {
+                "available": False,
+                "reason": "No satellite imagery has been processed for this farm yet.",
+                "estimated_yield_per_acre": None,
+            }
+
+        if has_soil and has_rain and temp_c is not None:
+            pest_info = forecast_pest_risk(crop, float(moisture_pct), float(temp_c), float(precip_mm))
+        else:
+            pest_info = {
+                "available": False,
+                "risk_level": "Unknown",
+                "pest_risk_score": None,
+                "reason": "Pest risk needs soil moisture, temperature and rainfall readings.",
+            }
+
+        if has_soil and has_rain:
+            irrig_info = schedule_irrigation(crop, float(moisture_pct), float(precip_mm) * 2)
+        else:
+            irrig_info = {
+                "available": False,
+                "action": "INSUFFICIENT_DATA",
+                "et0_mm_day": None,
+                "reason": "Irrigation scheduling needs soil moisture and rainfall readings.",
+            }
         mkt_info = get_market_advisory(crop)
-        et0 = irrig_info.get("et0_mm_day", 3.5)
+        et0 = irrig_info.get("et0_mm_day")
 
         # Irrigation advice derived from the FAO-56 scheduler (not a forced postpone).
         irrig_action = str(irrig_info.get("action", "")).upper()
-        if irrig_action == "POSTPONE_IRRIGATION":
+        if not (has_soil and has_rain):
+            irrigation_advice_enum = "unknown"
+        elif irrig_action == "POSTPONE_IRRIGATION":
             irrigation_advice_enum = "postpone"
         elif irrig_action == "IRRIGATE_TODAY":
             irrigation_advice_enum = "irrigate"
         else:
-            irrigation_advice_enum = "skip" if moisture_pct >= 30.0 else "irrigate"
+            irrigation_advice_enum = "skip" if float(moisture_pct) >= 30.0 else "irrigate"
 
-        if irrigation_advice_enum == "postpone":
+        if irrigation_advice_enum == "unknown":
+            action_first = {
+                "action_english": "Irrigation advice is not available for this field yet.",
+                "reason_english": "No rainfall or soil moisture reading exists for this farm. Refresh after its boundary and weather reading are available.",
+                "action_hindi": "इस खेत के लिए अभी सिंचाई सलाह उपलब्ध नहीं है।",
+                "reason_hindi": "इस खेत के लिए वर्षा या मिट्टी की नमी का कोई रीडिंग नहीं है। सीमा और मौसम रीडिंग उपलब्ध होने पर खेत को रीफ्रेश करें।",
+                "action_tamil": "இந்த நிலத்திற்கு இன்னும் பாசன ஆலோசனை கிடைக்கவில்லை.",
+                "reason_tamil": "இந்த நிலத்திற்கு மழை அல்லது மண் ஈரப்பதம் பதிவு இல்லை. எல்லை மற்றும் வானிலை தரவு கிடைத்த பிறகு மீண்டும் புதுப்பிக்கவும்."
+            }
+        elif irrigation_advice_enum == "postpone":
             action_first = {
                 "action_english": f"Postpone irrigation for your {crop} field.",
                 "reason_english": f"{precip_mm}mm rain is expected today, naturally saturating soil (moisture {moisture_pct:.1f}%).",
@@ -161,15 +204,28 @@ class AgronomyAdvisor:
                 "reason_tamil": f"மண் ஈரப்பதம் {moisture_pct:.1f}% ஆக உள்ளது."
             }
 
-        is_healthy = ndvi >= 0.35
-        health_status = {
-            "status": "healthy" if is_healthy else "stressed",
-            "color": "green" if is_healthy else "amber",
-            "badge": "Farm Healthy" if is_healthy else "Field Review",
-            "speech_english": f"Your {crop} farm {'is healthy' if is_healthy else 'is under stress'} with NDVI {ndvi:.2f} and soil moisture {moisture_pct:.1f}%.",
-            "speech_hindi": f"आपकी {crop} फसल {'स्वस्थ है' if is_healthy else 'तनाव में है'} (NDVI {ndvi:.2f}, नमी {moisture_pct:.1f}%)।",
-            "speech_tamil": f"உங்கள் {crop} நிலம் {'ஆரோக்கியமாக உள்ளது' if is_healthy else 'அழுத்தத்தில் உள்ளது'} (NDVI {ndvi:.2f}, ஈரப்பதம் {moisture_pct:.1f}%)."
-        }
+        if has_ndvi:
+            is_healthy = float(ndvi) >= 0.35
+            moisture_note_en = f" and soil moisture {float(moisture_pct):.1f}%" if has_soil else ""
+            moisture_note_hi = f", नमी {float(moisture_pct):.1f}%" if has_soil else ""
+            moisture_note_ta = f", ஈரப்பதம் {float(moisture_pct):.1f}%" if has_soil else ""
+            health_status = {
+                "status": "healthy" if is_healthy else "stressed",
+                "color": "green" if is_healthy else "amber",
+                "badge": "Farm Healthy" if is_healthy else "Field Review",
+                "speech_english": f"Your {crop} farm {'is healthy' if is_healthy else 'is under stress'} with NDVI {float(ndvi):.2f}{moisture_note_en}.",
+                "speech_hindi": f"आपकी {crop} फसल {'स्वस्थ है' if is_healthy else 'तनाव में है'} (NDVI {float(ndvi):.2f}{moisture_note_hi})।",
+                "speech_tamil": f"உங்கள் {crop} நிலம் {'ஆரோக்கியமாக உள்ளது' if is_healthy else 'அழுத்தத்தில் உள்ளது'} (NDVI {float(ndvi):.2f}{moisture_note_ta})."
+            }
+        else:
+            health_status = {
+                "status": "unknown",
+                "color": "slate",
+                "badge": "No satellite reading",
+                "speech_english": f"No satellite imagery is available for your {crop} farm yet, so crop health cannot be assessed.",
+                "speech_hindi": f"आपके {crop} खेत के लिए अभी उपग्रह चित्र उपलब्ध नहीं है, इसलिए फसल स्वास्थ्य का आकलन नहीं हो सकता।",
+                "speech_tamil": f"உங்கள் {crop} நிலத்திற்கு இன்னும் செயற்கைக்கோள் படம் இல்லை, எனவே பயிர் ஆரோக்கியத்தை மதிப்பிட முடியாது."
+            }
 
         mandi_price = float(mkt_info.get("mandi_avg_inr", 0) or 0)
         msp_val = float(mkt_info.get("msp_inr", 0) or 0)
@@ -210,16 +266,30 @@ class AgronomyAdvisor:
             "rain_48h": precip_mm,
             "rain_forecast": precip_mm,
             "ndvi": ndvi,
-            "pest_risk": f"{pest_info['risk_level']} Risk ({pest_info['pest_risk_score']}/100)",
+            "pest_risk": (
+                f"{pest_info['risk_level']} Risk ({pest_info['pest_risk_score']}/100)"
+                if pest_info.get("pest_risk_score") is not None
+                else "Not available"
+            ),
             "price": price_text,
             "source": "rules",
             "language": language
         }
 
+        ndvi_text = (
+            f"NDVI: {float(ndvi):.2f} ({'Healthy' if float(ndvi) >= 0.35 else 'Stressed'})"
+            if has_ndvi else "NDVI: not available (no satellite imagery)"
+        )
+        moisture_text = f"Soil Moisture: {float(moisture_pct):.1f}%" if has_soil else "Soil Moisture: not available"
+        rain_text = f"Rain Forecast: {float(precip_mm)}mm" if has_rain else "Rain Forecast: not available"
+        pest_text = (
+            f"Pest Risk: {pest_info['risk_level']} ({pest_info['pest_risk_score']}/100)"
+            if pest_info.get("pest_risk_score") is not None else "Pest Risk: not available"
+        )
         context_summary = (
-            f"Farm: {size_ha}ha {crop} | NDVI: {ndvi:.2f} ({'Healthy' if ndvi >= 0.35 else 'Stressed'}) | "
-            f"Soil Moisture: {moisture_pct:.1f}% | Rain Forecast: {precip_mm}mm | "
-            f"Pest Risk: {pest_info['risk_level']} ({pest_info['pest_risk_score']}/100) | "
+            f"Farm: {size_ha}ha {crop} | {ndvi_text} | "
+            f"{moisture_text} | {rain_text} | "
+            f"{pest_text} | "
             f"MSP: ₹{msp_val}/q vs Mandi: ₹{mandi_price}/q ({mandi_market})"
         )
 
@@ -293,31 +363,38 @@ class AgronomyAdvisor:
 
         # Extract farm telemetry values from live data (Single Source of Truth)
         crop = farm_profile.get("crop_type", "Paddy")
-        size_ha = float(farm_profile.get("area_hectares", 2.5) or 2.5)
-        ndvi = 0.45
-        if isinstance(latest_vector, (list, tuple)) and len(latest_vector) > 0:
+        size_ha = float(farm_profile.get("area_hectares", 0) or 0)
+
+        # Live readings only: a missing value stays None instead of a fabricated default.
+        ndvi: Optional[float] = None
+        if isinstance(latest_vector, (list, tuple)) and len(latest_vector) > 0 and latest_vector[0] is not None:
             try:
                 ndvi = float(latest_vector[0])
             except (TypeError, ValueError):
-                ndvi = 0.45
-        moisture_pct = 38.0
-        if isinstance(latest_vector, (list, tuple)) and len(latest_vector) > 18:
+                ndvi = None
+
+        moisture_pct: Optional[float] = None
+        if isinstance(latest_vector, (list, tuple)) and len(latest_vector) > 18 and latest_vector[18] is not None:
             try:
                 moisture_pct = normalize_moisture_humidity(float(latest_vector[18]))
             except (TypeError, ValueError):
-                moisture_pct = 38.0
+                moisture_pct = None
 
-        precip_mm = 12.5
-        try:
-            precip_mm = float(weather_forecast.get("precip_mm", weather_forecast.get("rainfall_48h", 12.5)))
-        except (TypeError, ValueError):
-            precip_mm = 12.5
-        temp_c = 31.0
-        try:
-            temp_c = float(weather_forecast.get("temp_c", 31.0))
-        except (TypeError, ValueError):
-            temp_c = 31.0
-        precip_prob = float(weather_forecast.get("precip_probability", 0.8))
+        precip_mm: Optional[float] = None
+        raw_precip = weather_forecast.get("precip_mm", weather_forecast.get("rainfall_48h"))
+        if raw_precip is not None:
+            try:
+                precip_mm = float(raw_precip)
+            except (TypeError, ValueError):
+                precip_mm = None
+
+        temp_c: Optional[float] = None
+        raw_temp = weather_forecast.get("temp_c")
+        if raw_temp is not None:
+            try:
+                temp_c = float(raw_temp)
+            except (TypeError, ValueError):
+                temp_c = None
 
         has_farm = bool(farm_profile.get("id")) and size_ha > 0
 
@@ -371,13 +448,21 @@ class AgronomyAdvisor:
                 f"Answer helpfully and concisely. If relevant, connect to farming, but do not refuse general questions."
             )
         else:
+            metric_parts: List[str] = []
+            if ndvi is not None:
+                metric_parts.append(f"NDVI {ndvi:.2f}")
+            if moisture_pct is not None:
+                metric_parts.append(f"Soil Moisture {moisture_pct:.1f}%")
+            if precip_mm is not None:
+                metric_parts.append(f"Rain {precip_mm}mm")
+            available_metrics = ", ".join(metric_parts) if metric_parts else "no satellite or weather reading is available yet"
             system_prompt = (
                 f"You are an expert AI Agronomist Copilot assisting an Indian farmer on his farm. "
                 f"LIVE FARM METRICS: [{context_summary}].\n"
                 f"Rules:\n"
                 f"1. Follow language instruction: {lang_rule}\n"
-                f"2. Irrigation advice: {irrigation_advice_enum} based on soil moisture {moisture_pct:.1f}% and rain {precip_mm}mm.\n"
-                f"3. Cite specific numbers: NDVI {ndvi:.2f}, Soil Moisture {moisture_pct:.1f}%, Rain {precip_mm}mm."
+                f"2. Irrigation advice: {irrigation_advice_enum}. If a metric says 'not available', state that no satellite or weather reading exists instead of guessing.\n"
+                f"3. Available readings: {available_metrics}. Never invent a number that is not listed."
             )
 
         user_content = sanitized_query or f"What is my crop health, pest risk, and irrigation advice for my {crop} farm?"
@@ -475,9 +560,9 @@ class AgronomyAdvisor:
         self,
         intent: str,
         crop: str,
-        ndvi: float,
-        moisture: float,
-        precip_mm: float,
+        ndvi: Optional[float],
+        moisture: Optional[float],
+        precip_mm: Optional[float],
         language: str,
         yield_info: Dict[str, Any],
         pest_info: Dict[str, Any],
@@ -498,19 +583,29 @@ class AgronomyAdvisor:
             text_hi = f"आज की तारीख {current_date_str} है।"
             text_en = f"Today's date is {current_date_str}."
         elif intent == "irrigation":
-            if precip_mm >= 10.0:
-                text_ta = f"உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும். இன்று {precip_mm} மிமீ மழை பெய்யக்கூடும் என்பதால் மண் ஈரப்பதம் போதுமானதாக இருக்கும் (ஈரப்பதம் {moisture:.1f}%)."
-                text_hi = f"अपने {crop} के खेत में सिंचाई स्थगित करें। आज {precip_mm} मिमी बारिश की संभावना है (मिट्टी की नमी {moisture:.1f}%)।"
-                text_en = f"Postpone irrigation for your {crop} field. {precip_mm}mm rain is expected today, naturally saturating soil (soil moisture {moisture:.1f}%)."
+            moisture_text = f"{moisture:.1f}%" if moisture is not None else "not available"
+            if precip_mm is None:
+                text_ta = f"மழை தரவு இப்போது கிடைக்கவில்லை (மண் ஈரப்பதம் {moisture_text}). பாசனம் செய்வதற்கு முன் நிலத்தை பரிசோதிக்கவும்."
+                text_hi = f"वर्षा डेटा अभी उपलब्ध नहीं है (मिट्टी की नमी {moisture_text})। सिंचाई से पहले खेत की जाँच करें।"
+                text_en = f"Rainfall data is unavailable right now (soil moisture {moisture_text}). Check the field before irrigating."
+            elif precip_mm >= 10.0:
+                text_ta = f"உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும். இன்று {precip_mm} மிமீ மழை பெய்யக்கூடும் என்பதால் மண் ஈரப்பதம் போதுமானதாக இருக்கும் (ஈரப்பதம் {moisture_text})."
+                text_hi = f"अपने {crop} के खेत में सिंचाई स्थगित करें। आज {precip_mm} मिमी बारिश की संभावना है (मिट्टी की नमी {moisture_text})।"
+                text_en = f"Postpone irrigation for your {crop} field. {precip_mm}mm rain is expected today, naturally saturating soil (soil moisture {moisture_text})."
             else:
-                text_ta = f"நாளை காலை உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சவும். (மண் ஈரப்பதம் {moisture:.1f}%)."
-                text_hi = f"कल सुबह अपने {crop} के खेत में सिंचाई करें। (मिट्टी की नमी {moisture:.1f}%)।"
-                text_en = f"Irrigate your {crop} field tomorrow morning. Soil moisture is at {moisture:.1f}%."
+                text_ta = f"நாளை காலை உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சவும். (மண் ஈரப்பதம் {moisture_text})."
+                text_hi = f"कल सुबह अपने {crop} के खेत में सिंचाई करें। (मिट्टी की नमी {moisture_text})।"
+                text_en = f"Irrigate your {crop} field tomorrow morning. Soil moisture is at {moisture_text}."
 
         elif intent == "pest":
-            text_ta = f"பூச்சி ஆபத்து மிதமானது ({pest_info['pest_risk_score']}/100). தண்டுப்பூச்சி தாக்குதலை கண்காணிக்கவும்."
-            text_hi = f"कीट जोखिम मध्यम है ({pest_info['pest_risk_score']}/100)। तने में हॉपर कीट की निगरानी करें।"
-            text_en = f"Pest risk is MEDIUM ({pest_info['pest_risk_score']}/100). Inspect crop base for Brown Plant Hopper."
+            if pest_info.get("pest_risk_score") is None:
+                text_ta = "பூச்சி ஆபத்தை மதிப்பிட மண் ஈரப்பதம் மற்றும் வானிலை தரவு இல்லை."
+                text_hi = "कीट जोखिम का आकलन करने के लिए मिट्टी की नमी और मौसम डेटा उपलब्ध नहीं है।"
+                text_en = "No soil moisture or weather reading is available, so pest risk cannot be estimated yet."
+            else:
+                text_ta = f"பூச்சி ஆபத்து மிதமானது ({pest_info['pest_risk_score']}/100). தண்டுப்பூச்சி தாக்குதலை கண்காணிக்கவும்."
+                text_hi = f"कीट जोखिम मध्यम है ({pest_info['pest_risk_score']}/100)। तने में हॉपर कीट की निगरानी करें।"
+                text_en = f"Pest risk is MEDIUM ({pest_info['pest_risk_score']}/100). Inspect crop base for Brown Plant Hopper."
         elif intent == "market":
             text_ta = f"நெல் அரசு ஆதரவு விலை (MSP 2025-26) ₹2,300/குவிண்டால் (மாதிரி). சந்தை விலை ₹2,420/குவிண்டால்."
             text_hi = f"धान का एमएसपी 2025-26 ₹2,300 प्रति क्विंटल (सैंपल) है। मंडी भाव ₹2,420 प्रति क्विंटल है।"
@@ -520,12 +615,23 @@ class AgronomyAdvisor:
             text_hi = "मैं आपके कृषि और सामान्य प्रश्नों में मदद करने की कोशिश करूँगा। और विवरण पूछें।"
             text_en = "I'll try to help with your farming and general questions. Ask for more details."
         else:  # farm_status
-            est_yield = yield_info.get('estimated_yield_per_acre', '—')
-            text_ta = f"உங்கள் {crop} பயிர் நிலை (NDVI {ndvi:.2f}, மண் ஈரப்பதம் {moisture:.1f}%). மதிப்பிடப்பட்ட விளைச்சல் {est_yield} குவிண்டால்/ஏக்கர்."
-            text_hi = f"आपकी {crop} फसल (NDVI {ndvi:.2f}, नमी {moisture:.1f}%). अनुमानित उत्पादन {est_yield} क्विंटल/एकड़ है।"
-            text_en = f"Your {crop} crop is healthy (NDVI {ndvi:.2f}, soil moisture {moisture:.1f}%). Estimated yield is {yield_info.get('estimated_yield_per_acre', '—')} q/acre."
+            est_yield = yield_info.get("estimated_yield_per_acre")
+            moisture_text = f"{moisture:.1f}%" if moisture is not None else "not available"
+            if ndvi is None:
+                text_ta = f"உங்கள் {crop} நிலத்திற்கு செயற்கைக்கோள் படம் இல்லை, எனவே பயிர் ஆரோக்கியத்தை மதிப்பிட முடியாது. மண் ஈரப்பதம் {moisture_text}."
+                text_hi = f"आपके {crop} खेत के लिए उपग्रह चित्र नहीं है, इसलिए फसल स्वास्थ्य का आकलन नहीं हो सकता। मिट्टी की नमी {moisture_text} है।"
+                text_en = f"No satellite imagery is available for your {crop} field yet, so crop health cannot be assessed. Soil moisture: {moisture_text}."
+            else:
+                yield_text = f"{est_yield} q/acre" if est_yield is not None else "not available"
+                text_ta = f"உங்கள் {crop} பயிர் நிலை (NDVI {ndvi:.2f}, மண் ஈரப்பதம் {moisture_text}). மதிப்பிடப்பட்ட விளைச்சல் {yield_text}."
+                text_hi = f"आपकी {crop} फसल (NDVI {ndvi:.2f}, नमी {moisture_text}). अनुमानित उत्पादन {yield_text} है।"
+                text_en = f"Your {crop} crop (NDVI {ndvi:.2f}, soil moisture {moisture_text}). Estimated yield is {yield_text}."
 
         chosen_text = text_en if language == "en-IN" else (text_hi if language == "hi-IN" else text_ta)
+
+        ndvi_context = "not available" if ndvi is None else f"{ndvi:.2f}"
+        moisture_context = "not available" if moisture is None else f"{moisture:.1f}%"
+        rain_context = "not available" if precip_mm is None else f"{precip_mm}mm"
 
         return {
             "source": "HEURISTIC_ADVISOR",
@@ -534,7 +640,9 @@ class AgronomyAdvisor:
             "tokens_used": 0,
             "intent": intent,
             "raw_text": chosen_text,
-            "context_summary": f"NDVI {ndvi:.2f} | Moisture {moisture:.1f}% | Rain {precip_mm}mm | Intent: {intent}",
+            "context_summary": (
+                f"NDVI {ndvi_context} | Moisture {moisture_context} | Rain {rain_context} | Intent: {intent}"
+            ),
             "ml_insights": {
                 "yield": yield_info,
                 "pest": pest_info,
