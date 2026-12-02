@@ -100,6 +100,9 @@ async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
             "weather_contribution": 0.25,
             "satellite_image_path": satellite_image,
             "ndvi_mean": gee_data["ndvi_mean"],
+            "ndvi_acquisition_date": gee_data.get("acquisition_date"),
+            "ndvi_scene_id": gee_data.get("scene_id"),
+            "ndvi_source": gee_data.get("source"),
             "gee_status": gee_data["status"],
             "weather": {
                 "rainfall_48h": weather["rainfall_48h"],
