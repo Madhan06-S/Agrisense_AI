@@ -99,9 +99,9 @@ function CopilotDashboardContent() {
   // Trilingual Initial Messages
   useEffect(() => {
     const welcomeTexts = {
-      "ta-IN": "வணக்கம்! நான் உங்கள் வேளாண்மை உதவியாளர். இன்று 12.5 மிமீ மழை பெய்ய வாய்ப்புள்ளதால் நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும். (மண் ஈரப்பதம் 38%).",
-      "hi-IN": "नमस्ते! मैं आपका कृषि सलाहकार हूँ। आज 12.5 मिमी बारिश की संभावना है, इसलिए सिंचाई स्थगित करें। (मिट्टी की नमी 38%)।",
-      "en-IN": "Welcome! I am your Agronomy Assistant. Postpone irrigation today as 12.5mm rainfall is expected, naturally saturating soil (soil moisture 38%)."
+      "ta-IN": "வணக்கம்! நான் உங்கள் AgriSense உதவியாளர். உங்கள் பண்ணை அல்லது எந்தவொரு பொதுவான கேள்வியையும் கேளுங்கள்.",
+      "hi-IN": "नमस्ते! मैं आपका AgriSense सहायक हूँ। अपने खेत या कोई भी सामान्य प्रश्न पूछें।",
+      "en-IN": "Hello! I am your AgriSense assistant. Ask me about your farm or any general question."
     };
 
     setMessages([
@@ -110,8 +110,7 @@ function CopilotDashboardContent() {
         sender: "assistant",
         text: welcomeTexts[selectedLang],
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        contextSummary: "NDVI 0.68 | Moisture 38% | Rain 12.5mm",
-        modelUsed: connectionState === "ONLINE_LLM" ? "Gemini 2.5 Flash" : "Rule-based advice",
+        modelUsed: connectionState === "ONLINE_LLM" ? "AI model" : "Rule-based advice",
         isHeuristic: connectionState !== "ONLINE_LLM"
       }
     ]);
@@ -222,7 +221,7 @@ function CopilotDashboardContent() {
   // Send Chat Message
   const handleSendMessage = async (textToSend?: string, isVoiceInput: boolean = false) => {
     const prompt = textToSend || inputText;
-    if (!prompt.trim() || !selectedFarm || isSending) return;
+    if (!prompt.trim() || isSending) return;
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -241,7 +240,7 @@ function CopilotDashboardContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          farm_id: selectedFarm.id,
+          farm_id: selectedFarm?.id ?? 0,
           prompt: prompt,
           language: selectedLang,
           input_type: isVoiceInput ? "voice" : "text"
@@ -259,16 +258,19 @@ function CopilotDashboardContent() {
       const data = await res.json();
       const isLlm = data.source === "LLM_ADVISOR" || data.is_heuristic === false;
       setConnectionState(isLlm ? "ONLINE_LLM" : "ONLINE_RULES");
+      if (data.farm_advice) {
+        setFarmAdvice(data.farm_advice);
+      }
 
       const assistantReply = data.raw_text || "Advisory processed.";
-      const modelName = isLlm ? "Gemini 2.5 Flash" : "Rule-based advice";
+      const modelName = isLlm ? (data.model_used || "AI model") : "Rule-based advice";
 
       const assistantMsg: ChatMessage = {
         id: `assistant-${Date.now()}`,
         sender: "assistant",
         text: assistantReply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        contextSummary: data.context_summary || `NDVI 0.68 | Moisture 38% | Rain 12.5mm`,
+        contextSummary: data.context_summary || undefined,
         modelUsed: modelName,
         isHeuristic: !isLlm
       };
@@ -292,7 +294,6 @@ function CopilotDashboardContent() {
         sender: "assistant",
         text: fallbackText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        contextSummary: "NDVI 0.68 | Moisture 38% | Rain 12.5mm",
         modelUsed: "Rule-based advice",
         isHeuristic: true
       };
@@ -369,7 +370,7 @@ function CopilotDashboardContent() {
               <h1 className="text-base font-bold text-[#1B5E20]">AI Agronomy Copilot</h1>
               <p className="text-xs text-slate-500 font-medium">
                 {connectionState === "ONLINE_LLM" 
-                  ? "Powered by Gemini 2.5 Flash • Based on archive data" 
+                  ? "AI assistant online • Based on live farm data" 
                   : connectionState === "NETWORK_ERROR"
                   ? "Offline mode • Rule-based advice"
                   : connectionState === "BACKEND_ERROR"
@@ -491,7 +492,7 @@ function CopilotDashboardContent() {
               <h2 className="text-sm font-bold text-[#1B5E20]">Farm Chat Assistant</h2>
               <p className="text-xs text-slate-500 font-medium">
                 {connectionState === "ONLINE_LLM" 
-                  ? "Gemini 2.5 Flash active" 
+                  ? "AI assistant active" 
                   : connectionState === "NETWORK_ERROR"
                   ? "Failed to reach AI Copilot server (Offline rules active)"
                   : connectionState === "BACKEND_ERROR"
@@ -651,7 +652,7 @@ function CopilotDashboardContent() {
                   <Bug className="w-4 h-4 text-amber-600" />
                   <span className="font-bold text-slate-800">Pest risk</span>
                 </div>
-                <span className="font-semibold text-amber-800">{farmAdvice.pest_risk}: Brown Plant Hopper</span>
+                <span className="font-semibold text-amber-800">{farmAdvice.pest_risk}</span>
               </div>
 
               {/* Row 3: Irrigation */}
@@ -660,7 +661,14 @@ function CopilotDashboardContent() {
                   <Droplets className="w-4 h-4 text-blue-600" />
                   <span className="font-bold text-slate-800">Irrigation schedule</span>
                 </div>
-                <span className="font-semibold text-blue-900">Postpone irrigation (12.5mm rain expected today)</span>
+                <span className="font-semibold text-blue-900">
+                  {farmAdvice.irrigation === "postpone"
+                    ? "Postpone irrigation"
+                    : farmAdvice.irrigation === "irrigate"
+                    ? "Irrigate today"
+                    : "No irrigation needed"}
+                  {farmAdvice.rain_48h > 0 ? ` (${farmAdvice.rain_48h}mm rain expected)` : ""}
+                </span>
               </div>
 
               {/* Row 4: Market */}

@@ -55,8 +55,8 @@ def normalize_moisture_humidity(val: float) -> float:
 # ==========================================
 def diagnose_leaf_disease(image_base64: str, crop_type: str = "Rice", openrouter_api_key: str = "") -> Dict[str, Any]:
     """
-    Classifies crop leaf disease using OpenRouter vision-capable model (google/gemini-2.5-flash)
-    or high-accuracy heuristic classifier fallback.
+    Classifies crop leaf disease using an OpenRouter vision-capable model
+    (OPENROUTER_VISION_MODEL, default google/gemini-2.5-flash-lite) or a heuristic fallback.
     """
     if openrouter_api_key and image_base64:
         try:
@@ -83,7 +83,7 @@ def diagnose_leaf_disease(image_base64: str, crop_type: str = "Rice", openrouter
             )
 
             response = client.chat.completions.create(
-                model="google/gemini-2.5-flash",
+                model=os.environ.get("OPENROUTER_VISION_MODEL", "google/gemini-2.5-flash-lite"),
                 messages=[
                     {
                         "role": "user",

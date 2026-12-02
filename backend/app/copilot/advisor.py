@@ -62,8 +62,8 @@ class AgronomyAdvisor:
                     api_key=OPENROUTER_API_KEY,
                     timeout=15.0
                 )
-                self.model = "google/gemini-2.5-flash"
-                logger.info("COPILOT: LLM provider ACTIVE (OpenRouter Gemini 2.5 Flash configured)")
+                self.model = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash-lite")
+                logger.info(f"COPILOT: LLM provider ACTIVE (OpenRouter model: {self.model})")
             except Exception as err:
                 logger.error(f"COPILOT: Failed to initialize OpenRouter client: {err}")
                 self.client = None
@@ -112,7 +112,7 @@ class AgronomyAdvisor:
         language: str = "en-IN"
     ) -> Dict[str, Any]:
         """
-        Generates agronomic advice using LLM (Gemini 2.5 Flash) or rule-based heuristics.
+        Generates agronomic advice using the configured OpenRouter LLM or rule-based heuristics.
         Enforces single-source advice consistency across all cards, priority actions, and SMS previews.
         """
         farm_id = farm_profile.get("id", 1)
@@ -182,6 +182,8 @@ class AgronomyAdvisor:
         except (TypeError, ValueError):
             temp_c = 31.0
         precip_prob = float(weather_forecast.get("precip_probability", 0.8))
+
+        has_farm = bool(farm_profile.get("id")) and size_ha > 0
 
         # Evaluate ML models
         yield_info = estimate_yield([ndvi], crop, size_ha)
@@ -276,7 +278,13 @@ class AgronomyAdvisor:
         }
         lang_rule = lang_instructions.get(language, lang_instructions["en-IN"])
 
-        if intent == "date_time":
+        if not has_farm:
+            system_prompt = (
+                f"You are a helpful AI assistant for an Indian farmer. Answer the user's question helpfully, accurately and concisely. "
+                f"Follow language instruction: {lang_rule}\n"
+                f"Do not invent farm-specific measurements. If the question needs this farmer's field data, ask them to select or register a farm first."
+            )
+        elif intent == "date_time":
             system_prompt = (
                 f"You are an AI Copilot for a farmer. The user asks for today's date. "
                 f"Follow language instruction: {lang_rule}\n"
@@ -304,7 +312,7 @@ class AgronomyAdvisor:
         if self.client:
             for attempt in range(2):
                 try:
-                    logger.info(f"Dispatching Copilot Gemini 2.5 Flash Query (Attempt {attempt+1}) for farm {farm_id}...")
+                    logger.info(f"Dispatching Copilot {self.model} Query (Attempt {attempt+1}) for farm {farm_id}...")
                     response = self.client.chat.completions.create(
                         model=self.model,
                         messages=[
@@ -368,7 +376,7 @@ class AgronomyAdvisor:
         return {
             "source": "LLM_ADVISOR",
             "is_heuristic": False,
-            "model_used": "Gemini 2.5 Flash",
+            "model_used": self.model,
             "tokens_used": tokens,
             "intent": intent,
             "raw_text": text,
