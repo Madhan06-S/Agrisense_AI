@@ -24,8 +24,17 @@ REFRESH_TOKEN_EXPIRE_DAYS = settings.REFRESH_TOKEN_EXPIRE_DAYS
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
-def verify_password(plain: str, hashed: str) -> bool:
-    return bcrypt.checkpw(plain.encode(), hashed.encode())
+def verify_password(plain: str, hashed: Optional[str]) -> bool:
+    """
+    Returns False (never raises) for accounts without a password (NULL hash)
+    or with a hash bcrypt cannot parse, e.g. an old placeholder string.
+    """
+    if not plain or not hashed:
+        return False
+    try:
+        return bcrypt.checkpw(plain.encode(), hashed.encode())
+    except ValueError:
+        return False
 
 def base64url_encode(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("utf-8").replace("=", "")

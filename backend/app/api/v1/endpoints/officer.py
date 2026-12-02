@@ -8,16 +8,17 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.security import require_officer, get_current_user
+from app.core.otp_service import clean_phone_number
 from app.models.claim import Claim, ClaimStatus, ClaimType
 from app.models.farm import Farm
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.fraud_flag import FraudFlag
 from app.models.damage_assessment import DamageAssessment
 from app.schemas.claim import ClaimOut, ClaimDetailOut, OfficerDecision
 from app.compliance.audit_chain import AuditChainEngine
 from app.payments.pfms import PFMSEngine
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 router = APIRouter(prefix="/officer", tags=["Officer"])
 
@@ -322,3 +323,126 @@ async def get_analytics(
         "fraud_alerts": fraud_alerts,
         "by_damage_type": by_type,
     }
+
+
+# ---------------------------------------------------------------------------
+# Farmer registration (officer-initiated)
+# ---------------------------------------------------------------------------
+
+class FarmerCreateRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=200)
+    phone: str = Field(..., pattern=r"^[6-9]\d{9}$")
+    aadhaar_number: Optional[str] = Field(None, pattern=r"^\d{12}$")
+    village: Optional[str] = Field(None, max_length=100)
+    district: Optional[str] = Field(None, max_length=100)
+    state: Optional[str] = Field(None, max_length=100)
+
+    @field_validator("phone", "aadhaar_number", mode="before")
+    @classmethod
+    def _normalise_digits(cls, value, info: ValidationInfo):
+        """Accept "+91 93443 54338" or "9344-354-338" and keep only the digits."""
+        if value is None:
+            return value
+        digits = "".join(ch for ch in str(value) if ch.isdigit())
+        if not digits:
+            return None
+        if info.field_name == "phone" and len(digits) == 12 and digits.startswith("91"):
+            return digits[2:]
+        return digits
+
+
+class FarmerOut(BaseModel):
+    id: int
+    full_name: str
+    phone: str
+    role: str
+    village: Optional[str] = None
+    district: Optional[str] = None
+    state: Optional[str] = None
+    is_active: bool
+    created_at: Optional[datetime] = None
+
+
+def _farmer_out(user: User) -> FarmerOut:
+    return FarmerOut(
+        id=user.id,
+        full_name=user.full_name,
+        phone=user.phone,
+        role=user.role.value if hasattr(user.role, "value") else str(user.role),
+        village=user.village,
+        district=user.district,
+        state=user.state,
+        is_active=bool(user.is_active),
+        created_at=user.created_at,
+    )
+
+
+@router.post("/farmers", response_model=FarmerOut, status_code=201)
+async def register_farmer(
+    req: FarmerCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_officer),
+):
+    """
+    Registers a farmer mobile number so that farmer can sign in with an SMS OTP.
+    The mobile number is the login identifier; farmers never set a password.
+    """
+    cleaned = clean_phone_number(req.phone)
+
+    existing = (await db.execute(select(User).where(User.phone == cleaned))).scalars().first()
+    if existing:
+        role = existing.role.value if hasattr(existing.role, "value") else str(existing.role)
+        raise HTTPException(
+            status_code=409,
+            detail=f"+91 {cleaned} is already registered as a {role}.",
+        )
+
+    if req.aadhaar_number:
+        dup_aadhaar = (
+            await db.execute(select(User).where(User.aadhaar_number == req.aadhaar_number))
+        ).scalars().first()
+        if dup_aadhaar:
+            raise HTTPException(
+                status_code=409,
+                detail="That Aadhaar number is already linked to another account.",
+            )
+
+    farmer = User(
+        full_name=req.full_name.strip(),
+        phone=cleaned,
+        role=UserRole.farmer,
+        aadhaar_number=req.aadhaar_number or None,
+        village=(req.village or "").strip() or None,
+        district=(req.district or "").strip() or None,
+        state=(req.state or "").strip() or None,
+        # No password at all: this account signs in with a mobile OTP only.
+        password_hash=None,
+        is_active=True,
+    )
+    db.add(farmer)
+    await db.commit()
+    await db.refresh(farmer)
+    return _farmer_out(farmer)
+
+
+@router.get("/farmers", response_model=List[FarmerOut])
+async def list_farmers(
+    search: Optional[str] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_officer),
+):
+    query = select(User).where(User.role == UserRole.farmer).order_by(User.id.desc())
+    if search:
+        pattern = f"%{search.strip()}%"
+        query = query.where(
+            or_(
+                User.full_name.ilike(pattern),
+                User.phone.ilike(pattern),
+                User.village.ilike(pattern),
+                User.district.ilike(pattern),
+            )
+        )
+    result = await db.execute(query.offset(skip).limit(limit))
+    return [_farmer_out(u) for u in result.scalars().all()]

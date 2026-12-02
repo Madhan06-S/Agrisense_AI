@@ -2,6 +2,7 @@ import time
 import random
 import logging
 from typing import Dict, Any, Optional
+from datetime import datetime, timedelta
 import redis
 from app.core.config import settings
 from app.integrations.sms_service import send_otp_sms
@@ -12,6 +13,92 @@ logger = logging.getLogger(__name__)
 _inmemory_otp: Dict[str, str] = {}
 _inmemory_attempts: Dict[str, int] = {}
 _inmemory_expires: Dict[str, float] = {}
+
+# Send-rate limiting: protects the live SMS provider key from being drained
+_inmemory_cooldown: Dict[str, float] = {}
+_inmemory_daily: Dict[str, int] = {}
+
+
+def _blocked_send(reason: str, retry_after: int, message: str) -> Dict[str, Any]:
+    return {
+        "allowed": False,
+        "reason": reason,
+        "retry_after": max(int(retry_after), 1),
+        "message": message,
+    }
+
+
+def _seconds_until_tomorrow() -> int:
+    now = datetime.utcnow()
+    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(int((tomorrow - now).total_seconds()), 60)
+
+
+def reserve_send_slot(phone: str) -> Dict[str, Any]:
+    """
+    Claims one OTP send slot for this phone number.
+
+    Enforces OTP_RESEND_COOLDOWN_SECONDS between sends and
+    OTP_MAX_SENDS_PER_PHONE_PER_DAY per calendar day (UTC), so repeated
+    /auth/send-otp calls cannot drain a live SMS provider key.
+    Returns {"allowed": bool, "reason": str|None, "retry_after": int, "message": str}.
+    """
+    cleaned = clean_phone_number(phone)
+    cooldown = int(settings.OTP_RESEND_COOLDOWN_SECONDS or 0)
+    cap = int(settings.OTP_MAX_SENDS_PER_PHONE_PER_DAY or 0)
+    today = datetime.utcnow().strftime("%Y%m%d")
+
+    r = get_redis_client()
+    if r:
+        daily_key = f"otp_daily:{cleaned}:{today}"
+        used = int(r.get(daily_key) or 0)
+        if cap > 0 and used >= cap:
+            ttl = r.ttl(daily_key)
+            return _blocked_send(
+                "daily_cap",
+                ttl if isinstance(ttl, int) and ttl > 0 else _seconds_until_tomorrow(),
+                f"Daily OTP limit reached for this number ({cap} per day). Try again tomorrow.",
+            )
+
+        if cooldown > 0:
+            cooldown_key = f"otp_cooldown:{cleaned}"
+            # SET NX claims the slot atomically, so parallel requests cannot both send.
+            if not r.set(cooldown_key, "1", ex=cooldown, nx=True):
+                ttl = r.ttl(cooldown_key)
+                wait = ttl if isinstance(ttl, int) and ttl > 0 else cooldown
+                return _blocked_send(
+                    "cooldown", wait, f"Please wait {wait} seconds before requesting another OTP."
+                )
+
+        if r.incr(daily_key) == 1:
+            r.expire(daily_key, _seconds_until_tomorrow())
+        return {"allowed": True, "reason": None, "retry_after": 0, "message": "ok"}
+
+    # In-memory fallback (Redis unreachable in local dev)
+    now = time.time()
+    for key in [k for k in _inmemory_daily if not k.endswith(today)]:
+        _inmemory_daily.pop(key, None)
+
+    used = _inmemory_daily.get(f"{cleaned}:{today}", 0)
+    if cap > 0 and used >= cap:
+        return _blocked_send(
+            "daily_cap",
+            _seconds_until_tomorrow(),
+            f"Daily OTP limit reached for this number ({cap} per day). Try again tomorrow.",
+        )
+
+    expires_at = _inmemory_cooldown.get(cleaned, 0.0)
+    if cooldown > 0 and expires_at > now:
+        wait = max(int(expires_at - now), 1)
+        return _blocked_send(
+            "cooldown", wait, f"Please wait {wait} seconds before requesting another OTP."
+        )
+
+    if cooldown > 0:
+        _inmemory_cooldown[cleaned] = now + cooldown
+    _inmemory_daily[f"{cleaned}:{today}"] = used + 1
+    return {"allowed": True, "reason": None, "retry_after": 0, "message": "ok"}
+
 
 def get_redis_client():
     try:
@@ -59,6 +146,7 @@ def generate_otp(phone: str) -> Dict[str, Any]:
         "code": code,
         "cleaned_phone": cleaned,
         "method": sms_res.get("method", "console"),
+        "delivered": bool(sms_res.get("delivered", False)),
         "message": sms_res.get("message", "OTP dispatched")
     }
 

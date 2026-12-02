@@ -146,11 +146,21 @@ function LoginContent() {
 
       // Production never prints the code to the screen.
       if (isProduction) {
-        setInfoMessage(`A 6-digit verification code has been sent to +91 ${cleanPhone}.`);
+        setInfoMessage(
+          sendData.delivered === true
+            ? `A 6-digit verification code has been sent to +91 ${cleanPhone}.`
+            : `We could not deliver an SMS to +91 ${cleanPhone} right now. Please try again in a minute.`
+        );
       } else {
         const otpCode = sendData.otp_code || '123456';
-        setInfoMessage(`Code sent to +91 ${cleanPhone}. Local test code: ${otpCode}`);
-        setOtp(otpCode);
+        const smsArrived = sendData.delivered === true;
+        setInfoMessage(
+          sendData.delivered === true
+            ? `Code sent by SMS to +91 ${cleanPhone}. Enter the code you received on your phone.`
+            : `SMS was not delivered by the gateway — use this local test code: ${otpCode}`
+        );
+        // Never prefill the code that was actually delivered by SMS.
+        setOtp(smsArrived ? '' : otpCode);
       }
       setStep('otp');
       setTimer(300);
@@ -289,7 +299,14 @@ function LoginContent() {
 
       const sendData = await sendRes.json();
       if (sendRes.ok) {
-        setInfoMessage('New OTP dispatched to your registered mobile number.');
+        if (!isProduction) setOtp(sendData.delivered === true ? '' : sendData.otp_code || '');
+        setInfoMessage(
+          sendData.delivered === true
+            ? 'New OTP sent by SMS to your registered mobile number. Enter the code you received.'
+            : isProduction
+              ? 'We could not deliver an SMS right now. Please try again in a minute.'
+              : `SMS was not delivered by the gateway — use this local test code: ${sendData.otp_code}`
+        );
         setTimer(300);
       } else {
         setError(sendData.detail || 'Failed to resend OTP.');

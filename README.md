@@ -60,7 +60,7 @@ Verify ML booster health via API: `GET http://localhost:8000/api/v1/ml/health`
 AgriSense AI supports dual environment execution modes: **Development/Demo Mode** (`ENVIRONMENT=development`) and **Production Mode** (`ENVIRONMENT=production`).
 
 ### Environment Variables (.env)
-Copy `.env.example` to `.env` in `backend/` and configure:
+Copy `.env.example` to `.env` at the repository root and configure:
 
 | Variable | Development Default | Production Requirement |
 | :--- | :--- | :--- |
@@ -71,6 +71,7 @@ Copy `.env.example` to `.env` in `backend/` and configure:
 | `STORAGE_BACKEND` | `local` | `minio` or Cloud Object Storage (TLS mandatory) |
 | `COOKIE_SECURE` | `false` | `true` |
 | `COOKIE_SAMESITE` | `lax` | `lax` / `strict` |
+| `FAST2SMS_API_KEY` | *(empty — OTP logged to server console)* | Fast2SMS API key for real SMS OTP delivery |
 | `UPI_WEBHOOK_SECRET` | `agrisense_upi_webhook_secret_key` | Strong random secret string |
 
 > [!IMPORTANT]
@@ -87,7 +88,7 @@ Spin up the entire microservice ecosystem with a single command:
 
 ```bash
 # Copy & update environment configuration
-cp backend/.env.example backend/.env
+cp .env.example .env
 
 # Build and launch containers
 docker compose up -d --build
@@ -134,6 +135,10 @@ PYTHONPATH=. alembic revision --autogenerate -m "describe_changes"
 - PostgreSQL 15+ with PostGIS (or SQLite for local dev)
 
 ### 2. Backend Setup
+
+> [!NOTE]
+> `app/core/config.py` always loads the `.env` at the repository root (a `backend/.env`, if present, takes precedence), so the same file works whether you start the server from the root or from `backend/`.
+
 ```bash
 # From workspace root directory
 cd backend
