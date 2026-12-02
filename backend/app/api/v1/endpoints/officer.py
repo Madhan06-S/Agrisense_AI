@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, UploadFile, File
+import csv
+import io
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import selectinload
@@ -423,6 +425,212 @@ async def register_farmer(
     await db.commit()
     await db.refresh(farmer)
     return _farmer_out(farmer)
+
+
+
+def _normalise_phone(raw: Optional[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    digits = "".join(ch for ch in str(raw) if ch.isdigit())
+    if not digits:
+        return None
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) != 10 or not digits[0] in "6789":
+        return None
+    return digits
+
+
+def _normalise_aadhaar(raw: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """Return (digits_or_None, warning_or_None)."""
+    if raw is None:
+        return None, None
+    s = str(raw).strip()
+    if not s:
+        return None, None
+    lowered = s.lower()
+    if "x" in lowered:
+        digits = "".join(ch for ch in s if ch.isdigit())
+        if len(digits) == 12:
+            return digits, None
+        # Masked / partial Aadhaar cannot be stored as a full 12-digit number.
+        return None, "masked/partial Aadhaar stored as blank"
+    digits = "".join(ch for ch in s if ch.isdigit())
+    if not digits:
+        return None, None
+    if len(digits) != 12:
+        return None, f"invalid Aadhaar length ({len(digits)})"
+    return digits, None
+
+
+class BulkImportResultRow(BaseModel):
+    row: int
+    status: str  # created | skipped | failed
+    farmer_id: Optional[int] = None
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    message: str
+
+
+class BulkImportSummary(BaseModel):
+    total: int
+    created: int
+    skipped: int
+    failed: int
+    rows: List[BulkImportResultRow]
+
+
+@router.post("/farmers/import", response_model=BulkImportSummary)
+async def bulk_import_farmers(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_officer),
+):
+    """
+    Bulk register farmers from a CSV file.
+    Expected columns (case-insensitive, aliases supported):
+      full_name (or name), phone (or mobile/mobile_number),
+      aadhaar_number (or aadhaar), village, district, state
+    Per-row results are returned; a single bad row does not abort the import.
+    """
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=422, detail="Only .csv files are accepted.")
+
+    content = await file.read()
+    try:
+        text_content = content.decode("utf-8")
+    except UnicodeDecodeError:
+        text_content = content.decode("latin-1")
+
+    reader = csv.DictReader(io.StringIO(text_content))
+    raw_fields = reader.fieldnames or []
+    field_map: dict[str, str] = {}
+    aliases = {
+        "full_name": ["full_name", "name", "farmer_name", "farmer"],
+        "phone": ["phone", "mobile", "mobile_number", "phone_number", "contact"],
+        "aadhaar_number": ["aadhaar_number", "aadhaar", "aadhar", "aadhar_number"],
+        "village": ["village", "village_name"],
+        "district": ["district", "district_name"],
+        "state": ["state", "state_name"],
+    }
+    lower_to_actual = {f.lower().strip(): f for f in raw_fields}
+    for canonical, names in aliases.items():
+        for n in names:
+            if n in lower_to_actual:
+                field_map[canonical] = lower_to_actual[n]
+                break
+
+    def get_field(row: dict, key: str) -> str:
+        actual = field_map.get(key)
+        if not actual:
+            return ""
+        val = row.get(actual)
+        return (val or "").strip()
+
+    rows: List[BulkImportResultRow] = []
+    created = skipped = failed = 0
+    seen_phones: set[str] = set()
+
+    for idx, row in enumerate(reader, start=2):
+        full_name = get_field(row, "full_name")
+        phone_raw = get_field(row, "phone")
+        aadhaar_raw = get_field(row, "aadhaar_number")
+        village = get_field(row, "village") or None
+        district = get_field(row, "district") or None
+        state = get_field(row, "state") or None
+
+        # Basic validation
+        if not full_name or len(full_name.strip()) < 2:
+            failed += 1
+            rows.append(BulkImportResultRow(
+                row=idx, status="failed", message="Missing or too-short full_name"
+            ))
+            continue
+
+        phone = _normalise_phone(phone_raw)
+        if not phone:
+            failed += 1
+            rows.append(BulkImportResultRow(
+                row=idx, status="failed", full_name=full_name,
+                message="Invalid or missing 10-digit Indian mobile number"
+            ))
+            continue
+
+        # Duplicate phone within this CSV
+        if phone in seen_phones:
+            skipped += 1
+            rows.append(BulkImportResultRow(
+                row=idx, status="skipped", full_name=full_name, phone=phone,
+                message="Duplicate phone number within this CSV"
+            ))
+            continue
+
+        # Duplicate phone in DB
+        existing = (await db.execute(select(User).where(User.phone == phone))).scalars().first()
+        if existing:
+            role = existing.role.value if hasattr(existing.role, "value") else str(existing.role)
+            skipped += 1
+            rows.append(BulkImportResultRow(
+                row=idx, status="skipped", full_name=full_name, phone=phone,
+                message=f"+91 {phone} already registered as a {role}"
+            ))
+            continue
+
+        aadhaar, aadhaar_warning = _normalise_aadhaar(aadhaar_raw)
+
+        # Duplicate Aadhaar in DB
+        if aadhaar:
+            dup_aadhaar = (
+                await db.execute(select(User).where(User.aadhaar_number == aadhaar))
+            ).scalars().first()
+            if dup_aadhaar:
+                skipped += 1
+                rows.append(BulkImportResultRow(
+                    row=idx, status="skipped", full_name=full_name, phone=phone,
+                    message="That Aadhaar number is already linked to another account"
+                ))
+                continue
+
+        seen_phones.add(phone)
+
+        try:
+            farmer = User(
+                full_name=full_name.strip(),
+                phone=phone,
+                role=UserRole.farmer,
+                aadhaar_number=aadhaar,
+                village=(village or "").strip() or None,
+                district=(district or "").strip() or None,
+                state=(state or "").strip() or None,
+                password_hash=None,
+                is_active=True,
+            )
+            db.add(farmer)
+            await db.commit()
+            await db.refresh(farmer)
+            created += 1
+            msg = "Registered"
+            if aadhaar_warning:
+                msg = f"Registered ({aadhaar_warning})"
+            rows.append(BulkImportResultRow(
+                row=idx, status="created", farmer_id=farmer.id,
+                full_name=farmer.full_name, phone=farmer.phone, message=msg
+            ))
+        except Exception as e:
+            await db.rollback()
+            failed += 1
+            rows.append(BulkImportResultRow(
+                row=idx, status="failed", full_name=full_name, phone=phone,
+                message=f"DB error: {e}"
+            ))
+
+    return BulkImportSummary(
+        total=len(rows),
+        created=created,
+        skipped=skipped,
+        failed=failed,
+        rows=rows,
+    )
 
 
 @router.get("/farmers", response_model=List[FarmerOut])
