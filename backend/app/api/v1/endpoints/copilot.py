@@ -60,13 +60,16 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
     try:
         from app.services.telemetry import get_unified_farm_telemetry
 
+        telemetry = None
         if payload.farm_id and payload.farm_id > 0:
             telemetry = await get_unified_farm_telemetry(payload.farm_id, db)
+
+        if telemetry:
             farm_profile = {
                 "id": telemetry["farm_id"],
                 "name": telemetry["farm_name"],
                 "crop_type": telemetry["crop_type"],
-                "area_hectares": telemetry["area_hectares"],
+                "area_hectares": telemetry["area_hectares"] or 0.0,
                 "farmer_id": 1
             }
             sat_ndvi = telemetry["satellite"]["ndvi"]
@@ -77,7 +80,7 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
                 "precip_mm": telemetry["weather"]["rainfall_48h"]
             }
         else:
-            # General question without a selected farm: no fabricated farm metrics.
+            # General question (or unknown farm): no fabricated farm metrics.
             farm_profile = {
                 "id": 0,
                 "name": "",
@@ -85,9 +88,9 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
                 "area_hectares": 0.0,
                 "farmer_id": 1
             }
-            sat_ndvi = 0.0
-            humidity_val = 0.0
-            weather = {"precip_probability": 0.0, "temp_c": 0.0, "precip_mm": 0.0}
+            sat_ndvi = None
+            humidity_val = None
+            weather = {"precip_probability": 0.0, "temp_c": None, "precip_mm": None}
 
         # Construction vector where vector[0] is NDVI and vector[18] is humidity
         vector = [sat_ndvi] + [0.0] * 17 + [humidity_val]
@@ -174,10 +177,10 @@ async def get_farm_advisory_card(
     card = advisor.build_card(
         crop=farm.crop_type or "Rice",
         size_ha=float(farm.area_hectares or 0),
-        ndvi=float(telemetry["satellite"]["ndvi"] or 0),
-        moisture_pct=float(telemetry["weather"]["humidity"] or 0),
-        precip_mm=float(telemetry["weather"]["rainfall_48h"] or 0),
-        temp_c=float(telemetry["weather"]["temperature"] or 0),
+        ndvi=telemetry["satellite"]["ndvi"],
+        moisture_pct=telemetry["weather"]["humidity"],
+        precip_mm=telemetry["weather"]["rainfall_48h"],
+        temp_c=telemetry["weather"]["temperature"],
         language=language,
         has_farm=True
     )

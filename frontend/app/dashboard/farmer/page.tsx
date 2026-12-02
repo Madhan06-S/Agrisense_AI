@@ -258,6 +258,7 @@ export default function FarmerDashboard() {
   const selectedFarmObj = farms.find(f => f.id === selectedFarmId) || farms[0] || { name: "This farm", crop_type: "", insurance_policy_number: "" };
   const ndviVal = typeof satelliteData?.ndvi === "number" ? satelliteData.ndvi : null;
   const isHealthy = ndviVal !== null ? ndviVal >= 0.35 : null;
+  const rainVal = typeof weatherData?.rainfall_48h === "number" ? weatherData.rainfall_48h : null;
 
   if (loading) {
     return (
@@ -341,7 +342,7 @@ export default function FarmerDashboard() {
 
               {/* Status Headline */}
                               <h1 className="type-3xl text-slate-900 pt-1">
-                {selectedFarmObj.name || "This farm"}{ndviVal === null ? "." : isHealthy ? " is healthy. No claim needed." : " is under stress. Claim ready to file."}
+                {selectedFarmObj.name || "This farm"}{ndviVal === null ? ". No satellite reading yet." : isHealthy ? " is healthy. No claim needed." : " is under stress. Claim ready to file."}
               </h1>
             </div>
 
@@ -397,10 +398,14 @@ export default function FarmerDashboard() {
             <div className="space-y-1 md:px-6 pt-4 md:pt-0">
               <span className="type-xs text-slate-500 font-medium block">Rainfall (last 48h)</span>
               <div className="type-xl text-slate-900 font-num">
-                {weatherData?.rainfall_48h && weatherData.rainfall_48h > 0 ? `${weatherData.rainfall_48h} mm` : "0.0 mm"}
+                {rainVal === null ? "—" : `${rainVal} mm`}
               </div>
               <span className="type-xs text-slate-500 block">
-                {weatherData?.rainfall_48h && weatherData.rainfall_48h > 0 ? "Open-Meteo live rainfall telemetry" : "0.00, no rainfall recorded"}
+                {rainVal === null
+                  ? "No live weather reading available"
+                  : rainVal > 0
+                  ? "Open-Meteo live rainfall telemetry"
+                  : "No rainfall recorded in the last 48h"}
               </span>
             </div>
 

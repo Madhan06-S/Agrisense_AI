@@ -23,11 +23,15 @@ class TrafficLight(str, Enum):
     RED = "red"
 
 
-def _get_farm_centroid(farm: Farm) -> Tuple[float, float]:
-    """Helper to extract (latitude, longitude) centroid from farm boundary."""
+def _get_farm_centroid(farm: Farm, allow_default: bool = True) -> Tuple[Optional[float], Optional[float]]:
+    """Helper to extract (latitude, longitude) centroid from farm boundary.
+
+    When allow_default is False a missing boundary returns (None, None) so callers can
+    report unavailable data instead of using coordinates for a different location.
+    """
     default_lat, default_lng = 11.7384, 78.9639
     if not farm or not farm.boundary:
-        return default_lat, default_lng
+        return (default_lat, default_lng) if allow_default else (None, None)
 
     try:
         raw_boundary = farm.boundary
@@ -45,7 +49,7 @@ def _get_farm_centroid(farm: Farm) -> Tuple[float, float]:
         return round(float(centroid.y), 6), round(float(centroid.x), 6)
     except Exception as e:
         logger.warning(f"Could not compute centroid for farm {farm.id if farm else 'unknown'}: {e}")
-        return default_lat, default_lng
+        return (default_lat, default_lng) if allow_default else (None, None)
 
 
 def evaluate_routing_rules_pillar5(

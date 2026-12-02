@@ -200,5 +200,8 @@ async def get_farm_telemetry_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     from app.services.telemetry import get_unified_farm_telemetry
-    return await get_unified_farm_telemetry(farm_id, db)
+    telemetry = await get_unified_farm_telemetry(farm_id, db)
+    if telemetry is None:
+        raise HTTPException(status_code=404, detail="Farm not found")
+    return telemetry
 
