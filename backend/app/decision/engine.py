@@ -15,6 +15,7 @@ from app.decision.payout import calculate_parametric_payout
 from app.api.v1.endpoints.sensors import get_latest_sensor_reading
 from app.integrations.weather_service import get_farm_weather
 from app.integrations.nasa_power_service import get_land_surface_temperature, get_soil_moisture
+from app.integrations.gee_service import get_modis_lst as get_modis_lst_gee, get_smap_soil_moisture as get_smap_soil_moisture_gee
 from sqlalchemy import desc
 
 logger = logging.getLogger(__name__)
@@ -244,12 +245,14 @@ async def _extract_multi_signals(
 
     # Signal 3: Thermal LST (MODIS LST anomaly) - no live source wired; unavailable unless supplied.
     lst_over = override_signals.get("thermal_lst", {})
+    lst_source = ""
     if lst_over:
         lst_val = lst_over.get("value", None)
         lst_anomaly = lst_over.get("anomaly", 0.0)
         lst_prov = lst_over.get("provenance", "live")
         lst_conf = lst_over.get("confidence", 0.90 if lst_prov == "live" else 0.60)
         lst_damage = lst_over.get("indicates_damage", (lst_anomaly >= 3.5 or (lst_val is not None and lst_val >= 40.0)))
+        lst_source = lst_over.get("source", "override")
     else:
         lst_val = None
         lst_anomaly = 0.0
@@ -260,18 +263,21 @@ async def _extract_multi_signals(
             try:
                 lat, lon = _get_farm_centroid(farm, allow_default=False)
                 if lat is not None and lon is not None:
-                    reading = await asyncio.to_thread(get_land_surface_temperature, lat, lon)
+                    reading = await asyncio.to_thread(get_modis_lst_gee, lat, lon)
+                    if reading.get("status") != "live" or reading.get("value") is None:
+                        reading = await asyncio.to_thread(get_land_surface_temperature, lat, lon)
                     if reading.get("status") == "live" and reading.get("value") is not None:
                         lst_val = reading["value"]
                         lst_anomaly = reading.get("anomaly", 0.0)
                         lst_prov = "live"
                         lst_conf = 0.90
                         lst_damage = lst_anomaly >= 3.5 or (lst_val is not None and lst_val >= 40.0)
+                        lst_source = reading.get("source", "")
             except Exception as e:
                 logger.warning("LST fetch failed for farm %s: %s", farm_id, e)
 
     thermal_lst_signal = {
-        "name": "Thermal LST (NASA POWER proxy)",
+        "name": ("Thermal LST (MODIS via GEE)" if "Earth Engine" in (lst_source or "") else "Thermal LST (NASA POWER proxy)"),
         "signal_key": "thermal_lst",
         "value": round(float(lst_val), 1) if lst_val is not None else None,
         "unit": "°C LST",
@@ -284,11 +290,13 @@ async def _extract_multi_signals(
 
     # Signal 4: Soil Moisture (NASA SMAP) - no live source wired; unavailable unless supplied.
     smap_over = override_signals.get("soil_moisture", {})
+    smap_source = ""
     if smap_over:
         smap_val = smap_over.get("value", None)
         smap_prov = smap_over.get("provenance", "live")
         smap_conf = smap_over.get("confidence", 0.88 if smap_prov == "live" else 0.60)
         smap_damage = smap_over.get("indicates_damage", (smap_val is not None and (smap_val < 20.0 or smap_val >= 90.0)))
+        smap_source = smap_over.get("source", "override")
     else:
         smap_val = None
         smap_prov = "unavailable"
@@ -298,17 +306,20 @@ async def _extract_multi_signals(
             try:
                 lat, lon = _get_farm_centroid(farm, allow_default=False)
                 if lat is not None and lon is not None:
-                    reading = await asyncio.to_thread(get_soil_moisture, lat, lon)
+                    reading = await asyncio.to_thread(get_smap_soil_moisture_gee, lat, lon)
+                    if reading.get("status") != "live" or reading.get("value") is None:
+                        reading = await asyncio.to_thread(get_soil_moisture, lat, lon)
                     if reading.get("status") == "live" and reading.get("value") is not None:
                         smap_val = reading["value"]
                         smap_prov = "live"
                         smap_conf = 0.88
                         smap_damage = smap_val < 20.0 or smap_val >= 90.0
+                        smap_source = reading.get("source", "")
             except Exception as e:
                 logger.warning("SMAP fetch failed for farm %s: %s", farm_id, e)
 
     soil_moisture_signal = {
-        "name": "Soil Moisture (NASA POWER proxy)",
+        "name": ("Soil Moisture (NASA SMAP via GEE)" if "Earth Engine" in (smap_source or "") else "Soil Moisture (NASA POWER proxy)"),
         "signal_key": "soil_moisture",
         "value": round(float(smap_val), 1) if smap_val is not None else None,
         "unit": "% Moisture",

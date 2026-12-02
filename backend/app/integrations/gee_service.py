@@ -1,164 +1,171 @@
-import io
+"""Real MODIS LST and NASA SMAP readings via Google Earth Engine.
+
+These are OPTIONAL: they only run when a GEE service-account key is available
+through ``GEE_SERVICE_ACCOUNT_JSON`` (JSON string or file path) or
+``GEE_KEY_FILE``. When credentials are missing or a fetch fails, callers fall
+back to the NASA POWER proxy. No fake/demo values are ever returned.
+"""
+
+import json
 import logging
-from typing import Any, Dict, Optional
-
-import anyio
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.models.farm import Farm
-from app.services.sentinel_ndvi import boundary_to_geojson, fetch_ndvi_for_geometry
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-# Try GEE
-GEE_AVAILABLE = False
-try:
-    import ee
-    ee.Initialize()
-    GEE_AVAILABLE = True
-except Exception as e:
-    print(f"GEE not available: {e}")
+_initialized = False
+_init_failed = False
 
 
-def ndvi_damage_score(ndvi_mean: float) -> int:
-    """Damage-oriented score: higher means more vegetation stress."""
-    return int(max(0, min(100, (0.6 - ndvi_mean) * 200)))
-
-
-def _load_font(size: int):
-    from PIL import ImageFont
-
-    for path in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/System/Library/Fonts/Helvetica.ttc",
-    ):
+def _load_key_json() -> Optional[str]:
+    raw = os.getenv("GEE_SERVICE_ACCOUNT_JSON") or os.getenv("GEE_KEY_JSON")
+    path = os.getenv("GEE_KEY_FILE") or os.getenv("GEE_SERVICE_ACCOUNT_KEY_FILE")
+    if (not raw) and path and os.path.isfile(path):
         try:
-            return ImageFont.truetype(path, size)
-        except Exception:
-            continue
-    return ImageFont.load_default()
+            with open(path, "r", encoding="utf-8") as fh:
+                raw = fh.read()
+        except Exception as e:
+            logger.warning("Could not read GEE key file %s: %s", path, e)
+            return None
+    return raw
 
 
-def generate_ndvi_image_bytes(
-    ndvi_score: int,
-    ndvi_mean: float,
-    farm_name: str = "Farm",
-    acquisition_date: Optional[str] = None,
-    scene_id: Optional[str] = None,
-) -> bytes:
-    """Render a card for one real Sentinel-2 NDVI measurement.
+def _initialize() -> bool:
+    global _initialized, _init_failed
+    if _initialized:
+        return True
+    if _init_failed:
+        return False
+    raw = _load_key_json()
+    if not raw:
+        _init_failed = True
+        return False
+    try:
+        import ee
 
-    This is a summary of the measurement's numbers, not satellite imagery: no
-    synthetic field patterns are drawn.
-    """
-    from PIL import Image, ImageDraw
-
-    width, height = 800, 320
-    img = Image.new("RGB", (width, height), color=(19, 26, 21))
-    draw = ImageDraw.Draw(img)
-
-    muted = (150, 170, 155)
-    paper = (238, 242, 236)
-    accent = (126, 200, 140)
-
-    draw.text((32, 30), "SENTINEL-2 L2A NDVI MEASUREMENT", fill=muted, font=_load_font(14))
-    draw.text((32, 58), farm_name, fill=paper, font=_load_font(22))
-    draw.text((32, 120), f"{ndvi_mean:.3f}", fill=accent, font=_load_font(52))
-    draw.text((32, 186), "NDVI mean over farm boundary", fill=muted, font=_load_font(14))
-
-    draw.line([(32, 232), (width - 32, 232)], fill=(48, 62, 52), width=1)
-    draw.text((32, 248), f"Vegetation stress score: {ndvi_score}/100", fill=paper, font=_load_font(14))
-    draw.text((32, 272), f"Acquired: {acquisition_date or 'unknown'}", fill=muted, font=_load_font(14))
-    if scene_id:
-        draw.text((420, 272), f"Scene: {scene_id}", fill=muted, font=_load_font(14))
-
-    buffer = io.BytesIO()
-    img.save(buffer, format="PNG")
-    buffer.seek(0)
-    return buffer.getvalue()
+        info = json.loads(raw)
+        credentials = ee.ServiceAccountCredentials(info["client_email"], key_data=raw)
+        ee.Initialize(credentials)
+        _initialized = True
+        return True
+    except Exception as e:
+        logger.warning("GEE initialization failed: %s", e)
+        _init_failed = True
+        return False
 
 
-async def get_farm_ndvi_data(farm_id: int, db: AsyncSession) -> Dict[str, Any]:
-    """Real NDVI for the farm boundary, or an explicit unavailable result.
-
-    Source order: the public Sentinel-2 L2A archive (no credentials needed) and
-    then Earth Engine when it is authenticated. When neither yields a reading the
-    NDVI fields are None with status/provenance "unavailable"; no value is invented.
-    """
-    result = await db.execute(select(Farm).where(Farm.id == farm_id))
-    farm = result.scalar_one_or_none()
-    farm_name = getattr(farm, "name", "Farm")
-
-    unavailable = {
-        "ndvi_score": None,
-        "ndvi_mean": None,
+def _unavailable(source: str) -> Dict:
+    return {
+        "value": None,
+        "anomaly": 0.0,
+        "source": source,
         "status": "unavailable",
         "provenance": "unavailable",
-        "farm_name": farm_name,
     }
-    if farm is None:
-        return unavailable
 
-    geometry = boundary_to_geojson(getattr(farm, "boundary", None))
 
-    # 1. Real Sentinel-2 measurements from the public archive.
-    if geometry is not None:
-        try:
-            reading = await anyio.to_thread.run_sync(fetch_ndvi_for_geometry, geometry)
-        except Exception as e:
-            logger.warning("Sentinel-2 archive NDVI failed for farm %s: %s", farm_id, e)
-            reading = None
+def get_modis_lst(lat: float, lon: float) -> Dict:
+    """Return a true MODIS LST reading (°C) + anomaly (°C) via GEE."""
+    source = "Google Earth Engine (MODIS/061/MOD11A1)"
+    if not _initialize():
+        return _unavailable(source)
+    try:
+        import ee
 
-        if reading and reading.get("ndvi_mean") is not None:
-            ndvi_mean = float(reading["ndvi_mean"])
-            return {
-                "ndvi_score": ndvi_damage_score(ndvi_mean),
-                "ndvi_mean": round(ndvi_mean, 3),
-                "acquisition_date": reading.get("acquisition_date"),
-                "scene_id": reading.get("scene_id"),
-                "cloud_cover_pct": reading.get("cloud_cover_pct"),
-                "status": "success",
-                "provenance": "live",
-                "source": reading.get("source", "Sentinel-2 L2A"),
-                "farm_name": farm_name,
-            }
+        point = ee.Geometry.Point([float(lon), float(lat)])
+        end = datetime.now(timezone.utc).date()
+        start = end - timedelta(days=14)
+        coll = (
+            ee.ImageCollection("MODIS/061/MOD11A1")
+            .filterDate(start.isoformat(), end.isoformat())
+            .select("LST_Day_1km")
+        )
 
-    # 2. Earth Engine, only when it is authenticated and the farm has a geometry.
-    if GEE_AVAILABLE and geometry is not None:
-        try:
-            from shapely.geometry import shape
+        def sample(img):
+            val = img.sample(point, 1000).first().get("LST_Day_1km")
+            return ee.Feature(None, {"date": img.date().format("YYYY-MM-dd"), "lst": val})
 
-            centroid = shape(geometry).centroid
-            point = ee.Geometry.Point([centroid.x, centroid.y])
-            region = point.buffer(500)
-            collection = (
-                ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
-                .filterBounds(region)
-                .filterDate("2024-01-01", "2026-12-31")
-                .filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 20))
-                .sort("system:time_start", False)
-            )
-            image = collection.first()
-            if image is not None and image.getInfo() is not None:
-                ndvi = image.normalizedDifference(["B8", "B4"]).rename("NDVI")
-                mean_ndvi = (
-                    ndvi.reduceRegion(
-                        reducer=ee.Reducer.mean(), geometry=region, scale=10, maxPixels=1e9
-                    )
-                    .get("NDVI")
-                    .getInfo()
-                )
-                if mean_ndvi is not None:
-                    return {
-                        "ndvi_score": ndvi_damage_score(mean_ndvi),
-                        "ndvi_mean": round(mean_ndvi, 3),
-                        "status": "success",
-                        "provenance": "live",
-                        "source": "Google Earth Engine",
-                        "farm_name": farm_name,
-                    }
-        except Exception as e:
-            logger.warning("GEE NDVI read failed for farm %s: %s", farm_id, e)
+        info = coll.map(sample).getInfo()
+        features = (info or {}).get("features") or []
+        series = []
+        for feat in features:
+            props = (feat.get("properties") or {})
+            raw = props.get("lst")
+            if raw is None:
+                continue
+            try:
+                celsius = float(raw) * 0.02 - 273.15
+            except (TypeError, ValueError):
+                continue
+            if celsius < -60.0 or celsius > 80.0:
+                continue
+            series.append((props.get("date"), celsius))
+        series.sort(key=lambda x: (x[0] or ""))
+        if len(series) < 2:
+            return _unavailable(source)
+        current = series[-1][1]
+        baseline = sum(v for _, v in series[:-1]) / len(series[:-1])
+        anomaly = round(current - baseline, 2)
+        return {
+            "value": round(current, 1),
+            "anomaly": anomaly,
+            "source": source,
+            "status": "live",
+            "provenance": "live",
+        }
+    except Exception as e:
+        logger.warning("GEE MODIS LST fetch failed for (%s,%s): %s", lat, lon, e)
+        return _unavailable(source)
 
-    return unavailable
+
+def get_smap_soil_moisture(lat: float, lon: float) -> Dict:
+    """Return a true SMAP surface soil-moisture reading (%) via GEE."""
+    source = "Google Earth Engine (NASA/SMAP/SPL3SMP_E/005)"
+    if not _initialize():
+        return _unavailable(source)
+    try:
+        import ee
+
+        point = ee.Geometry.Point([float(lon), float(lat)])
+        end = datetime.now(timezone.utc).date()
+        start = end - timedelta(days=7)
+        coll = (
+            ee.ImageCollection("NASA/SMAP/SPL3SMP_E/005")
+            .filterDate(start.isoformat(), end.isoformat())
+            .select("soil_moisture_am")
+        )
+
+        def sample(img):
+            val = img.sample(point, 10000).first().get("soil_moisture_am")
+            return ee.Feature(None, {"date": img.date().format("YYYY-MM-dd"), "sm": val})
+
+        info = coll.map(sample).getInfo()
+        features = (info or {}).get("features") or []
+        values = []
+        for feat in features:
+            props = (feat.get("properties") or {})
+            raw = props.get("sm")
+            if raw is None:
+                continue
+            try:
+                v = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if v < 0 or v > 1.0:
+                continue
+            values.append(v)
+        if not values:
+            return _unavailable(source)
+        current = values[-1]
+        # Convert volumetric water content (m3/m3) to a 0-100% scale (0.5 m3/m3 ~= 100%).
+        percent = min(100.0, current * 200.0)
+        return {
+            "value": round(percent, 1),
+            "source": source,
+            "status": "live",
+            "provenance": "live",
+        }
+    except Exception as e:
+        logger.warning("GEE SMAP fetch failed for (%s,%s): %s", lat, lon, e)
+        return _unavailable(source)
