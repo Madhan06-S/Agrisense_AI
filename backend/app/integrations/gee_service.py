@@ -15,7 +15,8 @@ from typing import Dict, Optional
 logger = logging.getLogger(__name__)
 
 _initialized = False
-_init_failed = False
+_init_failed_until = 0.0
+_RETRY_COOLDOWN_SECONDS = 60.0
 
 
 def _load_key_json() -> Optional[str]:
@@ -32,14 +33,15 @@ def _load_key_json() -> Optional[str]:
 
 
 def _initialize() -> bool:
-    global _initialized, _init_failed
+    global _initialized, _init_failed_until
     if _initialized:
         return True
-    if _init_failed:
+    now = datetime.now(timezone.utc).timestamp()
+    if now < _init_failed_until:
         return False
     raw = _load_key_json()
     if not raw:
-        _init_failed = True
+        _init_failed_until = now + _RETRY_COOLDOWN_SECONDS
         return False
     try:
         import ee
@@ -48,10 +50,11 @@ def _initialize() -> bool:
         credentials = ee.ServiceAccountCredentials(info["client_email"], key_data=raw)
         ee.Initialize(credentials)
         _initialized = True
+        _init_failed_until = 0.0
         return True
     except Exception as e:
         logger.warning("GEE initialization failed: %s", e)
-        _init_failed = True
+        _init_failed_until = datetime.now(timezone.utc).timestamp() + _RETRY_COOLDOWN_SECONDS
         return False
 
 
