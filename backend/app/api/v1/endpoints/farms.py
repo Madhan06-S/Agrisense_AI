@@ -168,7 +168,13 @@ async def update_farm(
         setattr(farm, field, value)
 
     if payload.boundary_geojson:
-        farm.boundary = json.dumps(payload.boundary_geojson)
+        # Store the geometry the same way create_farm does (WKT text on SQLite, PostGIS geometry).
+        try:
+            from geoalchemy2.shape import from_shape
+
+            farm.boundary = from_shape(shape(payload.boundary_geojson), srid=4326)
+        except Exception:
+            farm.boundary = json.dumps(payload.boundary_geojson)
         farm.area_hectares = _calculate_area_hectares(payload.boundary_geojson)
 
     await db.commit()

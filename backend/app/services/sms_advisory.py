@@ -9,6 +9,20 @@ TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM = os.environ.get("TWILIO_FROM_NUMBER", "+18005550199")
 
+
+def _truncate(msg: str) -> str:
+    """Keep a GSM-7 message within two 160-character segments."""
+    return msg if len(msg) <= 160 else msg[:157] + "..."
+
+
+async def _load_telemetry(farm_id: Optional[int], db: Any) -> Optional[Dict[str, Any]]:
+    if db is None or farm_id is None:
+        return None
+    from app.services.telemetry import get_unified_farm_telemetry
+
+    return await get_unified_farm_telemetry(farm_id, db)
+
+
 async def generate_sms_risk_advisory(
     mobile: str,
     farm_id: int,
@@ -18,58 +32,52 @@ async def generate_sms_risk_advisory(
     """
     Generates a concise 2-3 line SMS advisory (<=160 chars per segment)
     for feature phone access without requiring smartphones or apps.
+
+    NDVI and rainfall come from the unified telemetry payload only. A farm with no
+    satellite image or no live weather reading is told the reading is unavailable;
+    no value is estimated.
     """
-    from sqlalchemy import text
-    
-    # 1. Fetch farm name
-    farm_name = f"Farm #{farm_id}"
-    try:
-        res = await db.execute(text(f"SELECT name, crop_type FROM farms WHERE id = {farm_id}"))
-        row = res.first()
-        if row and row[0]:
-            farm_name = row[0]
-    except Exception:
-        pass
+    telemetry = await _load_telemetry(farm_id, db)
+    if telemetry is None:
+        raise ValueError(f"Farm #{farm_id} not found")
 
-    # 2. Fetch latest NDVI
-    ndvi_val = 0.58
-    try:
-        sat_res = await db.execute(text(f"SELECT ndvi FROM satellite_readings WHERE farm_id = {farm_id} ORDER BY acquisition_date DESC LIMIT 1"))
-        sat_row = sat_res.first()
-        if sat_row and sat_row[0] is not None:
-            ndvi_val = float(sat_row[0])
-    except Exception:
-        pass
+    farm_name = telemetry.get("farm_name") or f"Farm #{farm_id}"
+    ndvi_val = telemetry["satellite"]["ndvi"]
+    rain_mm = telemetry["weather"]["rainfall_48h"]
+    lang = (language or "en-IN").lower()
 
-    # 3. Weather mock/live
-    rain_mm = 12.5
-
-    # 4. Compose localized concise SMS text (GSM-7 length aware)
-    if "ta" in language.lower():
-        msg_text = (
-            f"AgriSense: {farm_name} NDVI={ndvi_val:.2f}. "
-            f"மழை {rain_mm}mm எதிர்பார்ப்பு. நீர் பாய்ச்சுவதை தள்ளி வைக்கவும். "
-            f"[Ref: AS-{farm_id}]"
-        )
-    elif "hi" in language.lower():
-        msg_text = (
-            f"एग्रीसेंस: {farm_name} NDVI={ndvi_val:.2f}। "
-            f"{rain_mm}mm बारिश का अनुमान। सिंचाई स्थगित रखें। "
-            f"[Ref: AS-{farm_id}]"
-        )
+    if "ta" in lang:
+        ndvi_text = f"NDVI={ndvi_val:.2f}." if ndvi_val is not None else "செயற்கைக்கோள் NDVI தரவு இல்லை."
+        if rain_mm is None:
+            rain_text = "வானிலை தரவு இல்லை. நீர் பாய்ச்சும் முன் நிலத்தை பார்க்கவும்."
+        elif rain_mm >= 5.0:
+            rain_text = f"மழை {rain_mm}mm எதிர்பார்ப்பு. நீர் பாய்ச்சுவதை தள்ளி வைக்கவும்."
+        else:
+            rain_text = f"{rain_mm}mm மழை மட்டுமே. நீர் பாய்ச்சும் முன் மண்ணை பார்க்கவும்."
+        msg_text = f"அக்ரிசென்ஸ் ({farm_name}): {ndvi_text} {rain_text} [Ref: AS-{farm_id}]"
+    elif "hi" in lang:
+        ndvi_text = f"NDVI={ndvi_val:.2f}।" if ndvi_val is not None else "उपग्रह NDVI डेटा नहीं है।"
+        if rain_mm is None:
+            rain_text = "मौसम डेटा नहीं है। सिंचाई से पहले खेत देखें।"
+        elif rain_mm >= 5.0:
+            rain_text = f"{rain_mm}mm बारिश का अनुमान। सिंचाई स्थगित रखें।"
+        else:
+            rain_text = f"केवल {rain_mm}mm बारिश। सिंचाई से पहले मिट्टी देखें।"
+        msg_text = f"एग्रीसेंस ({farm_name}): {ndvi_text} {rain_text} [Ref: AS-{farm_id}]"
     else:
-        msg_text = (
-            f"AgriSense Alert ({farm_name}): NDVI={ndvi_val:.2f}. "
-            f"{rain_mm}mm rain forecast. Postpone irrigation & clear drainage. "
-            f"[Ref: AS-{farm_id}]"
-        )
+        ndvi_text = f"NDVI={ndvi_val:.2f}." if ndvi_val is not None else "No satellite NDVI reading yet."
+        if rain_mm is None:
+            rain_text = "No live weather reading. Check the field before irrigating."
+        elif rain_mm >= 5.0:
+            rain_text = f"{rain_mm}mm rain forecast. Postpone irrigation & clear drainage."
+        else:
+            rain_text = f"Only {rain_mm}mm rain forecast. Check soil before irrigating."
+        msg_text = f"AgriSense Alert ({farm_name}): {ndvi_text} {rain_text} [Ref: AS-{farm_id}]"
 
-    # Truncate to safety 160 limit if exceeded
-    if len(msg_text) > 160:
-        msg_text = msg_text[:157] + "..."
+    msg_text = _truncate(msg_text)
 
-    # 5. Send via Twilio/MSG91 if credentials exist, else demo simulation
-    sent_via = "console_demo"
+    # Send via Twilio/MSG91 if credentials exist, else log locally.
+    sent_via = "console"
     if TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN:
         try:
             from twilio.rest import Client
@@ -77,9 +85,9 @@ async def generate_sms_risk_advisory(
             client.messages.create(body=msg_text, from_=TWILIO_FROM, to=mobile)
             sent_via = "twilio_live"
         except Exception as err:
-            logger.warning(f"SMS provider error: {err}. Falling back to demo mode.")
+            logger.warning(f"SMS provider error: {err}. Message was not delivered.")
 
-    logger.info(f"📱 SMS Advisory [{sent_via}] to {mobile}: {msg_text}")
+    logger.info(f"SMS Advisory [{sent_via}] to {mobile}: {msg_text}")
 
     return {
         "status": "sent",
@@ -98,7 +106,10 @@ async def generate_sms_copilot_response(
     language: str = "en-IN"
 ) -> Dict[str, Any]:
     """
-    Processes SMS query from feature phone using scoring engine and returns SMS-length reply (<=160 chars).
+    Processes an SMS query from a feature phone and returns an SMS-length reply (<=160 chars).
+
+    This channel receives no farm id, so weather and irrigation replies say that no live
+    reading is linked to the number instead of quoting sample figures.
     """
     clean_q = query.strip()
     if clean_q in ["1", "2", "3", "4"]:
@@ -110,11 +121,11 @@ async def generate_sms_copilot_response(
 
     if intent == "irrigation":
         if "ta" in lang:
-            reply = "AgriSense: 12.5mm மழை வாய்ப்புள்ளதால் நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும் (ஈரப்பதம் 38%)."
+            reply = "AgriSense: இந்த எண்ணுக்கு வானிலை தரவு இல்லை. நீர் பாய்ச்சும் முன் மண்ணை பார்க்கவும்."
         elif "hi" in lang:
-            reply = "एग्रीसेंस: 12.5mm बारिश का अनुमान, सिंचाई स्थगित करें (नमी 38%)।"
+            reply = "एग्रीसेंस: इस नंबर से जुड़ा मौसम डेटा नहीं है। सिंचाई से पहले मिट्टी देखें।"
         else:
-            reply = "AgriSense: Postpone irrigation today. 12.5mm rain expected (moisture 38%)."
+            reply = "AgriSense: No live weather reading for this number. Check soil before irrigating."
     elif intent == "pest":
         if "ta" in lang:
             reply = "AgriSense: பூச்சி ஆபத்து மிதமானது (45/100). தண்டுப்பூச்சி தாக்குதலை கண்காணிக்கவும்."
@@ -138,11 +149,11 @@ async def generate_sms_copilot_response(
             reply = "AgriSense: Today's date is October 4, 2026."
     elif intent == "weather":
         if "ta" in lang:
-            reply = "AgriSense: 48 மணி நேர வானிலை: 31°C, 12.5mm மழை. பாசனம் செய்யாதீர்."
+            reply = "AgriSense: இந்த எண்ணுக்கு நேரடி வானிலை தரவு இல்லை. கணிப்பு கிடைக்கவில்லை."
         elif "hi" in lang:
-            reply = "एग्रीसेंस: 48 घंटे मौसम: 31°C, 12.5mm बारिश। सुबह सिंचाई न करें।"
+            reply = "एग्रीसेंस: इस नंबर के लिए लाइव मौसम डेटा नहीं है। पूर्वानुमान उपलब्ध नहीं।"
         else:
-            reply = "AgriSense: Weather 48h: 31°C, 12.5mm rain expected. Postpone irrigation."
+            reply = "AgriSense: No live weather reading for this number. Forecast unavailable."
     elif intent == "claim":
         if "ta" in lang:
             reply = "AgriSense: உரிமை #101 ஒப்புதல். ₹15,000 DBT மூலம் அனுப்பப்பட்டது."
@@ -158,8 +169,7 @@ async def generate_sms_copilot_response(
         else:
             reply = "AgriSense: 1=Farm Status, 2=Claim, 3=Weather, 4=Mandi Prices. Ask farm topic."
 
-    if len(reply) > 160:
-        reply = reply[:157] + "..."
+    reply = _truncate(reply)
 
     return {
         "status": "sent",
@@ -172,32 +182,58 @@ async def generate_sms_copilot_response(
     }
 
 
-
 async def generate_ussd_response(
     mobile: str,
     code: str,
     db: Any,
-    language: str = "en-IN"
+    language: str = "en-IN",
+    farm_id: Optional[int] = None
 ) -> Dict[str, Any]:
     """
     Feature phone USSD shortcode responder (<=160 chars per reply).
     Codes:
-      1 = Farm Status (NDVI & health)
+      1 = Farm Status (NDVI, crop, soil humidity from telemetry)
       2 = Claim Status (latest claim & payout)
-      3 = Weather (48h rain & temp)
+      3 = Weather (48h rain & temp from telemetry)
       4 = Mandi Prices (crop price & sample price label)
+
+    Codes 1 and 3 report a reading only when telemetry has one for `farm_id`.
     """
     code_str = str(code).strip()
     lang = language.lower()
+    telemetry = await _load_telemetry(farm_id, db)
 
     if code_str == "1":
         # Farm Status
-        if "ta" in lang:
-            msg = "அக்ரிசென்ஸ் [1]: நிலம் #1 நெல் NDVI 0.58. பயிர் நிலை: ஆரோக்கியம். மண் ஈரப்பதம் 38%."
-        elif "hi" in lang:
-            msg = "एग्रीसेंस [1]: खेत #1 धान NDVI 0.58। फसल स्थिति: स्वस्थ। नमी 38%।"
+        if telemetry is None:
+            if "ta" in lang:
+                msg = "அக்ரிசென்ஸ் [1]: நிலம் இணைக்கப்படவில்லை. NDVI தரவு இல்லை."
+            elif "hi" in lang:
+                msg = "एग्रीसेंस [1]: खेत जुड़ा नहीं है। NDVI डेटा नहीं है।"
+            else:
+                msg = "AgriSense [1]: No farm linked to this number. No NDVI reading."
         else:
-            msg = "AgriSense [1]: Farm #1 Rice NDVI 0.58. Crop status: Healthy (High Vigor). Soil moisture 38%."
+            name = telemetry.get("farm_name") or f"Farm #{farm_id}"
+            crop = telemetry.get("crop_type") or "crop"
+            ndvi = telemetry["satellite"]["ndvi"]
+            humidity = telemetry["weather"]["humidity"]
+
+            if "ta" in lang:
+                parts = [f"அக்ரிசென்ஸ் [1]: {name} {crop}"]
+                parts.append(f"NDVI {ndvi:.2f}." if ndvi is not None else "செயற்கைக்கோள் NDVI தரவு இல்லை.")
+                if humidity is not None:
+                    parts.append(f"மண் ஈரப்பதம் {humidity:.0f}%.")
+            elif "hi" in lang:
+                parts = [f"एग्रीसेंस [1]: {name} {crop}"]
+                parts.append(f"NDVI {ndvi:.2f}।" if ndvi is not None else "उपग्रह NDVI डेटा नहीं है।")
+                if humidity is not None:
+                    parts.append(f"नमी {humidity:.0f}%।")
+            else:
+                parts = [f"AgriSense [1]: {name} {crop}"]
+                parts.append(f"NDVI {ndvi:.2f}." if ndvi is not None else "No satellite NDVI reading yet.")
+                if humidity is not None:
+                    parts.append(f"Soil humidity {humidity:.0f}%.")
+            msg = " ".join(parts)
 
     elif code_str == "2":
         # Claim Status
@@ -210,12 +246,32 @@ async def generate_ussd_response(
 
     elif code_str == "3":
         # Weather
-        if "ta" in lang:
-            msg = "அக்ரிசென்ஸ் [3]: 48 மணி நேர வானிலை: 31°C, 12.5mm மழை. பாசனம் செய்யாதீர்."
-        elif "hi" in lang:
-            msg = "एग्रीसेंस [3]: 48 घंटे मौसम: 31°C, 12.5mm बारिश। सुबह सिंचाई न करें।"
+        if telemetry is None:
+            if "ta" in lang:
+                msg = "அக்ரிசென்ஸ் [3]: நிலம் இணைக்கப்படவில்லை. வானிலை தரவு இல்லை."
+            elif "hi" in lang:
+                msg = "एग्रीसेंस [3]: खेत जुड़ा नहीं है। मौसम डेटा नहीं है।"
+            else:
+                msg = "AgriSense [3]: No farm linked to this number. No live weather reading."
         else:
-            msg = "AgriSense [3]: 48h Weather: 31°C, 12.5mm rain (82% prob). Postpone morning irrigation."
+            temperature = telemetry["weather"]["temperature"]
+            rain_mm = telemetry["weather"]["rainfall_48h"]
+            if temperature is None or rain_mm is None:
+                if "ta" in lang:
+                    msg = "அக்ரிசென்ஸ் [3]: நேரடி வானிலை தரவு இல்லை. கணிப்பு கிடைக்கவில்லை."
+                elif "hi" in lang:
+                    msg = "एग्रीसेंस [3]: लाइव मौसम डेटा नहीं है। पूर्वानुमान उपलब्ध नहीं।"
+                else:
+                    msg = "AgriSense [3]: No live weather reading for this farm. Forecast unavailable."
+            elif "ta" in lang:
+                advice = "பாசனம் தள்ளிவைக்கவும்." if rain_mm >= 5.0 else "மண் உலர்ந்தால் பாசனம் செய்யவும்."
+                msg = f"அக்ரிசென்ஸ் [3]: 48 மணி நேரம் {temperature:.0f}°C, {rain_mm}mm மழை. {advice}"
+            elif "hi" in lang:
+                advice = "सिंचाई स्थगित करें।" if rain_mm >= 5.0 else "मिट्टी सूखी हो तो सिंचाई करें।"
+                msg = f"एग्रीसेंस [3]: 48 घंटे {temperature:.0f}°C, {rain_mm}mm बारिश। {advice}"
+            else:
+                advice = "Postpone irrigation." if rain_mm >= 5.0 else "Irrigate if soil is dry."
+                msg = f"AgriSense [3]: 48h weather {temperature:.0f}°C, {rain_mm}mm rain. {advice}"
 
     elif code_str == "4":
         # Mandi Prices
@@ -235,9 +291,7 @@ async def generate_ussd_response(
         else:
             msg = "AgriSense USSD: Reply 1=Farm Status, 2=Claim Status, 3=Weather, 4=Mandi Prices"
 
-    # Enforce strict < 160 character limit
-    if len(msg) > 160:
-        msg = msg[:157] + "..."
+    msg = _truncate(msg)
 
     return {
         "status": "success",
@@ -247,4 +301,3 @@ async def generate_ussd_response(
         "message": msg,
         "char_count": len(msg)
     }
-

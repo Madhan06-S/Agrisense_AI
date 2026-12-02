@@ -788,7 +788,7 @@ function CopilotDashboardContent() {
 
           {showFeaturePhone && (
             <div className="p-4 border-t border-[#E5EBE3]">
-              <USSDFeaturePhoneSimulator />
+              <USSDFeaturePhoneSimulator farmId={selectedFarm?.id} />
             </div>
           )}
         </section>

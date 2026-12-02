@@ -22,6 +22,7 @@ class USSDRequest(BaseModel):
     mobile: str
     code: str = "1"
     language: Optional[str] = "en-IN"
+    farm_id: Optional[int] = None
 
 @router.post("/advisory")
 async def send_sms_advisory_endpoint(
@@ -75,7 +76,8 @@ async def send_ussd_endpoint(
             mobile=payload.mobile,
             code=payload.code,
             db=db,
-            language=payload.language or "en-IN"
+            language=payload.language or "en-IN",
+            farm_id=payload.farm_id
         )
         return res
     except Exception as e:

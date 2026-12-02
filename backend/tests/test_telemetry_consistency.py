@@ -84,4 +84,48 @@ async def test_telemetry_and_copilot_report_missing_readings(db_session):
         missing_res = await ac.get("/api/v1/farms/99999/telemetry")
         assert missing_res.status_code == 404
 
+        # 4. Copilot insights must not estimate the metrics they cannot compute.
+        insights_res = await ac.get(f"/api/v1/copilot/insights/{farm.id}")
+        assert insights_res.status_code == 200
+        insights = insights_res.json()
+        assert insights["ndvi"] is None
+        assert insights["soil_humidity_pct"] is None
+        assert insights["insights"]["yield"] is None
+        assert insights["insights"]["pest_risk"] is None
+        assert insights["insights"]["irrigation"] is None
+        assert insights["insights"]["market"] is not None
+
+        unknown_insights = await ac.get("/api/v1/copilot/insights/99999")
+        assert unknown_insights.status_code == 404
+
     app.dependency_overrides.clear()
+
+
+def test_centroid_parses_wkt_boundary():
+    """A boundary stored as WKT by create_farm must still yield a real centroid."""
+    from app.decision.engine import _get_farm_centroid
+
+    farm = Farm(
+        id=2,
+        farmer_id=1,
+        name="WKT Farm",
+        crop_type="Rice",
+        boundary=(
+            "POLYGON ((73.9195 18.8515, 73.9215 18.8515, 73.9215 18.8533, "
+            "73.9195 18.8533, 73.9195 18.8515))"
+        )
+    )
+
+    lat, lon = _get_farm_centroid(farm, allow_default=False)
+
+    assert lat is not None and lon is not None
+    assert round(lat, 3) == 18.852
+    assert round(lon, 3) == 73.921
+
+
+def test_centroid_without_boundary_never_uses_default_coordinates():
+    from app.decision.engine import _get_farm_centroid
+
+    farm = Farm(id=3, farmer_id=1, name="No Boundary", crop_type="Rice")
+
+    assert _get_farm_centroid(farm, allow_default=False) == (None, None)
