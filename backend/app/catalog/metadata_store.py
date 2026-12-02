@@ -113,6 +113,11 @@ async def register_lineage(
             logger.warning(f"Child {child_id} ({child_type}) not found for lineage registration.")
             return False
 
+        if not hasattr(obj, "extra_metadata"):
+            # FeatureVector has no metadata column, so there is nowhere to store a link.
+            logger.info(f"Lineage is not storable on {child_type} records.")
+            return False
+
         extra = obj.extra_metadata or {}
         lineage = extra.get("lineage", {})
         lineage[f"parent_{parent_type}_id"] = parent_id

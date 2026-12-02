@@ -330,6 +330,33 @@ def test_feature_cube_reads_band_indices(tmp_path):
     assert _read_band_indices(str(tmp_path / "missing.tif")) is None
 
 
+def test_feature_cube_resolves_storage_keys(tmp_path, monkeypatch):
+    """Image records hold a storage key, which must resolve through the backend."""
+    import numpy as np
+    import rasterio
+
+    import app.core.storage as storage_module
+    from app.tasks.satellite_tasks import _read_band_indices
+
+    key = "farm-1/sentinel-2/2026-11-11/bands.tif"
+    path = tmp_path / key
+    path.parent.mkdir(parents=True)
+    with rasterio.open(
+        path, "w", driver="GTiff", height=2, width=2, count=6, dtype="float32"
+    ) as dataset:
+        for band, value in enumerate([0.1, 0.2, 0.3, 0.6, 0.4, 0.35], start=1):
+            dataset.write(np.full((2, 2), value, dtype="float32"), band)
+
+    class FakeStorage:
+        base_dir = str(tmp_path)
+
+    monkeypatch.setattr(storage_module, "get_storage_backend", lambda: FakeStorage())
+
+    indices = _read_band_indices(key)
+    assert indices is not None
+    assert indices["ndvi"] == pytest.approx(0.3333, abs=1e-4)
+
+
 def test_boundary_to_geojson_parses_stored_wkt():
     """The WKT boundary stored by farm registration must be readable for NDVI reads."""
     from app.services.sentinel_ndvi import boundary_to_geojson

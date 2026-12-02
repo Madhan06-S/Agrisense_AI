@@ -21,6 +21,8 @@ interface DecisionData {
   recommended_payout_amount?: number;
   analysis_status?: string;
   analysis_error_reason?: string;
+  ai_decision?: string | null;
+  ai_evidence?: Record<string, unknown> | null;
   routing?: {
     color: string;
     status: string;
@@ -63,43 +65,67 @@ function DecisionDashboardContent() {
     }
   }, []);
 
-  // Fetch specific claim decision from backend
+  // Fetch the stored claim decision. Analysis runs after submission, so the page
+  // polls until the backend has finished measuring the claim.
   useEffect(() => {
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
     async function loadDecision() {
-      setLoading(true);
-      setErrorMsg(null);
       try {
         const res = await apiFetch(`/decision/claim/${claimIdParam}`);
         const data = await res.json();
+        if (cancelled) return;
         setDecisionData(data);
+        setErrorMsg(null);
 
-        // Fetch payment status separately
-        try {
-          const payRes = await apiFetch(`/payments/${claimIdParam}/status`);
-          if (payRes.ok) {
-            const payData = await payRes.json();
-            setPaymentStatus(payData.status || "initiated");
+        const status = data.analysis_status;
+        if (status === "pending" || status === "running") {
+          pollTimer = setTimeout(loadDecision, 3000);
+          return;
+        }
+
+        if (status === "completed") {
+          try {
+            const payRes = await apiFetch(`/payments/${claimIdParam}/status`);
+            if (payRes.ok && !cancelled) {
+              const payData = await payRes.json();
+              setPaymentStatus(payData.status || null);
+            }
+          } catch {
+            if (!cancelled) setPaymentStatus(data.status || null);
           }
-        } catch {
-          setPaymentStatus(data.status || "pending");
         }
       } catch (err: any) {
         console.error("Error loading decision:", err);
-        setErrorMsg(err instanceof ApiError ? err.message : "data unavailable");
+        if (!cancelled) setErrorMsg(err instanceof ApiError ? err.message : "data unavailable");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadDecision();
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
   }, [claimIdParam]);
 
-  const decisionColor = ((decisionData?.routing?.color as string) ?? "RED") as "GREEN" | "RED" | "YELLOW";
+  const decisionColor = (decisionData?.ai_decision || "").toUpperCase();
+  const hasDecision =
+    decisionColor === "GREEN" || decisionColor === "YELLOW" || decisionColor === "RED";
+  const payoutAmount = decisionData?.recommended_payout_amount ?? decisionData?.payout_amount ?? null;
 
   // Natural Language Explanations
   const explanationTexts = useMemo(() => {
     const payoutAmt = decisionData?.recommended_payout_amount ?? decisionData?.payout_amount ?? decisionData?.payout?.payout_amount;
     const payoutStr = payoutAmt ? payoutAmt.toLocaleString("en-IN") : null;
+    if (!hasDecision) {
+      return {
+        eng: `No automated decision has been recorded for claim #${claimIdParam}. Recorded status: ${decisionData?.status ?? "unknown"}.`,
+        hin: `दावा #${claimIdParam} के लिए अभी कोई स्वचालित निर्णय दर्ज नहीं है। दर्ज स्थिति: ${decisionData?.status ?? "अज्ञात"}।`
+      };
+    }
     if (decisionColor === "GREEN") {
       return {
         eng: `Digital Trust Verification complete. The computed Pasture Health Index shows normal parameters. No major anomalies or vegetation drop detected. No micro-payout is required for this claim cycle.`,
@@ -110,7 +136,7 @@ function DecisionDashboardContent() {
       eng: `Automated assessment complete. Crop damage verified based on vegetation index drop threshold and weather correlation. Recommended payout of ₹${payoutStr ?? "calculating..."} has been recorded for review/transfer.`,
       hin: `स्वचालित मूल्यांकन पूर्ण। वनस्पति सूचकांक में गिरावट और मौसम सहसंबंध के आधार पर फसल नुकसान का सत्यापन किया गया है। ₹${payoutStr ?? "गणना हो रही है..."} का सिफारिशी भुगतान दर्ज किया गया है।`
     };
-  }, [decisionColor, decisionData]);
+  }, [claimIdParam, decisionColor, decisionData, hasDecision]);
 
   const handleVoicePlay = () => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -160,6 +186,38 @@ function DecisionDashboardContent() {
     );
   }
 
+  if (decisionData && (decisionData.analysis_status === "pending" || decisionData.analysis_status === "running")) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#166534]" />
+        <span className="text-sm font-bold text-slate-800">Measuring claim #{claimIdParam}</span>
+        <span className="text-xs text-slate-600 max-w-sm">
+          Sentinel-2 NDVI and live weather signals are being read for this claim. This page updates automatically.
+        </span>
+      </div>
+    );
+  }
+
+  if (decisionData && decisionData.analysis_status === "failed") {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] p-8 flex flex-col items-center justify-center">
+        <div className="bg-white border border-red-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
+          <AlertCircle className="w-10 h-10 text-red-600 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900">Assessment Failed</h2>
+          <p className="text-xs text-slate-600">
+            {decisionData.analysis_error_reason || "The backend did not record a reason for this failure."}
+          </p>
+          <Link
+            href="/dashboard/farmer"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#166534] text-white text-xs font-bold rounded-lg"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-800 p-8 font-sans">
       {/* Selector Header */}
@@ -180,7 +238,7 @@ function DecisionDashboardContent() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Visualizers (Left column, 8 spans) */}
           <div className="lg:col-span-8 flex flex-col gap-6">
-            {hasWebGL ? (
+            {hasWebGL && hasDecision ? (
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
                 <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -188,20 +246,22 @@ function DecisionDashboardContent() {
                     <span className="text-xs font-bold text-slate-700 uppercase">3D Parametric Status Indicator</span>
                   </div>
                   <span className="text-[10px] font-mono uppercase bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-bold">
-                    Analysis: {decisionData.analysis_status || "completed"}
+                    Analysis: {decisionData.analysis_status || "not recorded"}
                   </span>
                 </div>
                 <div className="h-[250px] relative bg-slate-50">
                   <TrafficLight3D
-                    decisionColor={decisionColor === "YELLOW" ? "RED" : decisionColor}
-                    payoutAmount={decisionData?.recommended_payout_amount ?? decisionData?.payout_amount ?? 0}
+                    decisionColor={decisionColor === "GREEN" ? "GREEN" : "RED"}
+                    payoutAmount={payoutAmount ?? undefined}
                     timelineStep={decisionColor === "GREEN" ? 3 : 2}
                   />
                 </div>
               </div>
             ) : (
               <div className="p-12 border border-slate-200 rounded-xl bg-white text-center text-xs text-slate-400">
-                WebGL not supported. Displaying static claim status: <b>{decisionColor}</b>
+                {hasDecision
+                  ? `WebGL not supported. Recorded decision: ${decisionColor}`
+                  : "No automated decision recorded for this claim."}
               </div>
             )}
 
@@ -236,7 +296,7 @@ function DecisionDashboardContent() {
             <VerificationTrailCard
               claimId={Number(claimIdParam)}
               claimStatus={decisionData?.status}
-              payoutAmount={decisionData?.recommended_payout_amount ?? decisionData?.payout_amount ?? 25000}
+                                  payoutAmount={payoutAmount ?? undefined}
             />
           </div>
 
@@ -251,13 +311,13 @@ function DecisionDashboardContent() {
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-500 font-semibold">Payment State:</span>
                 <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
-                  {paymentStatus || decisionData.status || "initiated"}
+                  {paymentStatus || decisionData.status || "not recorded"}
                 </span>
               </div>
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-500 font-semibold">Recommended Amount:</span>
                 <span className="font-mono font-bold text-slate-900">
-                  ₹{(decisionData.recommended_payout_amount ?? decisionData.payout_amount ?? 0).toLocaleString("en-IN")}
+                  {payoutAmount === null ? "Not set" : `₹${payoutAmount.toLocaleString("en-IN")}`}
                 </span>
               </div>
             </div>
