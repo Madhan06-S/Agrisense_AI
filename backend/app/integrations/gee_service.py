@@ -10,7 +10,10 @@ import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
+
+from app.core.config import settings
+from app.services.sentinel_ndvi import boundary_to_geojson, fetch_ndvi_for_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +24,6 @@ _RETRY_COOLDOWN_SECONDS = 60.0
 
 def _load_key_json() -> Optional[str]:
     # Settings load backend/.env and root .env; os.getenv alone misses those values.
-    from app.core.config import settings
-
     raw = (
         os.getenv("GEE_SERVICE_ACCOUNT_JSON")
         or os.getenv("GEE_KEY_JSON")
@@ -59,8 +60,6 @@ def _initialize() -> bool:
 
         info = json.loads(raw)
         credentials = ee.ServiceAccountCredentials(info["client_email"], key_data=raw)
-        from app.core.config import settings
-
         project = os.getenv("GEE_PROJECT") or settings.GEE_PROJECT or info.get("project_id")
         ee.Initialize(credentials, project=project)
         _initialized = True
@@ -79,6 +78,101 @@ def _unavailable(source: str) -> Dict:
         "source": source,
         "status": "unavailable",
         "provenance": "unavailable",
+    }
+
+
+def _ndvi_unavailable(farm_name: Optional[str] = None) -> Dict[str, Any]:
+    return {
+        "ndvi_mean": None,
+        "ndvi_score": None,
+        "acquisition_date": None,
+        "scene_id": None,
+        "cloud_cover_pct": None,
+        "status": "unavailable",
+        "provenance": "unavailable",
+        "source": None,
+        "farm_name": farm_name,
+    }
+
+
+def ndvi_damage_score(ndvi: float) -> int:
+    """Return the stored NDVI as a 0-100 health score for the claim card."""
+    try:
+        value = float(ndvi)
+    except (TypeError, ValueError):
+        return 0
+    return int(round(max(0.0, min(1.0, value)) * 100))
+
+
+def generate_ndvi_image_bytes(
+    ndvi_score: int,
+    ndvi_mean: float,
+    farm_name: str = "Farm",
+    acquisition_date: Optional[str] = None,
+    scene_id: Optional[str] = None,
+) -> bytes:
+    """Render the stored NDVI measurement as a small PNG card."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    width, height = 900, 420
+    image = Image.new("RGB", (width, height), (18, 40, 28))
+    draw = ImageDraw.Draw(image)
+
+    draw.rectangle([0, 0, width, 8], fill=(46, 160, 88))
+    draw.text((40, 42), "Sentinel-2 NDVI", fill=(180, 230, 195))
+    draw.text((40, 78), str(farm_name)[:70], fill=(255, 255, 255))
+    draw.text((40, 150), f"NDVI  {float(ndvi_mean):.3f}", fill=(120, 220, 150))
+    draw.text((40, 205), f"Health score  {int(ndvi_score)}/100", fill=(255, 255, 255))
+    if acquisition_date:
+        draw.text((40, 270), f"Acquired  {acquisition_date}", fill=(190, 210, 200))
+    if scene_id:
+        draw.text((40, 310), f"Scene  {str(scene_id)[:60]}", fill=(150, 175, 160))
+    draw.text((40, 370), "Measured from Sentinel-2 L2A red/NIR bands", fill=(110, 140, 120))
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+async def get_farm_ndvi_data(farm_id: int, db) -> Dict[str, Any]:
+    """Return a real Sentinel-2 NDVI reading for a farm boundary, or unavailable.
+
+    No boundary or no usable scene means no reading; a fallback NDVI is never
+    invented. The Sentinel-2 fetch runs in a worker thread because rasterio is
+    blocking.
+    """
+    import anyio
+    from sqlalchemy import select
+
+    from app.models.farm import Farm
+
+    result = await db.execute(select(Farm).where(Farm.id == farm_id))
+    farm = result.scalars().first()
+    farm_name = getattr(farm, "name", None) if farm is not None else None
+    if farm is None:
+        return _ndvi_unavailable(farm_name)
+
+    geometry = boundary_to_geojson(getattr(farm, "boundary", None))
+    if not geometry:
+        return _ndvi_unavailable(farm_name)
+
+    reading = await anyio.to_thread.run_sync(fetch_ndvi_for_geometry, geometry)
+    if not reading or reading.get("ndvi_mean") is None:
+        return _ndvi_unavailable(farm_name)
+
+    ndvi_mean = float(reading["ndvi_mean"])
+    return {
+        "ndvi_mean": round(ndvi_mean, 3),
+        "ndvi_score": round(ndvi_mean * 100),
+        "acquisition_date": reading.get("acquisition_date"),
+        "scene_id": reading.get("scene_id"),
+        "cloud_cover_pct": reading.get("cloud_cover_pct"),
+        "status": "success",
+        "provenance": "live",
+        "source": reading.get("source") or "Sentinel-2 L2A",
+        "farm_name": farm_name,
     }
 
 

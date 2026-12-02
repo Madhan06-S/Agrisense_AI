@@ -44,6 +44,15 @@ export default function EvidencePanel({ evidence }: Props) {
   }
 
   const signalsList = Object.values(evidence.signals || {});
+  const liveSignalCount = signalsList.filter((sig) => sig.provenance === "live").length;
+  const displayProvenance =
+    evidence.provenance_overall === "unavailable" && liveSignalCount > 0
+      ? "partial"
+      : evidence.provenance_overall;
+  const verdictReason =
+    displayProvenance === "partial" && liveSignalCount > 0
+      ? "Partially live data: some signals are unavailable. Routed for officer field visit."
+      : evidence.verdict_reason || "No verdict reason recorded";
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -53,18 +62,18 @@ export default function EvidencePanel({ evidence }: Props) {
             Multi-Signal Verdict Evidence Panel
           </h3>
           <p className="type-xs text-slate-500 mt-0.5">
-            {evidence.verdict_reason || "No verdict reason recorded"}
+            {verdictReason}
           </p>
         </div>
         <span className={`px-2.5 py-1 text-xs font-mono font-bold rounded border ${
-          evidence.provenance_overall === "live"
+          displayProvenance === "live"
             ? "bg-emerald-50 text-emerald-800 border-emerald-300"
             : "bg-amber-50 text-amber-800 border-amber-300"
         }`}>
-          {evidence.provenance_overall === "live"
+          {displayProvenance === "live"
             ? "PROVENANCE: LIVE"
-            : evidence.provenance_overall
-              ? `PROVENANCE: ${evidence.provenance_overall.toUpperCase()}`
+            : displayProvenance
+              ? `PROVENANCE: ${displayProvenance.toUpperCase()}`
               : "PROVENANCE: NOT RECORDED"}
         </span>
       </div>
