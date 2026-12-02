@@ -126,6 +126,8 @@ function DashboardContent() {
   const [submittedFarm, setSubmittedFarm] = useState<Farm | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [viewingFarm, setViewingFarm] = useState<Farm | null>(null);
+  const [ndviHistory, setNdviHistory] = useState<any[]>([]);
+  const [ndviLoading, setNdviLoading] = useState(false);
 
   const {
     register,
@@ -250,6 +252,42 @@ function DashboardContent() {
     onError: (error: Error) => setSubmitError(error.message),
   });
 
+  const fetchNdviHistory = async (farmId: number) => {
+    setNdviLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const res = await fetch(`/api/v1/farms/${farmId}/ndvi-history`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) setNdviHistory(await res.json());
+      else setNdviHistory([]);
+    } catch {
+      setNdviHistory([]);
+    } finally {
+      setNdviLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (viewingFarm) fetchNdviHistory(viewingFarm.id);
+    else setNdviHistory([]);
+  }, [viewingFarm]);
+
+  const refreshSatelliteMutation = useMutation({
+    mutationFn: async (farmId: number) => {
+      const token = localStorage.getItem("access_token");
+      const res = await fetch(`/api/v1/farms/${farmId}/refresh-satellite`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Could not start satellite refresh");
+      return res.json();
+    },
+    onSuccess: (_data, farmId) => {
+      if (viewingFarm?.id === farmId) fetchNdviHistory(farmId);
+    },
+  });
+
   const startAgain = () => {
     reset({
       name: "",
@@ -360,7 +398,7 @@ function DashboardContent() {
               <ul className="text-sm text-[#374151] space-y-2">
                 <li className="flex gap-2">
                   <span className="text-[#2E7D32] font-bold">1</span>
-                  <span>Type your village, taluka or district in the search box on the map.</span>
+                  <span>Type your village, taluka or district in the search box on the map. If it is not found, try the district name or paste coordinates.</span>
                 </li>
                 <li className="flex gap-2">
                   <span className="text-[#2E7D32] font-bold">2</span>
@@ -833,6 +871,15 @@ function DashboardContent() {
                 <div className="flex gap-2 pt-2 border-t border-[#E5EBE3]">
                   <button
                     type="button"
+                    onClick={() => refreshSatelliteMutation.mutate(farm.id)}
+                    disabled={refreshSatelliteMutation.isPending}
+                    className="py-2 px-2 bg-white hover:bg-[#F7F9F5] border border-[#E5EBE3] text-[#374151] text-xs font-semibold rounded-md flex items-center justify-center gap-1 disabled:opacity-40"
+                    title="Fetch latest satellite NDVI"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
                     disabled={!hasBoundary}
                     onClick={() => setViewingFarm(farm)}
                     className="flex-1 py-2 bg-white hover:bg-[#F7F9F5] disabled:opacity-40 border border-[#E5EBE3] text-[#374151] text-xs font-semibold rounded-md flex items-center justify-center gap-1"
@@ -881,6 +928,46 @@ function DashboardContent() {
                 Latest satellite imagery, refreshed continuously by Esri. Scale bar in metres. The green outline is the
                 boundary you registered.
               </p>
+
+              <div className="border-t border-[#E5EBE3] pt-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-[#1B5E20]">NDVI history (Sentinel-2)</p>
+                  <button
+                    type="button"
+                    onClick={() => refreshSatelliteMutation.mutate(viewingFarm.id)}
+                    disabled={refreshSatelliteMutation.isPending}
+                    className="text-xs text-[#2E7D32] underline disabled:opacity-40"
+                  >
+                    {refreshSatelliteMutation.isPending ? "Refreshing..." : "Refresh"}
+                  </button>
+                </div>
+                {ndviLoading && <p className="text-xs text-[#5B6B5B]">Loading readings...</p>}
+                {!ndviLoading && ndviHistory.length === 0 && (
+                  <p className="text-xs text-[#5B6B5B]">No satellite readings yet. Tap Refresh to fetch.</p>
+                )}
+                {!ndviLoading && ndviHistory.length > 0 && (
+                  <div className="max-h-40 overflow-y-auto border border-[#E5EBE3] rounded-md">
+                    <table className="w-full text-xs">
+                      <thead className="bg-[#F7F9F5] text-[#5B6B5B]">
+                        <tr>
+                          <th className="text-left px-2 py-1">Date</th>
+                          <th className="text-left px-2 py-1">NDVI</th>
+                          <th className="text-left px-2 py-1">Cloud %</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ndviHistory.map((r, idx) => (
+                          <tr key={idx} className="border-t border-[#E5EBE3]">
+                            <td className="px-2 py-1">{r.acquisition_date}</td>
+                            <td className="px-2 py-1 font-mono">{r.ndvi != null ? Number(r.ndvi).toFixed(3) : "-"}</td>
+                            <td className="px-2 py-1">{r.cloud_cover != null ? Number(r.cloud_cover).toFixed(1) : "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

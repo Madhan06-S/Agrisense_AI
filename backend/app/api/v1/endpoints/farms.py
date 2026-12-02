@@ -1,7 +1,8 @@
+import asyncio
 import json
 import math
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from shapely.geometry import shape
@@ -9,6 +10,7 @@ from shapely.geometry import shape
 from app.core.database import get_db
 from app.core.security import require_farmer, get_current_user
 from app.models.farm import Farm
+from app.models.satellite_data import SatelliteData
 from app.models.user import User
 from app.schemas.farm import FarmCreate, FarmUpdate, FarmOut, FarmListOut
 
@@ -49,10 +51,50 @@ def _parse_boundary_json(boundary_val) -> Optional[dict]:
         return None
 
 
+async def _populate_satellite_reading(farm_id: int, boundary: Optional[dict]) -> None:
+    """Fetch a real Sentinel-2 NDVI reading for a freshly registered farm.
+
+    Runs outside the request so farm registration stays fast. Nothing is
+    invented: when no usable scene exists the farm simply has no reading yet.
+    """
+    if not boundary:
+        return
+    try:
+        from app.services.sentinel_ndvi import boundary_to_geojson, fetch_ndvi_readings_for_geometry
+        from app.services.satellite_readings import record_farm_ndvi
+        from app.core.database import AsyncSessionLocal
+        import anyio
+        import asyncio
+        import logging
+
+        geometry = boundary_to_geojson(boundary)
+        if not geometry:
+            return
+        for attempt in range(3):
+            try:
+                readings = await anyio.to_thread.run_sync(fetch_ndvi_readings_for_geometry, geometry)
+                if readings:
+                    async with AsyncSessionLocal() as db:
+                        for reading in readings:
+                            await record_farm_ndvi(db, farm_id, reading)
+                        await db.commit()
+                    logging.getLogger(__name__).info("Populated %d NDVI readings for farm %d", len(readings), farm_id)
+                    return
+                logging.getLogger(__name__).warning("No NDVI readings for farm %d (attempt %d/3)", farm_id, attempt + 1)
+            except Exception as exc:  # pragma: no cover - best effort background work
+                logging.getLogger(__name__).warning("NDVI population failed for farm %d (attempt %d/3): %s", farm_id, attempt + 1, exc)
+            if attempt < 2:
+                await asyncio.sleep(5 * (attempt + 1))
+    except Exception as exc:  # pragma: no cover - best effort background work
+        import logging
+        logging.getLogger(__name__).warning("NDVI population failed for farm %d: %s", farm_id, exc)
+
+
 @router.post("", response_model=FarmOut, status_code=201)
 @router.post("/", response_model=FarmOut, status_code=201)
 async def create_farm(
     payload: FarmCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_farmer),
 ):
@@ -85,6 +127,10 @@ async def create_farm(
     db.add(farm)
     await db.commit()
     await db.refresh(farm)
+
+    # Kick off a real satellite reading for the new boundary so telemetry,
+    # NDVI and credit factors reflect the farm without waiting for a claim.
+    background_tasks.add_task(_populate_satellite_reading, farm.id, payload.boundary_geojson)
 
     out = FarmOut.model_validate(farm)
     out.boundary_geojson = payload.boundary_geojson
@@ -154,6 +200,7 @@ async def get_farm(
 async def update_farm(
     farm_id: int,
     payload: FarmUpdate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_farmer),
 ):
@@ -176,6 +223,7 @@ async def update_farm(
         except Exception:
             farm.boundary = json.dumps(payload.boundary_geojson)
         farm.area_hectares = _calculate_area_hectares(payload.boundary_geojson)
+        background_tasks.add_task(_populate_satellite_reading, farm.id, payload.boundary_geojson)
 
     await db.commit()
     await db.refresh(farm)
@@ -211,3 +259,54 @@ async def get_farm_telemetry_endpoint(
         raise HTTPException(status_code=404, detail="Farm not found")
     return telemetry
 
+
+
+@router.post("/{farm_id}/refresh-satellite", status_code=202)
+async def refresh_farm_satellite(
+    farm_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_farmer),
+):
+    """Manually (re)fetch real Sentinel-2 NDVI for a farm, with retry."""
+    result = await db.execute(
+        select(Farm).where(Farm.id == farm_id, Farm.farmer_id == current_user.id)
+    )
+    farm = result.scalar_one_or_none()
+    if not farm:
+        raise HTTPException(status_code=404, detail="Farm not found")
+    boundary = _parse_boundary_json(getattr(farm, "boundary", None) or getattr(farm, "boundary_geojson", None))
+    background_tasks.add_task(_populate_satellite_reading, farm.id, boundary)
+    return {"status": "pending", "farm_id": farm.id}
+
+
+@router.get("/{farm_id}/ndvi-history")
+async def get_farm_ndvi_history(
+    farm_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_farmer),
+):
+    """Return the stored real Sentinel-2 NDVI readings for a farm, newest first."""
+    result = await db.execute(
+        select(Farm).where(Farm.id == farm_id, Farm.farmer_id == current_user.id)
+    )
+    farm = result.scalar_one_or_none()
+    if not farm:
+        raise HTTPException(status_code=404, detail="Farm not found")
+
+    rows = await db.execute(
+        select(SatelliteData)
+        .where(SatelliteData.farm_id == farm_id)
+        .order_by(SatelliteData.acquisition_date.desc())
+    )
+    items = rows.scalars().all()
+    return [
+        {
+            "acquisition_date": r.acquisition_date,
+            "ndvi": r.ndvi,
+            "vci": getattr(r, "vci", None),
+            "cloud_cover": getattr(r, "cloud_cover", None),
+            "source": r.source,
+        }
+        for r in items
+    ]

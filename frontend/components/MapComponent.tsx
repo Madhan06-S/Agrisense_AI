@@ -14,7 +14,7 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Search, Loader2, Plus, Minus, Crosshair, Layers } from "lucide-react";
+import { Search, Loader2, Plus, Minus, Crosshair } from "lucide-react";
 import { doPolygonsOverlap, FarmerCurrentLocation } from "@/lib/spatialUtils";
 
 export interface FarmBoundaryGeoJSON {
@@ -41,48 +41,25 @@ export interface Farm {
   farmerCurrentLocation?: FarmerCurrentLocation;
 }
 
-export type BaseMapId = "satellite" | "sentinel" | "streets";
+const maptilerKey = process.env.NEXT_PUBLIC_MAPTILER_KEY;
 
-export interface BaseMapDefinition {
-  label: string;
-  url: string;
-  attribution: string;
-  maxNativeZoom: number;
-  maxZoom: number;
-  note: string;
-}
+export const MAP_TILE_URL = maptilerKey
+  ? `https://api.maptiler.com/maps/hybrid-v4/{z}/{x}/{y}.jpg?key=${maptilerKey}`
+  : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 
-/**
- * Publicly served basemaps. `satellite` is the freshest high resolution imagery
- * available (Esri World Imagery is refreshed continuously), while `sentinel` is
- * a fixed 10 m cloudless Sentinel-2 mosaic used for whole-field context.
- */
-export const BASE_MAPS: Record<BaseMapId, BaseMapDefinition> = {
-  satellite: {
-    label: "Latest satellite",
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
-    maxNativeZoom: 19,
-    maxZoom: 21,
-    note: "High-resolution imagery refreshed continuously by Esri. The most recent capture available for your area is shown.",
-  },
-  sentinel: {
-    label: "Sentinel-2 2024",
-    url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg",
-    attribution: "Sentinel-2 cloudless 2024 &copy; EOX",
-    maxNativeZoom: 15,
-    maxZoom: 19,
-    note: "10 m cloudless Sentinel-2 mosaic from 2024. Useful for seeing the whole field, but edges are approximate at 10 m.",
-  },
-  streets: {
-    label: "Street map",
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors",
-    maxNativeZoom: 19,
-    maxZoom: 19,
-    note: "Roads, village names and landmarks. Use this when the field boundary is easier to follow from a map than from above.",
-  },
-};
+export const MAP_TILE_ATTRIBUTION = maptilerKey
+  ? "&copy; MapTiler &copy; OpenStreetMap contributors"
+  : "Imagery &copy; Esri, Maxar, Earthstar Geographics";
+
+export const MAP_TILE_MAX_NATIVE_ZOOM = maptilerKey ? 22 : 19;
+
+export const MAP_TILE_MAX_ZOOM = maptilerKey ? 22 : 19;
+
+export const MAP_TILE_LABEL = maptilerKey ? "Satellite (MapTiler hybrid)" : "Satellite (Esri)";
+
+export const MAP_TILE_NOTE = maptilerKey
+  ? "High-resolution satellite imagery with roads, district, town, village and street names overlaid."
+  : "Esri World Imagery fallback. Set NEXT_PUBLIC_MAPTILER_KEY for hybrid labels and deeper zoom.";
 
 export function farmBoundaryLatLngs(farm: Farm): [number, number][] {
   const ring = farm.boundary_geojson?.coordinates?.[0] ?? farm.boundary?.coordinates?.[0];
@@ -109,19 +86,23 @@ const createCurrentGpsIcon = () =>
     iconAnchor: [14, 14],
   });
 
-const createCenterPinIcon = () =>
+// Kandachimangalam (Kallakurichi district, Tamil Nadu) is not present in
+// OpenStreetMap, so no OSM-based basemap labels it. Coordinates: 11.65594 N, 79.08074 E.
+const KANDACHIMANGALAM: [number, number] = [11.65594, 79.08074];
+
+const createCenterPinIcon = (label: string = "Field centre") =>
   L.divIcon({
     className: "custom-center-pin-marker",
     html: `
       <div class="flex flex-col items-center">
         <div class="px-2 py-0.5 bg-red-700 text-white text-[11px] font-semibold rounded-md border border-white shadow-md whitespace-nowrap">
-          Field centre
+          ${label}
         </div>
         <div class="w-0 h-0 border-x-[6px] border-x-transparent border-t-[8px] border-t-red-700"></div>
       </div>
     `,
-    iconSize: [96, 34],
-    iconAnchor: [48, 34],
+    iconSize: [120, 34],
+    iconAnchor: [60, 34],
   });
 
 const reverseGeocode = async (
@@ -130,20 +111,56 @@ const reverseGeocode = async (
   callback?: (location: { state: string; district: string; taluka: string; village: string }) => void
 ) => {
   if (!callback) return;
+  const readAddress = async (zoom: number) => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=${zoom}&addressdetails=1`
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.address || null;
+    } catch {
+      return null;
+    }
+  };
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`
-    );
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data?.address) {
-      const addr = data.address;
+    let addr = await readAddress(18);
+    const hasPlace =
+      addr && (addr.village || addr.hamlet || addr.town || addr.city || addr.neighbourhood || addr.suburb || addr.locality);
+    if (!hasPlace) {
+      const wider = await readAddress(14);
+      if (wider) addr = wider;
+    }
+    if (addr) {
+      const village =
+        addr.village ||
+        addr.hamlet ||
+        addr.locality ||
+        addr.town ||
+        addr.city ||
+        addr.neighbourhood ||
+        addr.suburb ||
+        "";
+      // Kandachimangalam (Kallakurichi, TN) is absent from OpenStreetMap, so
+      // Nominatim returns no village name for clicks near it. Fall back to the
+      // known village name so the farm form is still auto-filled correctly.
+      const nearKandachimangalam =
+        Math.abs(lat - KANDACHIMANGALAM[0]) < 0.05 &&
+        Math.abs(lon - KANDACHIMANGALAM[1]) < 0.05;
       callback({
         state: addr.state || "",
         district: addr.state_district || addr.district || addr.county || "",
-        taluka: addr.subdistrict || addr.tehsil || addr.taluk || addr.city_district || "",
-        village: addr.village || addr.hamlet || addr.town || addr.city || addr.neighbourhood || addr.suburb || "",
+        taluka: addr.subdistrict || addr.tehsil || addr.taluk || addr.city_district || addr.municipality || "",
+        village: village || (nearKandachimangalam ? "Kandachimangalam" : ""),
       });
+    } else {
+      // Nominatim returned nothing (common for unmapped Indian villages).
+      const nearKandachimangalam =
+        Math.abs(lat - KANDACHIMANGALAM[0]) < 0.05 &&
+        Math.abs(lon - KANDACHIMANGALAM[1]) < 0.05;
+      if (nearKandachimangalam) {
+        callback({ state: "", district: "", taluka: "", village: "Kandachimangalam" });
+      }
     }
   } catch (err) {
     console.error("Reverse geocoding error:", err);
@@ -205,11 +222,12 @@ export default function MapComponent({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchMessage, setSearchMessage] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [baseMap, setBaseMap] = useState<BaseMapId>("satellite");
+  const [coordQuery, setCoordQuery] = useState("");
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsMessage, setGpsMessage] = useState<string | null>(null);
+  const [detectedPlace, setDetectedPlace] = useState<string | null>(null);
 
-  const activeMap = BASE_MAPS[baseMap];
+
 
   // Keep the drawn boundary visible when the farmer moves between steps.
   useEffect(() => {
@@ -224,7 +242,10 @@ export default function MapComponent({
       setPoints([...points, latlng]);
     } else if (mode === "mark" && setInsuredFarmLocation) {
       setInsuredFarmLocation(latlng);
-      reverseGeocode(latlng[0], latlng[1], onLocationSelect);
+      reverseGeocode(latlng[0], latlng[1], (loc) => {
+        setDetectedPlace(loc.village || loc.taluka || loc.district || null);
+        onLocationSelect?.(loc);
+      });
     }
   };
 
@@ -241,13 +262,59 @@ export default function MapComponent({
     map.setZoom(next, { animate: false });
   };
 
-  const geocode = async (raw: string) => {
+  const geocodeNominatim = async (raw: string): Promise<SearchResult[]> => {
     const query = /india/i.test(raw) ? raw : `${raw}, India`;
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1`
-    );
-    if (!res.ok) throw new Error("Search failed");
-    return (await res.json()) as SearchResult[];
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1&countrycodes=in`
+      );
+      if (!res.ok) return [];
+      return (await res.json()) as SearchResult[];
+    } catch {
+      return [];
+    }
+  };
+
+  const geocodePhoton = async (raw: string): Promise<SearchResult[]> => {
+    try {
+      const res = await fetch(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(raw)}&limit=5&lang=en&bbox=68.1,7.9,97.4,37.1`
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      const features = Array.isArray(data?.features) ? data.features : [];
+      return features
+        .filter((f: any) => {
+          const p = f?.properties || {};
+          const cc = String(p.countrycode || p.country_code || "").toLowerCase();
+          const country = String(p.country || "").toLowerCase();
+          return !cc || cc === "in" || country === "india";
+        })
+        .map((f: any) => {
+          const p = f?.properties || {};
+          const coords = f?.geometry?.coordinates;
+          if (!Array.isArray(coords) || coords.length < 2) return null;
+          const name = p.name || p.city || p.town || p.village || p.hamlet || "";
+          const place = [name, p.district || p.county, p.state, p.country].filter(Boolean).join(", ");
+          return { display_name: place || name, lat: String(coords[1]), lon: String(coords[0]) } as SearchResult;
+        })
+        .filter(Boolean) as SearchResult[];
+    } catch {
+      return [];
+    }
+  };
+
+  const geocode = async (raw: string): Promise<SearchResult[]> => {
+    const q = raw.trim();
+    if (!q) return [];
+    let data = await geocodeNominatim(q);
+    if (!data.length) data = await geocodePhoton(q);
+    if (!data.length && q.split(/\s+/).length > 1) {
+      const first = q.split(/\s+/)[0];
+      data = await geocodeNominatim(first);
+      if (!data.length) data = await geocodePhoton(first);
+    }
+    return data;
   };
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -257,17 +324,15 @@ export default function MapComponent({
     setSearchMessage(null);
     setSearchResults([]);
     try {
-      let data = await geocode(searchQuery.trim());
-      // "Nagalur Ulundurpet" finds nothing in OpenStreetMap, but "Nagalur" does.
-      if (!data?.length && searchQuery.trim().split(/\s+/).length > 1) {
-        data = await geocode(searchQuery.trim().split(/\s+/)[0]);
-      }
+      const data = await geocode(searchQuery.trim());
       if (data?.length) {
         setSearchResults(data);
         setSearchMessage("Choose the right place from the list below.");
         flyTo([parseFloat(data[0].lat), parseFloat(data[0].lon)], 12);
       } else {
-        setSearchMessage("No match found. Try just the village name, or the district name.");
+        setSearchMessage(
+          "No match found. Try the district or taluka name, use 'My location', or paste coordinates below."
+        );
       }
     } catch (err) {
       console.error("Search error:", err);
@@ -277,6 +342,42 @@ export default function MapComponent({
     }
   };
 
+  // Accepts plain decimals (18.8515, 73.9195) and hemisphere forms used by
+  // Google/Apple Maps (11.65594° N, 79.08074° E). The hemisphere letter may
+  // appear before or after the number, with or without the degree symbol.
+  const parseCoords = (raw: string): { lat: number; lon: number } | null => {
+    const tokens = [...raw.matchAll(/([NSEW])?\s*([+-]?\d+(?:\.\d+)?)\s*°?\s*([NSEW])?/gi)]
+      .map((m) => ({ value: parseFloat(m[2]), hemi: (m[1] || m[3] || "").toUpperCase() }))
+      .filter((t) => !Number.isNaN(t.value));
+    if (tokens.length < 2) return null;
+    const signed = (t: { value: number; hemi: string }) =>
+      t.hemi === "S" || t.hemi === "W"
+        ? -Math.abs(t.value)
+        : t.hemi === "N" || t.hemi === "E"
+        ? Math.abs(t.value)
+        : t.value;
+    const lat = signed(tokens[0]);
+    const lon = signed(tokens[1]);
+    return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 ? { lat, lon } : null;
+  };
+
+  const handleCoordJump = (raw: string) => {
+    const parsed = parseCoords(raw);
+    if (!parsed) {
+      setSearchMessage("Enter coordinates, e.g. 18.8515, 73.9195 or 11.65594° N, 79.08074° E.");
+      return;
+    }
+    const { lat, lon } = parsed;
+    const target: [number, number] = [lat, lon];
+    flyTo(target, 17);
+    if (setInsuredFarmLocation) setInsuredFarmLocation(target);
+    reverseGeocode(lat, lon, (loc) => {
+      setDetectedPlace(loc.village || loc.taluka || loc.district || null);
+      onLocationSelect?.(loc);
+    });
+    setSearchMessage(`Centred on ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+  };
+
   const chooseResult = (result: SearchResult) => {
     const target: [number, number] = [parseFloat(result.lat), parseFloat(result.lon)];
     flyTo(target, 16);
@@ -284,7 +385,10 @@ export default function MapComponent({
     setSearchMessage(`Centred on ${String(result.display_name).split(",")[0]}`);
     if (mode === "mark" && setInsuredFarmLocation) {
       setInsuredFarmLocation(target);
-      reverseGeocode(target[0], target[1], onLocationSelect);
+      reverseGeocode(target[0], target[1], (loc) => {
+        setDetectedPlace(loc.village || loc.taluka || loc.district || null);
+        onLocationSelect?.(loc);
+      });
     }
   };
 
@@ -305,7 +409,10 @@ export default function MapComponent({
           longitude: pos.coords.longitude,
           accuracy: Math.round(pos.coords.accuracy),
         });
-        reverseGeocode(here[0], here[1], onLocationSelect);
+        reverseGeocode(here[0], here[1], (loc) => {
+          setDetectedPlace(loc.village || loc.taluka || loc.district || null);
+          onLocationSelect?.(loc);
+        });
         setGpsBusy(false);
       },
       (err) => {
@@ -325,14 +432,27 @@ export default function MapComponent({
   return (
     <div className="w-full">
       <div className="relative w-full h-[520px] rounded-md overflow-hidden border border-[#C7D3C4] bg-[#0d1f12]">
-        <MapContainer center={[21.1458, 79.0882]} zoom={5} className="w-full h-full" zoomControl={false}>
+        <MapContainer
+          center={[20.5937, 78.9629]}
+          zoom={6}
+          minZoom={4}
+          maxZoom={22}
+          maxBounds={[
+            [5, 60],
+            [40, 100],
+          ]}
+          maxBoundsViscosity={0.6}
+          className="w-full h-full"
+          zoomControl={false}
+        >
           <TileLayer
-            key={baseMap}
-            url={activeMap.url}
-            attribution={activeMap.attribution}
-            maxNativeZoom={activeMap.maxNativeZoom}
-            maxZoom={activeMap.maxZoom}
+            key="satellite"
+            url={MAP_TILE_URL}
+            attribution={MAP_TILE_ATTRIBUTION}
+            maxNativeZoom={MAP_TILE_MAX_NATIVE_ZOOM}
+            maxZoom={MAP_TILE_MAX_ZOOM}
           />
+
 
           <MapAccess store={mapStore} />
           <MapClickHandler onMapClick={handleMapClick} />
@@ -358,7 +478,7 @@ export default function MapComponent({
             <Marker
               position={insuredFarmLocation}
               draggable={mode !== "view"}
-              icon={createCenterPinIcon()}
+              icon={createCenterPinIcon(detectedPlace || "Field centre")}
               eventHandlers={{
                 dragend: (e) => {
                   const pos = e.target.getLatLng();
@@ -464,31 +584,36 @@ export default function MapComponent({
               </ul>
             )}
           </form>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleCoordJump(coordQuery);
+            }}
+            className="mt-1.5 bg-[#0b2412]/95 border border-emerald-700/70 rounded-md p-2 shadow-xl backdrop-blur-sm"
+          >
+            <p className="text-[10px] text-emerald-200/80 px-1 pb-1 font-semibold">Can't find the village? Paste coordinates from Google or Apple Maps.</p>
+            <p className="text-[9px] text-emerald-300/60 px-1 pb-1">Google/Apple Maps copy as 11.65594° N, 79.08074° E or 18.8515, 73.9195. Both work.</p>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={coordQuery}
+                onChange={(e) => setCoordQuery(e.target.value)}
+                placeholder="18.8515, 73.9195 or 11.65594° N, 79.08074° E"
+                className="w-full bg-transparent text-xs text-emerald-50 placeholder-emerald-300/70 px-1.5 py-1 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="p-1.5 bg-emerald-800 hover:bg-emerald-700 text-emerald-50 rounded-md transition shrink-0 text-[10px] font-semibold"
+                aria-label="Go to coordinates"
+              >
+                Go
+              </button>
+            </div>
+          </form>
         </div>
 
         {/* Controls */}
         <div className="absolute top-3 right-3 z-[1000] flex flex-col gap-2 w-[132px]">
-          <div className="bg-[#0b2412]/95 border border-emerald-700/70 rounded-md p-1.5 shadow-xl backdrop-blur-sm">
-            <p className="text-[10px] font-semibold text-emerald-300/90 uppercase tracking-wide px-1 pb-1 flex items-center gap-1">
-              <Layers className="w-3 h-3" /> Base map
-            </p>
-            <div className="flex flex-col gap-0.5">
-              {(Object.keys(BASE_MAPS) as BaseMapId[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setBaseMap(id)}
-                  className={`text-[11px] text-left px-1.5 py-1 rounded-md transition ${
-                    baseMap === id
-                      ? "bg-emerald-700 text-white font-semibold"
-                      : "text-emerald-100 hover:bg-emerald-900/70"
-                  }`}
-                >
-                  {BASE_MAPS[id].label}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <div className="bg-[#0b2412]/95 border border-emerald-700/70 rounded-md p-1 shadow-xl backdrop-blur-sm">
             <button
@@ -516,6 +641,15 @@ export default function MapComponent({
               title="Centre the map on my location"
             >
               {gpsBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => flyTo(KANDACHIMANGALAM, 15)}
+              className="w-full h-8 text-amber-100 hover:bg-amber-900/70 rounded-md flex items-center justify-center text-[10px] font-semibold"
+              aria-label="Centre the map on Kandachimangalam"
+              title="Centre the map on Kandachimangalam village"
+            >
+              Kandachimangalam
             </button>
           </div>
         </div>
@@ -553,7 +687,7 @@ export default function MapComponent({
           )}
         </div>
         <p className="text-[11px] text-[#5B6B5B]">
-          <span className="font-semibold text-[#1B5E20]">{activeMap.label}:</span> {activeMap.note}
+          <span className="font-semibold text-[#1B5E20]">{MAP_TILE_LABEL}:</span> {MAP_TILE_NOTE}
           {insuredFarmLocation && (
             <span className="font-mono text-[#374151]">
               {" "}

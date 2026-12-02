@@ -182,8 +182,10 @@ def _scene_ndvi(feature: Dict[str, Any], geometry: Dict[str, Any]) -> Optional[D
     # tile (Sentinel-2 L2A scene cloud under 1%) needs no classification check,
     # so only cloudy scenes pay for the extra SCL read.
     scl = None
+    scl_transform = None
+    scl_crs = None
     if scene_cloud >= NEAR_CLEAR_SCENE_CLOUD_PCT:
-        scl, _, _ = _open_clip(assets["scl"]["href"], geometry)
+        scl, scl_transform, scl_crs = _open_clip(assets["scl"]["href"], geometry)
         if _clear_fraction(scl) < MIN_CLEAR_PARCEL_FRACTION:
             logger.info(
                 "Sentinel-2 scene %s is cloudy over the parcel; trying an earlier scene",
@@ -203,7 +205,7 @@ def _scene_ndvi(feature: Dict[str, Any], geometry: Dict[str, Any]) -> Optional[D
     valid &= (red_arr > 0) & (nir_arr > 0)
 
     if scl is not None:
-        scl_on_grid = _scene_scl_on_grid(assets["scl"]["href"], red.shape, transform, crs, scl)
+        scl_on_grid = _scene_scl_on_grid(assets["scl"]["href"], red.shape, transform, crs, (scl, scl_transform, scl_crs) if scl is not None else None)
         valid &= np.isin(scl_on_grid, CLEAR_SCL_CLASSES)
 
     pixels = int(valid.sum())
@@ -228,6 +230,44 @@ def _scene_ndvi(feature: Dict[str, Any], geometry: Dict[str, Any]) -> Optional[D
     }
 
 
+def fetch_ndvi_readings_for_geometry(
+    geometry: Dict[str, Any],
+    lookback_days: int = DEFAULT_LOOKBACK_DAYS,
+    max_readings: int = MAX_CANDIDATE_SCENES,
+) -> list:
+    """Return up to ``max_readings`` real Sentinel-2 NDVI readings for a polygon.
+
+    Unlike :func:`fetch_ndvi_for_geometry` (which returns only the newest usable
+    scene), this collects every usable scene in the lookback window so callers
+    that need a short NDVI history (e.g. soil-health trend) get real data
+    instead of a single point.
+    """
+    if not geometry:
+        return []
+
+    readings: list = []
+    seen_dates = set()
+    for feature in _search_scenes(geometry, lookback_days)[:max_readings + 2]:
+        if len(readings) >= max_readings:
+            break
+        try:
+            reading = _scene_ndvi(feature, geometry)
+        except Exception as e:
+            logger.warning("Sentinel-2 NDVI read failed for %s: %s", feature.get("id"), e)
+            continue
+        if not reading:
+            continue
+        acquired = (reading.get("acquisition_date") or "")[:10]
+        if acquired and acquired in seen_dates:
+            continue
+        if acquired:
+            seen_dates.add(acquired)
+        readings.append(reading)
+
+    return readings
+
+
+
 def fetch_ndvi_for_geometry(
     geometry: Dict[str, Any],
     lookback_days: int = DEFAULT_LOOKBACK_DAYS,
@@ -248,17 +288,8 @@ def fetch_ndvi_for_geometry(
         if time.time() - saved_at < ttl:
             return value
 
-    best: Optional[Dict[str, Any]] = None
-    for feature in _search_scenes(geometry, lookback_days)[:MAX_CANDIDATE_SCENES]:
-        try:
-            reading = _scene_ndvi(feature, geometry)
-        except Exception as e:
-            logger.warning("Sentinel-2 NDVI read failed for %s: %s", feature.get("id"), e)
-            continue
-        if reading:
-            # Search results are newest first: the first usable reading wins.
-            best = reading
-            break
+    readings = fetch_ndvi_readings_for_geometry(geometry, lookback_days, max_readings=1)
+    best = readings[0] if readings else None
 
     _CACHE[cache_key] = (time.time(), best)
     return best

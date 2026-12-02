@@ -37,12 +37,12 @@ class Farm(Base):
 
     # Relationships
     farmer = relationship("User", back_populates="farms")
-    claims = relationship("Claim", back_populates="farm", lazy="select")
-    satellite_records = relationship("SatelliteData", back_populates="farm", lazy="select")
-    policies = relationship("InsurancePolicy", back_populates="farm", lazy="select")
-    images = relationship("SatelliteImage", back_populates="farm", lazy="select")
-    features = relationship("FeatureVector", back_populates="farm", lazy="select")
-    pipeline_runs = relationship("DataPipelineRun", back_populates="farm", lazy="select")
+    claims = relationship("Claim", back_populates="farm", lazy="select", cascade="all, delete-orphan")
+    satellite_records = relationship("SatelliteData", back_populates="farm", lazy="select", cascade="all, delete-orphan")
+    policies = relationship("InsurancePolicy", back_populates="farm", lazy="select", cascade="all, delete-orphan")
+    images = relationship("SatelliteImage", back_populates="farm", lazy="select", cascade="all, delete-orphan")
+    features = relationship("FeatureVector", back_populates="farm", lazy="select", cascade="all, delete-orphan")
+    pipeline_runs = relationship("DataPipelineRun", back_populates="farm", lazy="select", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<Farm id={self.id} name={self.name} farmer_id={self.farmer_id}>"
