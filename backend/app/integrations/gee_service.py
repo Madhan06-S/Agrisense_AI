@@ -20,8 +20,19 @@ _RETRY_COOLDOWN_SECONDS = 60.0
 
 
 def _load_key_json() -> Optional[str]:
-    raw = os.getenv("GEE_SERVICE_ACCOUNT_JSON") or os.getenv("GEE_KEY_JSON")
-    path = os.getenv("GEE_KEY_FILE") or os.getenv("GEE_SERVICE_ACCOUNT_KEY_FILE")
+    # Settings load backend/.env and root .env; os.getenv alone misses those values.
+    from app.core.config import settings
+
+    raw = (
+        os.getenv("GEE_SERVICE_ACCOUNT_JSON")
+        or os.getenv("GEE_KEY_JSON")
+        or settings.GEE_KEY_CONTENT
+    )
+    path = (
+        os.getenv("GEE_KEY_FILE")
+        or os.getenv("GEE_SERVICE_ACCOUNT_KEY_FILE")
+        or settings.GEE_KEY_FILE
+    )
     if (not raw) and path and os.path.isfile(path):
         try:
             with open(path, "r", encoding="utf-8") as fh:
@@ -48,7 +59,10 @@ def _initialize() -> bool:
 
         info = json.loads(raw)
         credentials = ee.ServiceAccountCredentials(info["client_email"], key_data=raw)
-        ee.Initialize(credentials)
+        from app.core.config import settings
+
+        project = os.getenv("GEE_PROJECT") or settings.GEE_PROJECT or info.get("project_id")
+        ee.Initialize(credentials, project=project)
         _initialized = True
         _init_failed_until = 0.0
         return True
@@ -86,7 +100,9 @@ def get_modis_lst(lat: float, lon: float) -> Dict:
         )
 
         def sample(img):
-            val = img.sample(point, 1000).first().get("LST_Day_1km")
+            val = img.reduceRegion(
+                reducer=ee.Reducer.first(), geometry=point, scale=1000, bestEffort=True
+            ).get("LST_Day_1km")
             return ee.Feature(None, {"date": img.date().format("YYYY-MM-dd"), "lst": val})
 
         info = coll.map(sample).getInfo()
@@ -124,43 +140,54 @@ def get_modis_lst(lat: float, lon: float) -> Dict:
 
 def get_smap_soil_moisture(lat: float, lon: float) -> Dict:
     """Return a true SMAP surface soil-moisture reading (%) via GEE."""
-    source = "Google Earth Engine (NASA/SMAP/SPL3SMP_E/005)"
+    source = "Google Earth Engine (NASA/SMAP/SPL3SMP_E/006)"
     if not _initialize():
         return _unavailable(source)
     try:
         import ee
 
-        point = ee.Geometry.Point([float(lon), float(lat)])
+        # 20 km neighborhood keeps a valid retrieval when the exact 9 km cell is
+        # masked by RFI/quality flags, while still representing nearby SMAP data.
+        point = ee.Geometry.Point([float(lon), float(lat)]).buffer(20000)
         end = datetime.now(timezone.utc).date()
-        start = end - timedelta(days=7)
+        start = end - timedelta(days=10)
         coll = (
-            ee.ImageCollection("NASA/SMAP/SPL3SMP_E/005")
+            ee.ImageCollection("NASA/SMAP/SPL3SMP_E/006")
             .filterDate(start.isoformat(), end.isoformat())
-            .select("soil_moisture_am")
+            .select(["soil_moisture_am", "soil_moisture_pm"])
         )
 
-        def sample(img):
-            val = img.sample(point, 10000).first().get("soil_moisture_am")
-            return ee.Feature(None, {"date": img.date().format("YYYY-MM-dd"), "sm": val})
+        def read_band(band: str):
+            def sample(img):
+                val = img.select(band).reduceRegion(
+                    reducer=ee.Reducer.mean(),
+                    geometry=point,
+                    scale=10000,
+                    bestEffort=True,
+                ).get(band)
+                return ee.Feature(None, {"date": img.date().format("YYYY-MM-dd"), "sm": val})
 
-        info = coll.map(sample).getInfo()
-        features = (info or {}).get("features") or []
-        values = []
-        for feat in features:
-            props = (feat.get("properties") or {})
-            raw = props.get("sm")
-            if raw is None:
-                continue
-            try:
-                v = float(raw)
-            except (TypeError, ValueError):
-                continue
-            if v < 0 or v > 1.0:
-                continue
-            values.append(v)
+            info = coll.map(sample).getInfo()
+            features = (info or {}).get("features") or []
+            values = []
+            for feat in features:
+                props = (feat.get("properties") or {})
+                raw = props.get("sm")
+                if raw is None:
+                    continue
+                try:
+                    v = float(raw)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= v <= 1.0:
+                    values.append((props.get("date"), v))
+            return values
+
+        values = read_band("soil_moisture_am") or read_band("soil_moisture_pm")
         if not values:
             return _unavailable(source)
-        current = values[-1]
+        values.sort(key=lambda x: (x[0] or ""))
+        current = values[-1][1]
         # Convert volumetric water content (m3/m3) to a 0-100% scale (0.5 m3/m3 ~= 100%).
         percent = min(100.0, current * 200.0)
         return {
