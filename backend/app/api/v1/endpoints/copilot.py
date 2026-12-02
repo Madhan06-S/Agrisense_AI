@@ -20,6 +20,7 @@ from app.copilot.ml_models import (
 )
 from app.api.v1.endpoints.features import get_farm_fused_vector
 from app.models.copilot_log import CopilotLog
+from app.models.farm import Farm
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -117,7 +118,11 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
             "latency_ms": latency_ms,
             "context_summary": res.get("context_summary", ""),
             "raw_text": res.get("raw_text", top_advisory_text),
-            "ml_insights": res.get("ml_insights", {})
+            "ml_insights": res.get("ml_insights", {}),
+            "action_first": res.get("action_first"),
+            "health_status": res.get("health_status"),
+            "market_summary": res.get("market_summary"),
+            "farm_advice": res.get("farm_advice")
         }
 
         if payload.farm_id not in ADVISORY_HISTORY:
@@ -147,6 +152,45 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
     except Exception as e:
         logger.error(f"Error generating advisory: {e}")
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/advisory-card/{farm_id}", response_model=Dict[str, Any])
+async def get_farm_advisory_card(
+    farm_id: int,
+    language: str = Query("en-IN"),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Returns the rule-derived advice card (priority action, irrigation, pest, market) from
+    live farm telemetry. No LLM call, so the copilot UI hydrates its priority card on load.
+    """
+    farm = (await db.execute(select(Farm).where(Farm.id == farm_id))).scalars().first()
+    if not farm:
+        raise HTTPException(status_code=404, detail="Farm not found")
+
+    from app.services.telemetry import get_unified_farm_telemetry
+    telemetry = await get_unified_farm_telemetry(farm_id, db)
+
+    card = advisor.build_card(
+        crop=farm.crop_type or "Rice",
+        size_ha=float(farm.area_hectares or 0),
+        ndvi=float(telemetry["satellite"]["ndvi"] or 0),
+        moisture_pct=float(telemetry["weather"]["humidity"] or 0),
+        precip_mm=float(telemetry["weather"]["rainfall_48h"] or 0),
+        temp_c=float(telemetry["weather"]["temperature"] or 0),
+        language=language,
+        has_farm=True
+    )
+
+    return {
+        "farm_id": farm.id,
+        "farm_name": farm.name,
+        "crop_type": farm.crop_type,
+        "area_hectares": farm.area_hectares,
+        "ndvi": telemetry["satellite"]["ndvi"],
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        **card
+    }
 
 
 @router.post("/diagnose-leaf", response_model=Dict[str, Any])
