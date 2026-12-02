@@ -52,9 +52,11 @@ async def compute_zone_vci(zone_id: int, db: AsyncSession, injected_vci: Optiona
         vci_score = round(max(0.0, min(100.0, injected_vci)), 2)
         ndvi_current = round(ndvi_min + (vci_score / 100.0) * (ndvi_max - ndvi_min), 3)
     else:
-        # Pull NDVI from GEE or fallback
+        # Use a real Sentinel-2 NDVI reading only; no VCI without one.
         gee_data = await get_farm_ndvi_data(zone_id, db)
-        ndvi_current = gee_data.get("ndvi_mean", 0.48)
+        ndvi_current = gee_data.get("ndvi_mean")
+        if ndvi_current is None:
+            raise ValueError(f"No Sentinel-2 NDVI reading available for grazing zone {zone_id}.")
         vci_score = compute_vci_formula(ndvi_current, ndvi_min, ndvi_max)
 
     reading = VCIReading(

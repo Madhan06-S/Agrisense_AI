@@ -258,14 +258,16 @@ async def get_claim(
         for img in images
     ]
 
-    # Fetch assessment to get GEE satellite image and NDVI mean
+    # Fetch assessment to get the real satellite reading for this claim
     result_da = await db.execute(select(DamageAssessment).where(DamageAssessment.claim_id == claim_id))
     assessment = result_da.scalar_one_or_none()
     satellite_img = None
     ndvi_mean_val = None
+    gee_status = None
     if assessment and assessment.explanation_json:
         satellite_img = assessment.explanation_json.get("satellite_image_path")
         ndvi_mean_val = assessment.explanation_json.get("ndvi_mean")
+        gee_status = assessment.explanation_json.get("gee_status")
 
     weather_data = None
     if assessment and assessment.explanation_json:
@@ -285,7 +287,7 @@ async def get_claim(
         "farmer_id": claim.farmer_id,
         "satellite_image": satellite_img,
         "ndvi_mean": ndvi_mean_val,
-        "gee_status": assessment.explanation_json.get("gee_status") if assessment else "fallback",
+        "gee_status": gee_status,
         "farm_id": claim.farm_id,
         "weather": weather_data,
         "payout_amount": getattr(claim, "payout_amount", None) or (25000.0 if str(claim.status) in ["approved", "payout_processed"] else None)
@@ -306,14 +308,20 @@ async def get_claim_satellite_image(
     if not claim:
         raise HTTPException(status_code=404, detail="Claim not found")
     
-    # Get NDVI data (real GEE or fallback)
+    # A real Sentinel-2 reading is required: never render an invented NDVI.
     ndvi_data = await get_farm_ndvi_data(claim.farm_id, db)
-    
-    # Generate image bytes in memory
+    if ndvi_data.get("ndvi_mean") is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No Sentinel-2 NDVI reading available for this farm",
+        )
+
     image_bytes = generate_ndvi_image_bytes(
         ndvi_score=ndvi_data["ndvi_score"],
         ndvi_mean=ndvi_data["ndvi_mean"],
-        farm_name=ndvi_data.get("farm_name", "Farm")
+        farm_name=ndvi_data.get("farm_name", "Farm"),
+        acquisition_date=ndvi_data.get("acquisition_date"),
+        scene_id=ndvi_data.get("scene_id"),
     )
     
     return Response(content=image_bytes, media_type="image/png")

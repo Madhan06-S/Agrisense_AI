@@ -24,10 +24,14 @@ async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
     res_farm = await db.execute(stmt_farm)
     farm = res_farm.scalars().first()
     
-    # --- REAL SATELLITE (GEE) ---
+    # --- REAL SATELLITE (Sentinel-2 archive or GEE) ---
     gee_data = await get_farm_ndvi_data(claim.farm_id, db)
-    satellite_score = gee_data["ndvi_score"]
-    satellite_image = f"/api/v1/claims/{claim_id}/satellite-image"
+    satellite_score = gee_data.get("ndvi_score")
+    has_satellite_reading = satellite_score is not None
+    if not has_satellite_reading:
+        # No reading means no satellite evidence; it never means a guessed NDVI.
+        satellite_score = 0
+    satellite_image = f"/api/v1/claims/{claim_id}/satellite-image" if has_satellite_reading else None
     
     # --- REAL WEATHER ---
     # Retrieve coordinates from farm boundary centroid; no fabricated fallback
@@ -106,7 +110,11 @@ async def run_fusion_pipeline(claim_id: int, db: AsyncSession):
                 "status": weather["status"]
             },
             "key_factors": [
-                f"Real NDVI mean: {gee_data['ndvi_mean']} (Sentinel-2)",
+                (
+                    f"Sentinel-2 NDVI mean: {gee_data['ndvi_mean']} ({gee_data.get('acquisition_date')})"
+                    if has_satellite_reading
+                    else "No Sentinel-2 NDVI reading available"
+                ),
                 f"Live weather: {weather['rainfall_48h']}mm rain, {weather['temperature']}°C",
                 f"Image analysis: {image_score}/100"
             ]

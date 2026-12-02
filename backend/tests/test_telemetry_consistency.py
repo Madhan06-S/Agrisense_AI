@@ -129,3 +129,39 @@ def test_centroid_without_boundary_never_uses_default_coordinates():
     farm = Farm(id=3, farmer_id=1, name="No Boundary", crop_type="Rice")
 
     assert _get_farm_centroid(farm, allow_default=False) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_claim_ndvi_is_unavailable_without_a_reading(db_session, monkeypatch):
+    """Claim NDVI must be null, never a typical-farm guess, when no scene exists."""
+    from app.integrations import gee_service
+
+    farm = Farm(id=4, farmer_id=1, name="No Reading Farm", crop_type="Wheat", area_hectares=1.5)
+    db_session.add(farm)
+    await db_session.commit()
+
+    def _must_not_fetch(*args, **kwargs):
+        raise AssertionError("NDVI archive must not be queried without a farm boundary")
+
+    monkeypatch.setattr(gee_service, "fetch_ndvi_for_geometry", _must_not_fetch)
+
+    data = await gee_service.get_farm_ndvi_data(4, db_session)
+
+    assert data["ndvi_mean"] is None
+    assert data["ndvi_score"] is None
+    assert data["status"] == "unavailable"
+    assert data["provenance"] == "unavailable"
+
+
+def test_boundary_to_geojson_parses_stored_wkt():
+    """The WKT boundary stored by farm registration must be readable for NDVI reads."""
+    from app.services.sentinel_ndvi import boundary_to_geojson
+
+    geometry = boundary_to_geojson(
+        "POLYGON ((73.9195 18.8515, 73.9215 18.8515, 73.9215 18.8533, "
+        "73.9195 18.8533, 73.9195 18.8515))"
+    )
+
+    assert geometry is not None
+    assert geometry["type"] == "Polygon"
+    assert boundary_to_geojson(None) is None
