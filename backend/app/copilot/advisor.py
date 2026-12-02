@@ -102,6 +102,142 @@ class AgronomyAdvisor:
 
         return text, None
 
+    def build_card(
+        self,
+        crop: str,
+        size_ha: float,
+        ndvi: float,
+        moisture_pct: float,
+        precip_mm: float,
+        temp_c: float,
+        language: str = "en-IN",
+        has_farm: bool = True
+    ) -> Dict[str, Any]:
+        """
+        Builds the single-source advice card (priority action, farm_advice object, ML
+        insights, market summary) from live telemetry. No LLM call, so the copilot UI can
+        hydrate its priority card on page load.
+        """
+        yield_info = estimate_yield([ndvi], crop, size_ha)
+        pest_info = forecast_pest_risk(crop, moisture_pct, temp_c, precip_mm)
+        irrig_info = schedule_irrigation(crop, moisture_pct, precip_mm * 2)
+        mkt_info = get_market_advisory(crop)
+        et0 = irrig_info.get("et0_mm_day", 3.5)
+
+        # Irrigation advice derived from the FAO-56 scheduler (not a forced postpone).
+        irrig_action = str(irrig_info.get("action", "")).upper()
+        if irrig_action == "POSTPONE_IRRIGATION":
+            irrigation_advice_enum = "postpone"
+        elif irrig_action == "IRRIGATE_TODAY":
+            irrigation_advice_enum = "irrigate"
+        else:
+            irrigation_advice_enum = "skip" if moisture_pct >= 30.0 else "irrigate"
+
+        if irrigation_advice_enum == "postpone":
+            action_first = {
+                "action_english": f"Postpone irrigation for your {crop} field.",
+                "reason_english": f"{precip_mm}mm rain is expected today, naturally saturating soil (moisture {moisture_pct:.1f}%).",
+                "action_hindi": f"अपने {crop} के खेत में सिंचाई स्थगित करें।",
+                "reason_hindi": f"आज {precip_mm} मिमी बारिश की संभावना है (मिट्टी की नमी {moisture_pct:.1f}%)।",
+                "action_tamil": f"உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும்.",
+                "reason_tamil": f"இன்று {precip_mm} மிமீ மழை பெய்யக்கூடும் என்பதால் மண் ஈரப்பதம் போதுமானதாக இருக்கும் (ஈரப்பதம் {moisture_pct:.1f}%)."
+            }
+        elif irrigation_advice_enum == "skip":
+            action_first = {
+                "action_english": f"No irrigation needed for your {crop} field today.",
+                "reason_english": f"Soil moisture is {moisture_pct:.1f}%, above the irrigation threshold; ET0 is {et0}mm/day.",
+                "action_hindi": f"आज आपके {crop} के खेत में सिंचाई की आवश्यकता नहीं है।",
+                "reason_hindi": f"मिट्टी की नमी {moisture_pct:.1f}% है, जो सिंचाई सीमा से अधिक है।",
+                "action_tamil": f"இன்று உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சத் தேவையில்லை.",
+                "reason_tamil": f"மண் ஈரப்பதம் {moisture_pct:.1f}% ஆக உள்ளது, இது பாசன வரம்பை விட அதிகம்."
+            }
+        else:
+            action_first = {
+                "action_english": f"Irrigate your {crop} field tomorrow morning.",
+                "reason_english": f"Soil moisture is at {moisture_pct:.1f}% with ET0 evapotranspiration at {et0}mm/day.",
+                "action_hindi": f"कल सुबह अपने {crop} के खेत में सिंचाई करें।",
+                "reason_hindi": f"मिट्टी में नमी {moisture_pct:.1f}% है और वाष्पीकरण दर {et0} मिमी/दिन है।",
+                "action_tamil": f"நாளை காலை உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சவும்.",
+                "reason_tamil": f"மண் ஈரப்பதம் {moisture_pct:.1f}% ஆக உள்ளது."
+            }
+
+        is_healthy = ndvi >= 0.35
+        health_status = {
+            "status": "healthy" if is_healthy else "stressed",
+            "color": "green" if is_healthy else "amber",
+            "badge": "Farm Healthy" if is_healthy else "Field Review",
+            "speech_english": f"Your {crop} farm {'is healthy' if is_healthy else 'is under stress'} with NDVI {ndvi:.2f} and soil moisture {moisture_pct:.1f}%.",
+            "speech_hindi": f"आपकी {crop} फसल {'स्वस्थ है' if is_healthy else 'तनाव में है'} (NDVI {ndvi:.2f}, नमी {moisture_pct:.1f}%)।",
+            "speech_tamil": f"உங்கள் {crop} நிலம் {'ஆரோக்கியமாக உள்ளது' if is_healthy else 'அழுத்தத்தில் உள்ளது'} (NDVI {ndvi:.2f}, ஈரப்பதம் {moisture_pct:.1f}%)."
+        }
+
+        mandi_price = float(mkt_info.get("mandi_avg_inr", 0) or 0)
+        msp_val = float(mkt_info.get("msp_inr", 0) or 0)
+        mandi_market = mkt_info.get("market", "Regional Mandi")
+        mandi_source = mkt_info.get("source", "")
+        fallback_suffix = " (mandi source fallback)" if mandi_source == "STATIC_FALLBACK" else ""
+        if mandi_price > 0 and msp_val > 0:
+            price_text = f"MSP ₹{msp_val:.0f}/q vs Mandi ₹{mandi_price:.0f}/q ({mandi_market}){fallback_suffix}"
+        elif msp_val > 0:
+            price_text = f"MSP ₹{msp_val:.0f}/q (mandi price unavailable)"
+        else:
+            price_text = "Price data unavailable"
+
+        market_summary = {
+            "crop": crop,
+            "modal_price_inr": mandi_price,
+            "mandi_name": mandi_market,
+            "provenance": mandi_source,
+            "provenance_label": "" if mandi_source != "STATIC_FALLBACK" else "[fallback]",
+            "msp_inr": msp_val,
+            "recommendation": mkt_info.get("recommendation", "HOLD_FOR_TARGET"),
+            "speech_english": mkt_info.get("advice_english", "Market data unavailable."),
+            "speech_hindi": mkt_info.get("advice_hindi", "Market data unavailable."),
+            "speech_tamil": mkt_info.get("advice_tamil", "Market data unavailable.")
+        }
+
+        if language == "en-IN":
+            reason = action_first["reason_english"]
+        elif language == "hi-IN":
+            reason = action_first["reason_hindi"]
+        else:
+            reason = action_first["reason_tamil"]
+
+        farm_advice_object = {
+            "irrigation": irrigation_advice_enum,
+            "reason": reason,
+            "soil_moisture": moisture_pct,
+            "rain_48h": precip_mm,
+            "rain_forecast": precip_mm,
+            "ndvi": ndvi,
+            "pest_risk": f"{pest_info['risk_level']} Risk ({pest_info['pest_risk_score']}/100)",
+            "price": price_text,
+            "source": "rules",
+            "language": language
+        }
+
+        context_summary = (
+            f"Farm: {size_ha}ha {crop} | NDVI: {ndvi:.2f} ({'Healthy' if ndvi >= 0.35 else 'Stressed'}) | "
+            f"Soil Moisture: {moisture_pct:.1f}% | Rain Forecast: {precip_mm}mm | "
+            f"Pest Risk: {pest_info['risk_level']} ({pest_info['pest_risk_score']}/100) | "
+            f"MSP: ₹{msp_val}/q vs Mandi: ₹{mandi_price}/q ({mandi_market})"
+        )
+
+        return {
+            "irrigation": irrigation_advice_enum,
+            "action_first": action_first,
+            "health_status": health_status,
+            "market_summary": market_summary,
+            "farm_advice": farm_advice_object,
+            "context_summary": context_summary,
+            "ml_insights": {
+                "yield": yield_info,
+                "pest": pest_info,
+                "irrigation": irrig_info,
+                "market": mkt_info
+            }
+        }
+
     def generate_advisory(
         self,
         farm_profile: Dict[str, Any],
@@ -185,91 +321,29 @@ class AgronomyAdvisor:
 
         has_farm = bool(farm_profile.get("id")) and size_ha > 0
 
-        # Evaluate ML models
-        yield_info = estimate_yield([ndvi], crop, size_ha)
-        pest_info = forecast_pest_risk(crop, moisture_pct, temp_c, precip_mm)
-        irrig_info = schedule_irrigation(crop, moisture_pct, precip_mm * 2)
-        mkt_info = get_market_advisory(crop)
-
-        # Irrigation advice derived from the FAO-56 scheduler (not a forced postpone).
-        irrig_action = str(irrig_info.get("action", "")).upper()
-        if irrig_action == "POSTPONE_IRRIGATION":
-            irrigation_advice_enum = "postpone"
-        elif irrig_action == "IRRIGATE_TODAY":
-            irrigation_advice_enum = "irrigate"
-        else:
-            irrigation_advice_enum = "skip" if moisture_pct >= 30.0 else "irrigate"
-
-        # Priority Action First (Consistent with single advice object)
-        if irrigation_advice_enum == "postpone":
-            action_first = {
-                "action_english": f"Postpone irrigation for your {crop} field.",
-                "reason_english": f"{precip_mm}mm rain is expected today, naturally saturating soil (moisture {moisture_pct:.1f}%).",
-                "action_hindi": f"अपने {crop} के खेत में सिंचाई स्थगित करें।",
-                "reason_hindi": f"आज {precip_mm} मिमी बारिश की संभावना है (मिट्टी की नमी {moisture_pct:.1f}%)।",
-                "action_tamil": f"உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும்.",
-                "reason_tamil": f"இன்று {precip_mm} மிமீ மழை பெய்யக்கூடும் என்பதால் மண் ஈரப்பதம் போதுமானதாக இருக்கும் (ஈரப்பதம் {moisture_pct:.1f}%)."
-            }
-        else:
-            action_first = {
-                "action_english": f"Irrigate your {crop} field tomorrow morning.",
-                "reason_english": f"Soil moisture is at {moisture_pct:.1f}% with ET0 evapotranspiration at {irrig_info.get('et0_mm_day', 3.5)}mm/day.",
-                "action_hindi": f"कल सुबह अपने {crop} के खेत में सिंचाई करें।",
-                "reason_hindi": f"मिट्टी में नमी {moisture_pct:.1f}% है और वाष्पीकरण दर 3.5 मिमी/दिन है।",
-                "action_tamil": f"நாளை காலை உங்கள் {crop} நிலத்திற்கு நீர் பாய்ச்சவும்.",
-                "reason_tamil": f"மண் ஈரப்பதம் {moisture_pct:.1f}% ஆக உள்ளது."
-            }
-
-        is_healthy = ndvi >= 0.35
-        health_status = {
-            "status": "healthy" if is_healthy else "stressed",
-            "color": "green" if is_healthy else "amber",
-            "badge": "🟢 Farm Healthy" if is_healthy else "🟡 Field Review",
-            "speech_english": f"Your {crop} farm {'is healthy' if is_healthy else 'is under stress'} with NDVI {ndvi:.2f} and soil moisture {moisture_pct:.1f}%.",
-            "speech_hindi": f"आपकी {crop} फसल {'स्वस्थ है' if is_healthy else 'तनाव में है'} (NDVI {ndvi:.2f}, नमी {moisture_pct:.1f}%)।",
-            "speech_tamil": f"உங்கள் {crop} நிலம் {'ஆரோக்கியமாக உள்ளது' if is_healthy else 'அழுத்தத்தில் உள்ளது'} (NDVI {ndvi:.2f}, ஈரப்பதம் {moisture_pct:.1f}%)."
-        }
-
-        mandi_price = float(mkt_info.get("mandi_avg_inr", 0) or 0)
-        msp_val = float(mkt_info.get("msp_inr", 0) or 0)
-        mandi_market = mkt_info.get("market", "Regional Mandi")
-        mandi_source = mkt_info.get("source", "")
-
-        market_summary = {
-            "crop": crop,
-            "modal_price_inr": mandi_price,
-            "mandi_name": mandi_market,
-            "provenance": mandi_source,
-            "provenance_label": "" if mandi_source != "STATIC_FALLBACK" else "[fallback]",
-            "msp_inr": msp_val,
-            "recommendation": mkt_info.get("recommendation", "HOLD_FOR_TARGET"),
-            "speech_english": mkt_info.get("advice_english", "Market data unavailable."),
-            "speech_hindi": mkt_info.get("advice_hindi", "Market data unavailable."),
-            "speech_tamil": mkt_info.get("advice_tamil", "Market data unavailable.")
-        }
-
-        # Single Farm Advice Object
-        farm_advice_object = {
-            "irrigation": irrigation_advice_enum,
-            "reason": action_first["reason_english"] if language == "en-IN" else (action_first["reason_hindi"] if language == "hi-IN" else action_first["reason_tamil"]),
-            "soil_moisture": moisture_pct,
-            "rain_48h": precip_mm,
-            "rain_forecast": precip_mm,
-            "ndvi": ndvi,
-            "pest_risk": f"{pest_info['risk_level']} Risk ({pest_info['pest_risk_score']}/100)",
-            "price": f"MSP ₹2300/q vs Mandi ₹2420/q",
-            "source": "rules",
-            "language": language
-        }
+        # Single-source advice card derived from live telemetry (no LLM call).
+        card = self.build_card(
+            crop=crop,
+            size_ha=size_ha,
+            ndvi=ndvi,
+            moisture_pct=moisture_pct,
+            precip_mm=precip_mm,
+            temp_c=temp_c,
+            language=language,
+            has_farm=has_farm
+        )
+        irrigation_advice_enum = card["irrigation"]
+        action_first = card["action_first"]
+        health_status = card["health_status"]
+        market_summary = card["market_summary"]
+        farm_advice_object = card["farm_advice"]
+        context_summary = card["context_summary"]
+        yield_info = card["ml_insights"]["yield"]
+        pest_info = card["ml_insights"]["pest"]
+        irrig_info = card["ml_insights"]["irrigation"]
+        mkt_info = card["ml_insights"]["market"]
 
         intent = detect_query_intent(sanitized_query)
-
-        context_summary = (
-            f"Farm: {size_ha}ha {crop} | NDVI: {ndvi:.2f} ({'Healthy' if ndvi >= 0.35 else 'Stressed'}) | "
-            f"Soil Moisture: {moisture_pct:.1f}% | Rain Forecast: {precip_mm}mm | "
-            f"Pest Risk: {pest_info['risk_level']} ({pest_info['pest_risk_score']}/100) | "
-            f"MSP: ₹{msp_val}/q vs Mandi: ₹{mandi_price}/q ({mandi_market})"
-        )
 
         lang_instructions = {
             "hi-IN": "Answer strictly in clear Hindi (Devanagari script only). Keep response helpful and under 4 sentences.",

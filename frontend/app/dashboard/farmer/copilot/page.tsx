@@ -57,24 +57,42 @@ interface SingleFarmAdvice {
   language: string;
 }
 
+interface ActionFirst {
+  action_english: string;
+  reason_english: string;
+  action_hindi: string;
+  reason_hindi: string;
+  action_tamil: string;
+  reason_tamil: string;
+}
+
+interface HydratedAdvisoryCard {
+  farm_id: number;
+  farm_advice: SingleFarmAdvice;
+  action_first: ActionFirst;
+}
+
+const EMPTY_ADVICE: SingleFarmAdvice = {
+  irrigation: "skip",
+  reason: "Select a farm to see live advisory.",
+  soil_moisture: 0,
+  rain_48h: 0,
+  rain_forecast: 0,
+  ndvi: 0,
+  pest_risk: "Unknown",
+  price: "Not available",
+  source: "rules",
+  language: "en-IN"
+};
+
 function CopilotDashboardContent() {
   const [selectedFarm, setSelectedFarm] = useState<Farm | null>(null);
   const [selectedLang, setSelectedLang] = useState<"en-IN" | "hi-IN" | "ta-IN">("ta-IN");
   const [connectionState, setConnectionState] = useState<"ONLINE_LLM" | "ONLINE_RULES" | "NETWORK_ERROR" | "BACKEND_ERROR">("ONLINE_RULES");
 
   // Single Source Advice Object State (Default values aligned across dashboard and copilot)
-  const [farmAdvice, setFarmAdvice] = useState<SingleFarmAdvice>({
-    irrigation: "skip",
-    reason: "Select a farm to see live advisory.",
-    soil_moisture: 0,
-    rain_48h: 0,
-    rain_forecast: 0,
-    ndvi: 0,
-    pest_risk: "Unknown",
-    price: "Not available",
-    source: "rules",
-    language: "ta-IN"
-  });
+  const [farmAdvice, setFarmAdvice] = useState<SingleFarmAdvice>(EMPTY_ADVICE);
+  const [actionFirst, setActionFirst] = useState<ActionFirst | null>(null);
 
   // Chat State
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -96,8 +114,12 @@ function CopilotDashboardContent() {
   const [showFarmDetails, setShowFarmDetails] = useState(false);
   const [showFeaturePhone, setShowFeaturePhone] = useState(false);
 
-  // Trilingual Initial Messages
+  // Trilingual welcome message: only reset when the language changes, never on AI status updates.
+  const welcomeLangRef = useRef<string | null>(null);
   useEffect(() => {
+    if (welcomeLangRef.current === selectedLang) return;
+    welcomeLangRef.current = selectedLang;
+
     const welcomeTexts = {
       "ta-IN": "வணக்கம்! நான் உங்கள் AgriSense உதவியாளர். உங்கள் பண்ணை அல்லது எந்தவொரு பொதுவான கேள்வியையும் கேளுங்கள்.",
       "hi-IN": "नमस्ते! मैं आपका AgriSense सहायक हूँ। अपने खेत या कोई भी सामान्य प्रश्न पूछें।",
@@ -203,11 +225,38 @@ function CopilotDashboardContent() {
     },
   });
 
+  // Select the first farm once on load; a manual "No farm" choice is preserved.
+  const autoSelectedRef = useRef(false);
   useEffect(() => {
-    if (farms.length > 0 && !selectedFarm) {
+    if (!autoSelectedRef.current && farms.length > 0 && !selectedFarm) {
+      autoSelectedRef.current = true;
       setSelectedFarm(farms[0]);
     }
   }, [farms, selectedFarm]);
+
+  // Hydrate the priority card from live farm data (no LLM call) on load and farm change.
+  const { data: hydratedCard } = useQuery<HydratedAdvisoryCard>({
+    queryKey: ["advisory-card", selectedFarm?.id, selectedLang],
+    enabled: Boolean(selectedFarm?.id),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const res = await fetch(`/api/v1/copilot/advisory-card/${selectedFarm!.id}?language=${selectedLang}`);
+      if (!res.ok) throw new Error(`Advisory card error (${res.status})`);
+      return res.json();
+    },
+  });
+
+  useEffect(() => {
+    if (!selectedFarm) {
+      setFarmAdvice(EMPTY_ADVICE);
+      setActionFirst(null);
+      return;
+    }
+    if (hydratedCard?.farm_id === selectedFarm.id && hydratedCard.farm_advice) {
+      setFarmAdvice(hydratedCard.farm_advice);
+      setActionFirst(hydratedCard.action_first ?? null);
+    }
+  }, [hydratedCard, selectedFarm]);
 
   const speakText = (text: string) => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -235,8 +284,7 @@ function CopilotDashboardContent() {
     setIsSending(true);
 
     try {
-      const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
-      const res = await fetch(`${API_BASE}/api/v1/copilot/advise`, {
+      const res = await fetch("/api/v1/copilot/advise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -260,6 +308,9 @@ function CopilotDashboardContent() {
       setConnectionState(isLlm ? "ONLINE_LLM" : "ONLINE_RULES");
       if (data.farm_advice) {
         setFarmAdvice(data.farm_advice);
+      }
+      if (data.action_first) {
+        setActionFirst(data.action_first);
       }
 
       const assistantReply = data.raw_text || "Advisory processed.";
@@ -318,8 +369,7 @@ function CopilotDashboardContent() {
       setLeafDiagnosis(null);
 
       try {
-        const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
-        const res = await fetch(`${API_BASE}/api/v1/copilot/diagnose-leaf`, {
+        const res = await fetch("/api/v1/copilot/diagnose-leaf", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -342,17 +392,19 @@ function CopilotDashboardContent() {
   };
 
   // Priority Action Text (Single Source of Truth)
-  const priorityActionText = selectedFarm
+  const priorityActionText = !selectedFarm
     ? (selectedLang === "ta-IN"
-        ? { action: "உங்கள் பயிர் நிலத்திற்கு நீர் பாய்ச்சுவதைத் தள்ளிவைக்கவும்.", reason: `மண் ஈரப்பதம் ${farmAdvice.soil_moisture}% மற்றும் மழை ${farmAdvice.rain_48h} மிமீ.` }
+        ? { action: "பொதுவான கேள்வியைக் கேளுங்கள்.", reason: "எந்தவொரு விவசாயக் கேள்வியையும் கேட்கலாம்; கள வழிகாட்டுதலுக்கு பண்ணையைத் தேர்ந்தெடுக்கவும்." }
         : selectedLang === "hi-IN"
-        ? { action: "अपने खेत में सिंचाई स्थगित करें।", reason: `मिट्टी की नमी ${farmAdvice.soil_moisture}% और बारिश ${farmAdvice.rain_48h} मिमी।` }
-        : { action: "Postpone irrigation for your field.", reason: `Soil moisture ${farmAdvice.soil_moisture}% and rainfall ${farmAdvice.rain_48h}mm.` })
-    : (selectedLang === "ta-IN"
-        ? { action: "ஒரு பண்ணையைத் தேர்ந்தெடுக்கவும்.", reason: "ஆலோசனை கிடைக்க பண்ணையை தேர்வு செய்யவும்." }
+        ? { action: "कोई भी सामान्य प्रश्न पूछें।", reason: "खेत-विशिष्ट सलाह के लिए एक फार्म चुनें।" }
+        : { action: "Ask any general question.", reason: "Select a farm for field-specific irrigation advice." })
+    : actionFirst
+    ? (selectedLang === "ta-IN"
+        ? { action: actionFirst.action_tamil, reason: actionFirst.reason_tamil }
         : selectedLang === "hi-IN"
-        ? { action: "एक फार्म चुनें।", reason: "सलाह के लिए फार्म चुनें।" }
-        : { action: "Select a farm.", reason: "Choose a farm to see live advisory." });
+        ? { action: actionFirst.action_hindi, reason: actionFirst.reason_hindi }
+        : { action: actionFirst.action_english, reason: actionFirst.reason_english })
+    : { action: "Reading live field data...", reason: `Loading NDVI, soil moisture and weather for ${selectedFarm.name}.` };
 
   return (
     <div className="min-h-screen bg-[#F7F9F5] text-slate-900 font-sans pb-12">
@@ -370,7 +422,7 @@ function CopilotDashboardContent() {
               <h1 className="text-base font-bold text-[#1B5E20]">AI Agronomy Copilot</h1>
               <p className="text-xs text-slate-500 font-medium">
                 {connectionState === "ONLINE_LLM" 
-                  ? "AI assistant online • Based on live farm data" 
+                  ? (selectedFarm ? "AI assistant online • Based on live farm data" : "AI assistant online • General questions")
                   : connectionState === "NETWORK_ERROR"
                   ? "Offline mode • Rule-based advice"
                   : connectionState === "BACKEND_ERROR"
@@ -386,12 +438,13 @@ function CopilotDashboardContent() {
               <Tractor className="w-4 h-4 text-[#1B5E20]" />
               <select 
                 className="bg-transparent font-bold text-[#1B5E20] focus:outline-none cursor-pointer"
-                value={selectedFarm?.id || ""}
+                value={selectedFarm?.id ?? 0}
                 onChange={(e) => {
                   const f = farms.find(f => f.id === Number(e.target.value));
-                  if (f) setSelectedFarm(f);
+                  setSelectedFarm(f ?? null);
                 }}
               >
+                <option value={0}>No farm (general questions)</option>
                 {farms.map((farm) => (
                   <option key={farm.id} value={farm.id}>
                     {farm.name} ({farm.crop_type})
