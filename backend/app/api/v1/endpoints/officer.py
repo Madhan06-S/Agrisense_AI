@@ -107,7 +107,7 @@ async def get_claim_detail(
 
 
 class OfficerDecisionRequest(BaseModel):
-    action: Literal["approve", "reject"]
+    action: Literal["approve", "reject", "request_evidence"]
     remarks: str
 
 @router.post("/claims/{claim_id}/decision")
@@ -133,9 +133,12 @@ async def officer_decision(
     if req.action == "approve":
         claim.status = ClaimStatus.approved
         action_type = "APPROVED"
-    else:
+    elif req.action == "reject":
         claim.status = ClaimStatus.rejected
         action_type = "REJECTED"
+    elif req.action == "request_evidence":
+        claim.status = ClaimStatus.pending_evidence
+        action_type = "EVIDENCE_REQUESTED"
     
     claim.officer_remarks = req.remarks
     claim.reviewed_at = datetime.utcnow()
