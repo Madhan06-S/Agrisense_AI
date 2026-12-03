@@ -189,35 +189,37 @@ async def officer_decision(
     
     # Notify the farmer on the dashboard bell and on their registered phone.
     try:
-        from app.api.v1.endpoints.notifications import send_farmer_notification
+        from app.api.v1.endpoints.notifications import create_notification, NotificationType
 
-        officer_name = getattr(current_user, "full_name", None) or None
         if req.action == "request_evidence":
-            await send_farmer_notification(
+            await create_notification(
                 db=db,
-                claim=claim,
-                notif_type="evidence_request",
+                user_id=claim.farmer_id,
                 title="Officer asked for fresh photos",
                 message=f"Your officer asked for fresh photos of your field. Please send 2 photos from your phone for claim #CLM-{claim_id}.",
-                officer_name=officer_name,
+                notif_type=NotificationType.evidence_request,
+                action_url=f"/dashboard/farmer/claims/decision?claim_id={claim_id}",
+                claim_id=claim_id,
             )
         elif req.action == "approve":
-            await send_farmer_notification(
+            await create_notification(
                 db=db,
-                claim=claim,
-                notif_type="claim_approved",
+                user_id=claim.farmer_id,
                 title="Your claim was approved",
                 message=f"Your claim #CLM-{claim_id} was approved by your officer. Money will be sent to your bank account.",
-                officer_name=officer_name,
+                notif_type=NotificationType.claim_approved,
+                action_url=f"/dashboard/farmer/claims/decision?claim_id={claim_id}",
+                claim_id=claim_id,
             )
         elif req.action == "reject":
-            await send_farmer_notification(
+            await create_notification(
                 db=db,
-                claim=claim,
-                notif_type="claim_rejected",
+                user_id=claim.farmer_id,
                 title="Your claim was not approved",
                 message=f"Your claim #CLM-{claim_id} was not approved by your officer. You can appeal by contacting your agriculture officer.",
-                officer_name=officer_name,
+                notif_type=NotificationType.claim_rejected,
+                action_url=f"/dashboard/farmer/claims/decision?claim_id={claim_id}",
+                claim_id=claim_id,
             )
     except Exception as notif_err:
         logger.warning("Farmer notification failed for claim %s: %s", claim_id, notif_err)
@@ -304,16 +306,16 @@ async def mark_payout_processed(
 
     # Notify the farmer that payment was processed.
     try:
-        from app.api.v1.endpoints.notifications import send_farmer_notification
-        officer_name = getattr(current_user, "full_name", None) or "your officer"
+        from app.api.v1.endpoints.notifications import create_notification, NotificationType
         payout_amount = claim.payout_amount
-        await send_farmer_notification(
+        await create_notification(
             db=db,
-            claim=claim,
-            notif_type="payout_processed",
+            user_id=claim.farmer_id,
             title="Payment processed",
             message=f"Your officer processed payment of ₹{payout_amount:,.0f} for claim #CLM-{claim.id}. Check your bank account.",
-            officer_name=officer_name,
+            notif_type=NotificationType.payout_processed,
+            action_url=f"/dashboard/farmer/claims/decision?claim_id={claim.id}",
+            claim_id=claim.id,
         )
     except Exception as notif_err:
         logger.warning("Farmer payout notification failed for claim %s: %s", claim.id, notif_err)
