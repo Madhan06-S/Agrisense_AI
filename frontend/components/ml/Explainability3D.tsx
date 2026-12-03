@@ -389,7 +389,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               <>
                 <span className="text-[10px] font-bold text-slate-300 tracking-wider uppercase">{hoverInfo.name}</span>
                 <div className="flex justify-between items-center text-[10px] text-white mt-1">
-                  <span>SHAP Impact:</span>
+                  <span>Effect on decision:</span>
                   <span className={`font-bold ${hoverInfo.impact >= 0 ? "text-red-400" : "text-emerald-400"}`}>
                     {hoverInfo.impact >= 0 ? "+" : ""}{hoverInfo.impact.toFixed(3)}
                   </span>
@@ -411,9 +411,9 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
       {/* What-If Sliders Panel (Right sidebar) */}
       <div className="w-full md:w-80 bg-[#F7F9F5] p-4 border-t md:border-t-0 md:border-l border-[#E5EBE3] flex flex-col gap-4">
         <div>
-          <h4 className="text-xs font-bold text-[#1B5E20] tracking-wide uppercase">XGBoost What-If Simulator</h4>
+          <h4 className="text-xs font-bold text-[#1B5E20] tracking-wide uppercase">Try changing the readings</h4>
           <p className="text-[10px] text-[#5B6B5B] mt-1 leading-relaxed">
-            Drag sliders to simulate ground changes and observe predictions update in real-time.
+            Drag the sliders to see how the damage risk changes. This does not change your claim.
           </p>
         </div>
 
@@ -422,7 +422,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
           {/* NDVI Slider */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between text-[10px]">
-              <span className="text-slate-300 font-semibold uppercase">NDVI (Crop Health)</span>
+              <span className="text-slate-300 font-semibold uppercase">Crop greenness</span>
               <span className="text-emerald-400 font-bold">
                 {(adjustedValues["ndvi"] ?? 0.5).toFixed(2)}
               </span>
@@ -436,13 +436,13 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               onChange={(e) => setAdjustedValues({ ...adjustedValues, ndvi: parseFloat(e.target.value) })}
               className="w-full accent-emerald-400"
             />
-            <span className="text-[8px] text-slate-500 italic">Increases damage probability if below 0.4.</span>
+            <span className="text-[8px] text-slate-500 italic">Lower greenness means more damage risk.</span>
           </div>
 
           {/* Rainfall / Precip Slider */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between text-[10px]">
-              <span className="text-slate-300 font-semibold uppercase">Rainfall Anomaly</span>
+              <span className="text-slate-300 font-semibold uppercase">Rain</span>
               <span className="text-blue-400 font-bold">
                 {(adjustedValues["precip"] ?? 1.0).toFixed(1)}x
               </span>
@@ -456,13 +456,13 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               onChange={(e) => setAdjustedValues({ ...adjustedValues, precip: parseFloat(e.target.value) })}
               className="w-full accent-blue-400"
             />
-            <span className="text-[8px] text-slate-500 italic">Simulates heavy rainfall (flooding risk).</span>
+            <span className="text-[8px] text-slate-500 italic">More rain means more flood risk.</span>
           </div>
 
           {/* Soil Moisture Slider */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between text-[10px]">
-              <span className="text-slate-300 font-semibold uppercase">Soil Moisture</span>
+              <span className="text-slate-300 font-semibold uppercase">Water in soil</span>
               <span className="text-yellow-500 font-bold">
                 {Math.round((adjustedValues["soil_moisture"] ?? 0.3) * 100)}%
               </span>
@@ -476,7 +476,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               onChange={(e) => setAdjustedValues({ ...adjustedValues, soil_moisture: parseFloat(e.target.value) })}
               className="w-full accent-yellow-400"
             />
-            <span className="text-[8px] text-slate-500 italic">High saturation simulates waterlogging.</span>
+            <span className="text-[8px] text-slate-500 italic">Too much water can damage the crop.</span>
           </div>
         </div>
 
@@ -504,7 +504,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
           <div className="p-2.5 rounded-lg border border-[#eab308]/20 bg-[#eab308]/5 text-[9px] text-[#eab308] leading-relaxed flex gap-1.5 items-start">
             <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
             <p>
-              Adjusting sliders computes predictions locally based on linear SHAP weight margins.
+              This is only a practice tool. The real decision uses your saved readings.
             </p>
           </div>
         </div>

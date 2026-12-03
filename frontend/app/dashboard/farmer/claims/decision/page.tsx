@@ -122,19 +122,19 @@ function DecisionDashboardContent() {
     const payoutStr = payoutAmt ? payoutAmt.toLocaleString("en-IN") : null;
     if (!hasDecision) {
       return {
-        eng: `No automated decision has been recorded for claim #${claimIdParam}. Recorded status: ${decisionData?.status ?? "unknown"}.`,
-        hin: `दावा #${claimIdParam} के लिए अभी कोई स्वचालित निर्णय दर्ज नहीं है। दर्ज स्थिति: ${decisionData?.status ?? "अज्ञात"}।`
+        eng: `We are still checking claim #${claimIdParam}. Current status: ${decisionData?.status ?? "not known yet"}. This page will update on its own.`,
+        hin: `हम अभी दावा #${claimIdParam} की जाँच कर रहे हैं। वर्तमान स्थिति: ${decisionData?.status ?? "अभी पता नहीं"}। यह पृष्ठ अपने आप अपडेट होगा।`
       };
     }
     if (decisionColor === "GREEN") {
       return {
-        eng: `Digital Trust Verification complete. The computed Pasture Health Index shows normal parameters. No major anomalies or vegetation drop detected. No micro-payout is required for this claim cycle.`,
-        hin: `डिजिटल ट्रस्ट सत्यापन पूर्ण। चारागाह स्वास्थ्य सूचकांक सामान्य मापदंडों को दर्शाता है। कोई मुख्य विसंगति या वनस्पति गिरावट दर्ज नहीं की गई है। इस चक्र के लिए कोई माइक्रो-भुगतान आवश्यक नहीं है।`
+        eng: `Your crop looks healthy. The satellite found normal green crop, so no damage payment is needed. This claim will be closed.`,
+        hin: `आपकी फसल स्वस्थ दिख रही है। उपग्रह ने सामान्य हरियाली दिखाई है, इसलिए नुकसान का भुगतान आवश्यक नहीं है। यह दावा बंद कर दिया जाएगा।`
       };
     }
     return {
-      eng: `Automated assessment complete. Crop damage verified based on vegetation index drop threshold and weather correlation. Recommended payout of ₹${payoutStr ?? "calculating..."} has been recorded for review/transfer.`,
-      hin: `स्वचालित मूल्यांकन पूर्ण। वनस्पति सूचकांक में गिरावट और मौसम सहसंबंध के आधार पर फसल नुकसान का सत्यापन किया गया है। ₹${payoutStr ?? "गणना हो रही है..."} का सिफारिशी भुगतान दर्ज किया गया है।`
+      eng: `The satellite found damage to your crop. A payment of ₹${payoutStr ?? "the approved amount"} has been approved and will be sent to your bank account. If you have questions, contact your agriculture officer.`,
+      hin: `उपग्रह ने आपकी फसल में नुकसान पाया है। ₹${payoutStr ?? "स्वीकृत राशि"} का भुगतान स्वीकृत हुआ है और आपके बैंक खाते में भेजा जाएगा। किसी सवाल के लिए अपने कृषि अधिकारी से मिलें।`
     };
   }, [claimIdParam, decisionColor, decisionData, hasDecision]);
 
@@ -227,26 +227,78 @@ function DecisionDashboardContent() {
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
-            <h1 className="text-lg font-bold text-slate-800">Claim #{claimIdParam} Evaluation & AI Decision</h1>
-            <p className="text-xs text-slate-500 mt-0.5">Verified backend assessment and payment status tracking.</p>
+            <h1 className="text-lg font-bold text-slate-800">Claim #{claimIdParam} · What we found</h1>
+            <p className="text-xs text-slate-500 mt-0.5">A simple explanation of your claim and what happens next.</p>
           </div>
         </div>
       </header>
+
+      {/* Plain-language result summary */}
+      <div
+        className={`mb-6 rounded-xl border p-4 flex items-start gap-3 ${
+          decisionColor === "GREEN"
+            ? "bg-emerald-50 border-emerald-200"
+            : decisionColor === "YELLOW"
+            ? "bg-amber-50 border-amber-200"
+            : decisionColor === "RED"
+            ? "bg-red-50 border-red-200"
+            : "bg-slate-50 border-slate-200"
+        }`}
+      >
+        <span
+          className={`mt-1 w-3.5 h-3.5 rounded-full shrink-0 ${
+            decisionColor === "GREEN"
+              ? "bg-emerald-600"
+              : decisionColor === "YELLOW"
+              ? "bg-amber-500"
+              : decisionColor === "RED"
+              ? "bg-red-600"
+              : "bg-slate-400"
+          }`}
+        />
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            {decisionColor === "GREEN"
+              ? "Good news — your crop looks healthy"
+              : decisionColor === "YELLOW"
+              ? "An officer will visit your field"
+              : decisionColor === "RED"
+              ? "Damage found — payment approved"
+              : "Your claim is being checked"}
+          </h2>
+          <p className="text-sm text-slate-700 mt-1 leading-relaxed">
+            {decisionColor === "GREEN"
+              ? "No payment is needed for this claim. Your claim will be closed."
+              : decisionColor === "YELLOW"
+              ? "The readings are not clear enough, so an officer will check the crop in person before deciding."
+              : decisionColor === "RED"
+              ? "Payment will be sent to the bank account linked to your policy. If nothing arrives, contact your agriculture officer."
+              : "We are reading the satellite and weather data now. This page updates automatically."}
+          </p>
+        </div>
+      </div>
 
       {/* Main Content Layout */}
       {decisionData ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Visualizers (Left column, 8 spans) */}
           <div className="lg:col-span-8 flex flex-col gap-6">
-            {hasWebGL && hasDecision ? (
+            {hasWebGL && hasDecision && decisionColor === "YELLOW" ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5">
+                <h3 className="text-sm font-bold text-amber-900">Field visit requested</h3>
+                <p className="text-xs text-amber-800 mt-1 leading-relaxed">
+                  The satellite readings are not clear enough to decide. An officer will visit your field and check the crop. Keep your phone reachable so the officer can contact you.
+                </p>
+              </div>
+            ) : hasWebGL && hasDecision ? (
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
                 <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-[#166534]" />
-                    <span className="text-xs font-bold text-slate-700 uppercase">3D Parametric Status Indicator</span>
+                    <span className="text-xs font-bold text-slate-700 uppercase">Your claim status at a glance</span>
                   </div>
                   <span className="text-[10px] font-mono uppercase bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-bold">
-                    Analysis: {decisionData.analysis_status || "not recorded"}
+                    {decisionData.analysis_status === "completed" ? "Checked" : "Checking"}
                   </span>
                 </div>
                 <div className="h-[250px] relative bg-slate-50">
@@ -265,13 +317,13 @@ function DecisionDashboardContent() {
               </div>
             )}
 
-            {/* Explainability Forest */}
+            {/* Model explainer, folded away so the simple summary stays on top */}
             {hasWebGL && (
-              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
+              <details className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                <summary className="cursor-pointer list-none p-4 flex items-center gap-2">
                   <Tractor className="w-4 h-4 text-[#166534]" />
-                  <span className="text-xs font-bold text-slate-700 uppercase">AI SHAP Feature Analysis</span>
-                </div>
+                  <span className="text-xs font-bold text-slate-700 uppercase">For staff: how the model decided</span>
+                </summary>
                 <div className="h-[300px] relative bg-slate-50">
                   <Explainability3D
                     farmName={decisionData.farm_name || "Farm Parcel"}
@@ -286,7 +338,7 @@ function DecisionDashboardContent() {
                     }}
                   />
                 </div>
-              </div>
+              </details>
             )}
 
             {/* Multi-Signal Evidence Panel */}
@@ -306,16 +358,16 @@ function DecisionDashboardContent() {
             {/* Payment State Display */}
             <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm space-y-3">
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block border-b border-slate-100 pb-2">
-                Payment & Transfer Status
+                Payment
               </span>
               <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500 font-semibold">Payment State:</span>
+                <span className="text-slate-500 font-semibold">Status:</span>
                 <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
                   {paymentStatus || decisionData.status || "not recorded"}
                 </span>
               </div>
               <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500 font-semibold">Recommended Amount:</span>
+                <span className="text-slate-500 font-semibold">Amount:</span>
                 <span className="font-mono font-bold text-slate-900">
                   {payoutAmount === null ? "Not set" : `₹${payoutAmount.toLocaleString("en-IN")}`}
                 </span>
@@ -325,7 +377,7 @@ function DecisionDashboardContent() {
             {/* Written Assessment Card */}
             <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm flex flex-col gap-4">
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Official Assessment</h3>
+                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">In simple words</h3>
                 <div className="flex gap-2 items-center">
                   <button
                     onClick={() => setSpeechLanguage(speechLanguage === "en" ? "hi" : "en")}
