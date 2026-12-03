@@ -58,10 +58,10 @@ def send_farmer_sms(
     if not phone:
         logger.warning("No phone for SMS notification on claim %s", claim_ref)
         return
-    display_name = officer_name or "your officer"
+    display_name = officer_name or None
     if notif_type == "evidence_request":
         text = (
-            f"AgriSense: Your officer {display_name} asked for fresh photos of your field. "
+            f"AgriSense: Your officer asked for fresh photos of your field. "
             f"Please send 2 photos from your phone for {claim_ref}."
         )
     elif notif_type == "claim_approved":
@@ -71,12 +71,12 @@ def send_farmer_sms(
         )
     elif notif_type == "claim_rejected":
         text = (
-            f"AgriSense: Your claim {claim_ref} was not approved. "
+            f"AgriSense: Your claim {claim_ref} was not approved by your officer. "
             f"You can appeal by contacting your agriculture officer."
         )
     elif notif_type == "payout_processed":
         text = (
-            f"AgriSense: Payment for claim {claim_ref} was processed. "
+            f"AgriSense: Payment for claim {claim_ref} was processed by your officer. "
             f"Check your bank account. Contact your officer if money does not arrive."
         )
     else:
