@@ -173,6 +173,17 @@ export default function FarmerDashboard() {
     if (typeof document !== "undefined") document.documentElement.lang = lang === "hi" ? "hi" : "en";
   }, [lang]);
 
+  async function refreshClaims() {
+    try {
+      const claimsRes = await apiFetch("/claims");
+      const claimsList = await claimsRes.json();
+      setClaims(claimsList);
+      const approved = claimsList.filter((c: Claim) => c.status === "approved").length;
+      const active = claimsList.filter((c: Claim) => ["submitted", "under_review"].includes(c.status)).length;
+      setStats((s) => ({ ...s, activeClaims: active, approvedClaims: approved }));
+    } catch {}
+  }
+
   async function fetchInitialData() {
     setLoading(true);
     try {
@@ -373,7 +384,7 @@ export default function FarmerDashboard() {
           </Link>
 
           <div className="flex items-center gap-2">
-            <NotificationBell />
+            <NotificationBell onUnreadFound={refreshClaims} />
             <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold">
               <button
                 onClick={() => setLang("en")}
