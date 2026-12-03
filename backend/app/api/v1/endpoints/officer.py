@@ -121,7 +121,11 @@ async def officer_decision(
     if current_user.role not in ["officer", "admin"]:
         raise HTTPException(403, "Only officers can approve or reject claims")
     
-    result = await db.execute(select(Claim).where(Claim.id == claim_id))
+    result = await db.execute(
+        select(Claim)
+        .options(selectinload(Claim.images))
+        .where(Claim.id == claim_id)
+    )
     claim = result.scalar_one_or_none()
     if not claim:
         raise HTTPException(404, "Claim not found")
@@ -129,6 +133,17 @@ async def officer_decision(
     # Block changing already-decided claims
     if claim.status in [ClaimStatus.approved, ClaimStatus.rejected]:
         raise HTTPException(400, f"Claim already {claim.status}")
+    
+    # Server-side photo gate: approve and reject require at least one verified
+    # farmer photo. request_evidence stays open so the officer can ask the
+    # farmer to send photos without needing one first.
+    if req.action in ("approve", "reject"):
+        verified_images = [img for img in (claim.images or []) if getattr(img, "verified", False)]
+        if not verified_images:
+            raise HTTPException(
+                status_code=422,
+                detail="No verified farmer photo on this claim yet. Ask for fresh photos before approving or rejecting.",
+            )
     
     if req.action == "approve":
         claim.status = ClaimStatus.approved
@@ -176,14 +191,14 @@ async def officer_decision(
     try:
         from app.api.v1.endpoints.notifications import send_farmer_notification
 
-        officer_name = getattr(current_user, "full_name", None) or "your officer"
+        officer_name = getattr(current_user, "full_name", None) or None
         if req.action == "request_evidence":
             await send_farmer_notification(
                 db=db,
                 claim=claim,
                 notif_type="evidence_request",
                 title="Officer asked for fresh photos",
-                message=f"Your officer {officer_name} asked for fresh photos of your field. Please send 2 photos from your phone for claim #CLM-{claim_id}.",
+                message=f"Your officer asked for fresh photos of your field. Please send 2 photos from your phone for claim #CLM-{claim_id}.",
                 officer_name=officer_name,
             )
         elif req.action == "approve":
@@ -192,7 +207,7 @@ async def officer_decision(
                 claim=claim,
                 notif_type="claim_approved",
                 title="Your claim was approved",
-                message=f"Your officer {officer_name} approved your claim #CLM-{claim_id}. Money will be sent to your bank account.",
+                message=f"Your claim #CLM-{claim_id} was approved by your officer. Money will be sent to your bank account.",
                 officer_name=officer_name,
             )
         elif req.action == "reject":
@@ -201,7 +216,7 @@ async def officer_decision(
                 claim=claim,
                 notif_type="claim_rejected",
                 title="Your claim was not approved",
-                message=f"Your officer {officer_name} did not approve your claim #CLM-{claim_id}. You can appeal by contacting your agriculture officer.",
+                message=f"Your claim #CLM-{claim_id} was not approved by your officer. You can appeal by contacting your agriculture officer.",
                 officer_name=officer_name,
             )
     except Exception as notif_err:
@@ -297,7 +312,7 @@ async def mark_payout_processed(
             claim=claim,
             notif_type="payout_processed",
             title="Payment processed",
-            message=f"Your officer {officer_name} processed payment of ₹{payout_amount:,.0f} for claim #CLM-{claim.id}. Check your bank account.",
+            message=f"Your officer processed payment of ₹{payout_amount:,.0f} for claim #CLM-{claim.id}. Check your bank account.",
             officer_name=officer_name,
         )
     except Exception as notif_err:
