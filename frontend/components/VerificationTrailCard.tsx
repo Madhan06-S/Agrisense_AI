@@ -137,10 +137,10 @@ export default function VerificationTrailCard({
           </div>
           <div>
             <h3 className="font-semibold text-sm text-white tracking-wide">
-              Tamper-Evident Decision Ledger
+              Record of this claim
             </h3>
             <p className="text-[11px] text-slate-400">
-              Append-only SHA-256 hash-chained verification trail
+              Every step is saved with a security code, so it cannot be edited later.
             </p>
           </div>
         </div>
@@ -172,7 +172,7 @@ export default function VerificationTrailCard({
             )}
             <div>
               <span className="font-bold">
-                {verification.valid ? "Chain Intact" : "Tamper Warning / Broken Link Detected"}
+                {verification.valid ? "Record is safe" : "Record was changed — contact support"}
               </span>
               <span className="ml-2 text-slate-600 font-mono">
                 ({verification.total_records} Records Verified)
@@ -197,7 +197,7 @@ export default function VerificationTrailCard({
               : "border-transparent hover:text-slate-900"
           }`}
         >
-          Verification Trail ({records.length})
+          Claim record ({records.length})
         </button>
         <button
           onClick={() => setActiveTab("payout")}
@@ -207,7 +207,7 @@ export default function VerificationTrailCard({
               : "border-transparent hover:text-slate-900"
           }`}
         >
-          Payout Flow & Disbursement (test mode)
+          Payment steps
         </button>
       </div>
 

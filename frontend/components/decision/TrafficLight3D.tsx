@@ -157,17 +157,17 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
   const textInfo = useMemo(() => {
     if (decisionColor === "GREEN") {
       return {
-        label: "AUTO-CLOSE: NO DAMAGE",
+        label: "NO DAMAGE FOUND",
         colorClass: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
-        payoutDesc: "Pasture Health Index is normal. De-Risking Status: Claim closed. Your pasture is healthy, so no insurance payout is needed.",
+        payoutDesc: "Your crop readings are normal. This claim is closed and no payment is needed.",
         walletMsg: null
       };
     }
     return {
-      label: "INSTANT MICRO-PAYOUT",
+      label: "PAYMENT APPROVED",
       colorClass: "text-red-500 border-red-500/30 bg-red-500/10",
-      payoutDesc: `Disaster detected via Automated Verification (${payoutAmount > 0 ? `₹${payoutAmount.toLocaleString("en-IN")}` : "calculating..."}). Digital Wallet Transfer initiated within 5 minutes.`,
-      walletMsg: payoutAmount > 0 ? `₹${payoutAmount.toLocaleString("en-IN")} → Digital Wallet` : null
+      payoutDesc: `Damage was confirmed by the satellite check. Payment of ${payoutAmount > 0 ? `₹${payoutAmount.toLocaleString("en-IN")}` : "the approved amount"} is being sent to your bank account.`,
+      walletMsg: payoutAmount > 0 ? `₹${payoutAmount.toLocaleString("en-IN")} → your bank account` : null
     };
   }, [decisionColor, payoutAmount]);
 
@@ -177,8 +177,8 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
       {/* Header */}
       <div className="p-4 border-b border-[#E5EBE3] bg-[#F7F9F5] flex justify-between items-center z-10">
         <div>
-          <h3 className="text-sm font-bold text-[#1B5E20] tracking-wide">Automated Verification</h3>
-          <p className="text-[10px] text-[#5B6B5B] mt-0.5">Pillar 5 Binary De-Risking Status</p>
+          <h3 className="text-sm font-bold text-[#1B5E20] tracking-wide">Claim check</h3>
+          <p className="text-[10px] text-[#5B6B5B] mt-0.5">Where your claim stands right now</p>
         </div>
         <div className={`px-2.5 py-1 rounded-md border text-[9px] font-bold uppercase tracking-wider ${textInfo.colorClass}`}>
           {textInfo.label}
@@ -243,7 +243,7 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
           <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-red-950/80 border border-red-500/30 px-3 py-1.5 rounded-lg text-center pointer-events-none backdrop-blur-md flex gap-2 items-center">
             <Wallet className="w-4 h-4 text-red-400 flex-shrink-0" />
             <div>
-              <span className="text-[10px] text-red-400 font-bold uppercase tracking-wider block">Digital Wallet Transfer</span>
+              <span className="text-[10px] text-red-400 font-bold uppercase tracking-wider block">Payment to your account</span>
               <span className="text-sm font-bold text-white">{textInfo.walletMsg}</span>
             </div>
           </div>
@@ -251,8 +251,8 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
         {/* No payout badge: GREEN state */}
         {decisionColor === "GREEN" && (
           <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-emerald-950/80 border border-emerald-500/30 px-3 py-1.5 rounded-lg text-center pointer-events-none backdrop-blur-md">
-            <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider block">Pasture Health Index</span>
-            <span className="text-sm font-bold text-white">Healthy: No Payout Required</span>
+            <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider block">Crop health</span>
+            <span className="text-sm font-bold text-white">Healthy: no payment needed</span>
           </div>
         )}
       </div>
@@ -261,10 +261,10 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
       <div className="p-3 border-t border-[#E5EBE3] bg-[#F7F9F5] text-[9.5px] text-[#5B6B5B] flex flex-col gap-1">
         <div className="flex items-center gap-1 text-[#1B5E20]">
           <HelpCircle className="w-3.5 h-3.5 text-[#5B6B5B]" />
-          <span>Digital Trust Verification: how was this decided?</span>
+          <span>How was this decided?</span>
         </div>
         <p className="leading-relaxed">
-          {textInfo.payoutDesc} Evidence Trail verified using 47 satellite images (Sentinel-1 SAR + Sentinel-2 NDVI).
+          {textInfo.payoutDesc} The decision uses the satellite readings and the photos saved for this claim.
         </p>
       </div>
 
