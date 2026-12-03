@@ -296,6 +296,21 @@ function DashboardContent() {
     },
   });
 
+  const deleteFarmMutation = useMutation({
+    mutationFn: async (farmId: number) => {
+      const token = localStorage.getItem("access_token");
+      const res = await fetch(`/api/v1/farms/${farmId}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Could not delete farm");
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["farms"] });
+      setViewingFarm(null);
+    },
+  });
+
   const startAgain = () => {
     reset({
       name: "",
@@ -900,6 +915,16 @@ function DashboardContent() {
                   >
                     File a claim
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => deleteFarmMutation.mutate(farm.id, { onSuccess: () => setViewingFarm(null) })}
+                    disabled={deleteFarmMutation.isPending}
+                    className="px-2 py-2 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold rounded-md flex items-center justify-center gap-1 disabled:opacity-40"
+                    title="Delete this farm"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
                 </div>
               </div>
             );
