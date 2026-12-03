@@ -34,10 +34,9 @@ class Settings(BaseSettings):
     # OpenWeatherMap
     OPENWEATHER_API_KEY: Optional[str] = None
 
-    # SMS / OTP delivery (provider abstraction: Fast2SMS and OnlineSMSService)
-    FAST2SMS_API_KEY: Optional[str] = None
+    # SMS / OTP delivery (OnlineSMSService — DLT-compliant, no minimum recharge)
     ONLINESMS_API_KEY: Optional[str] = None
-    SMS_SENDER_ID: Optional[str] = None  # DLT sender ID for OnlineSMSService; required once a sender ID is approved on the account. Leave None to send without a header (provider uses account default).
+    SMS_SENDER_ID: Optional[str] = None  # Approved DLT sender ID (6-char header). Leave None: API returns a clear error.
     # Abuse guards for /auth/send-otp (each send costs real money when the key is set)
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
     OTP_MAX_SENDS_PER_PHONE_PER_DAY: int = 5
