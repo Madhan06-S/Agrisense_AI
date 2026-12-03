@@ -13,6 +13,8 @@ class NotificationType(str, enum.Enum):
     claim_approved = "claim_approved"
     claim_rejected = "claim_rejected"
     payout_processed = "payout_processed"
+    claim_auto_closed = "claim_auto_closed"
+    field_agent_dispatch = "field_agent_dispatch"
     other = "other"
 
 
@@ -31,7 +33,9 @@ class Notification(Base):
     read_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", back_populates="notifications", foreign_keys=[user_id])
-    claim = relationship("Claim", back_populates="notifications", foreign_keys=[claim_id])
+    claim = relationship("Claim", foreign_keys=[claim_id])
+    # These back-populates are optional read-paths; the FK side on Claim is what matters.
+    # Omitted to avoid ambiguous-FK errors with the Claim.side relationships.
 
     def to_dict(self) -> dict:
         return {
@@ -56,21 +60,3 @@ _User.notifications = relationship(
     lazy="select",
     foreign_keys=[Notification.user_id],
 )
-
-
-# Attach back_populates to Claim (defined in models/claim.py).
-# Must be done after Claim is fully defined; safe because claim.py is imported first.
-try:
-    from app.models.claim import Claim as _Claim  # noqa: E402
-    _Claim.notifications = relationship(
-        "Notification",
-        back_populates="claim",
-        cascade="all, delete-orphan",
-        lazy="select",
-        foreign_keys=[Notification.claim_id],
-    )
-except Exception:
-    # Claim may import Notification which imports Claim — break the cycle with a no-op.
-    # The notifications relationship on Claim is optional; the Notification→Claim side
-    # (foreign key + relationship) is what matters for writes.
-    pass

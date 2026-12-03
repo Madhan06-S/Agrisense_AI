@@ -16,20 +16,12 @@ def register_fcm_token(farm_id: int, token: str) -> None:
 
 
 def dispatch_sms_alert(phone: str, text: str) -> bool:
-    """Send an SMS to the farmer's registered phone via Fast2SMS.
+    """Send an SMS to the farmer's registered phone via OnlineSMSService.
 
-    The message text is passed to Fast2SMS verbatim — callers build the wording.
-    If the key is missing or the request fails the call is logged but not raised,
+    The message text is passed verbatim — callers build the wording.
+    If the API key is missing or the request fails the call is logged but not raised,
     so a failed SMS never rolls back the web notification.
     """
-    if not settings.FAST2SMS_API_KEY:
-        logger.warning(
-            "FAST2SMS_API_KEY is not configured. SMS alert not delivered for %s: %s",
-            phone,
-            text[:80],
-        )
-        return False
-
     result = send_notification_sms(phone, text)
     if result.get("delivered"):
         logger.info("SMS alert delivered to %s: %s", phone, text[:80])

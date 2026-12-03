@@ -1,17 +1,52 @@
+from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.decision.engine import evaluate_traffic_light
+from app.decision.engine import evaluate_traffic_light, apply_traffic_light_decision
 from app.models.claim import Claim
 from app.models.farm import Farm
 from app.models.damage_assessment import DamageAssessment
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/decision", tags=["Traffic Light"])
 
 @router.post("/evaluate/{claim_id}")
 async def evaluate_claim(claim_id: int, db: AsyncSession = Depends(get_db)):
     return await evaluate_traffic_light(claim_id, db)
+
+
+class ApplyDecisionRequest(BaseModel):
+    override_signals: Optional[Dict[str, Any]] = None
+    override_fraud_checks: Optional[Dict[str, Any]] = None
+    claim_type_override: Optional[str] = None
+
+@router.post("/apply/{claim_id}")
+async def apply_claim_decision(
+    claim_id: int,
+    req: ApplyDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Run the traffic-light decision and apply the auto-action to the claim:
+    GREEN -> auto-close, YELLOW -> field agent dispatch, RED -> instant payout.
+    Accepts override signals for demo/testing so each path can be forced."""
+    result = await apply_traffic_light_decision(
+        claim_id, db,
+        override_signals=req.override_signals,
+        override_fraud_checks=req.override_fraud_checks,
+        claim_type_override=req.claim_type_override,
+    )
+    claim = (await db.execute(select(Claim).where(Claim.id == claim_id))).scalar_one()
+    return {
+        "light": result["light"],
+        "score": result["score"],
+        "auto_action": result["auto_action"],
+        "new_status": claim.status,
+        "message": result["message"],
+        "sensors": result["ai_evidence"].get("sensors", []),
+        "payout_record_id": claim.payout_record_id,
+        "field_agent_dispatch_id": claim.field_agent_dispatch_id,
+    }
 
 
 @router.get("/claim/{claim_id}")

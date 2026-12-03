@@ -11,6 +11,7 @@ from shapely.geometry import shape, Point
 
 from app.models import Claim, DamageAssessment, Farm, ClaimImage
 from app.models.satellite_data import SatelliteData
+from app.models.claim import PayoutRecord, FieldAgentDispatch, ClaimStatus
 from app.decision.payout import calculate_parametric_payout
 from app.api.v1.endpoints.sensors import get_latest_sensor_reading
 from app.integrations.weather_service import get_farm_weather
@@ -334,17 +335,19 @@ async def _extract_multi_signals(
         )
     }
 
-    # Signal 5: Weather (Open-Meteo 48h) - real fetch only when a centroid exists.
+    # Signal 5: Weather (Open-Meteo 48h + 30-day baseline) - real fetch only when a centroid exists.
     wx_over = override_signals.get("weather", {})
     if wx_over:
         wx_rain = wx_over.get("value", None)
         wx_temp = wx_over.get("air_temp", None)
+        wx_anomaly = wx_over.get("rainfall_anomaly_percent", None)
         wx_prov = wx_over.get("provenance", "live")
         wx_conf = wx_over.get("confidence", 0.95 if wx_prov == "live" else 0.60)
         wx_damage = wx_over.get("indicates_damage", (wx_rain is not None and (wx_rain >= 80.0 or (wx_rain == 0.0 and (wx_temp or 0) >= 39.0))))
     else:
         wx_rain = None
         wx_temp = None
+        wx_anomaly = None
         wx_prov = "unavailable"
         wx_conf = 0.0
         wx_damage = False
@@ -356,6 +359,7 @@ async def _extract_multi_signals(
                     if raw.get("status") == "live" and raw.get("rainfall_48h") is not None:
                         wx_rain = raw["rainfall_48h"]
                         wx_temp = raw.get("temperature")
+                        wx_anomaly = raw.get("rainfall_anomaly_percent")
                         wx_prov = "live"
                         wx_conf = 0.95
                         wx_damage = wx_rain >= 80.0 or (wx_rain == 0.0 and (wx_temp or 0) >= 39.0)
@@ -363,10 +367,12 @@ async def _extract_multi_signals(
                 logger.warning("Weather fetch failed for farm %s: %s", farm_id, e)
 
     weather_signal = {
-        "name": "Weather (Open-Meteo 48h)",
+        "name": "Weather (Open-Meteo 48h + 30d baseline)",
         "signal_key": "weather",
         "value": round(float(wx_rain), 1) if wx_rain is not None else None,
         "unit": "mm 48h rain",
+        "anomaly": round(float(wx_anomaly), 1) if wx_anomaly is not None else None,
+        "anomaly_unit": "% vs 30d avg",
         "confidence": round(float(wx_conf), 2),
         "provenance": wx_prov,
         "indicates_damage": bool(wx_damage),
@@ -662,7 +668,9 @@ async def evaluate_traffic_light(
             )
         ),
         "signals": signals,
-        "fraud_checks": fraud_checks
+        "fraud_checks": fraud_checks,
+        "sensors": [s["name"] for s in signals.values() if s.get("value") is not None],
+        "sensor_count_live": sum(1 for s in signals.values() if s.get("provenance") == "live" and s.get("value") is not None),
     }
 
     return {
@@ -681,19 +689,33 @@ async def evaluate_traffic_light(
             "flood_sar": signals["flood_sar"]["value"],
             "thermal_lst": signals["thermal_lst"]["value"],
             "soil_moisture": signals["soil_moisture"]["value"],
-            "weather": signals["weather"]["value"],
+            "weather_rainfall_mm": signals["weather"]["value"],
+            "weather_anomaly_percent": signals["weather"].get("anomaly"),
             "ground_sensor": signals["ground_sensor"]["value"]
         }
     }
 
 
-async def apply_traffic_light_decision(claim_id: int, db: AsyncSession) -> Dict[str, Any]:
+async def apply_traffic_light_decision(
+    claim_id: int,
+    db: AsyncSession,
+    override_signals: Optional[Dict[str, Any]] = None,
+    override_fraud_checks: Optional[Dict[str, Any]] = None,
+    claim_type_override: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Applies the multi-signal traffic light decision to the Claim DB record:
     - Stores per-signal evidence JSON on claim.ai_evidence
-    - Sets claim.status to closed_no_damage (GREEN), field_visit_required (YELLOW), or approved_pending_sanction (RED)
+    - GREEN  -> status closed_no_damage + auto-close notification to farmer
+    - YELLOW -> status field_visit_required + FieldAgentDispatch record at farm GPS + notification
+    - RED    -> status payout_processed + PayoutRecord (visible payout) + payout_processed notification
     """
-    result = await evaluate_traffic_light(claim_id, db)
+    result = await evaluate_traffic_light(
+        claim_id, db,
+        override_signals=override_signals,
+        override_fraud_checks=override_fraud_checks,
+        claim_type_override=claim_type_override,
+    )
 
     stmt = select(Claim, Farm).join(Farm, Claim.farm_id == Farm.id).where(Claim.id == claim_id)
     res = await db.execute(stmt)
@@ -710,11 +732,13 @@ async def apply_traffic_light_decision(claim_id: int, db: AsyncSession) -> Dict[
     if result["light"] == "green":
         claim.status = "closed_no_damage"
         claim.officer_remarks = f"Auto-closed: {result['message']}"
+        await _create_auto_close_notification(db, claim)
 
     elif result["light"] == "yellow":
         claim.status = "field_visit_required"
         lat, lng = _get_farm_centroid(farm)
         claim.officer_remarks = f"Field visit required ({result['message']}). Dispatched field officer to GPS ({lat}, {lng})."
+        await _create_field_agent_dispatch(db, claim, lat, lng, result)
 
     elif result["light"] == "red":
         insured_val = claim.sum_insured or 50000.0
@@ -727,13 +751,15 @@ async def apply_traffic_light_decision(claim_id: int, db: AsyncSession) -> Dict[
         rec_amount = payout_res.get("payout_amount", insured_val)
         claim.recommended_payout_amount = rec_amount
         claim.payout_amount = rec_amount
-        claim.status = "approved_pending_sanction"
+        claim.status = "payout_processed"
+        await _create_payout_record(db, claim, rec_amount, result)
+        await _create_payout_notification(db, claim)
     await db.commit()
 
     try:
         from app.ledger.chain import append_ledger_entry, compute_evidence_hash
         ev_hash = await compute_evidence_hash(claim.id, db, {"light": result["light"], "score": result["score"]})
-        decision_label = "closed_no_damage" if result["light"] == "green" else ("field_visit_required" if result["light"] == "yellow" else "approved")
+        decision_label = "closed_no_damage" if result["light"] == "green" else ("field_visit_required" if result["light"] == "yellow" else "payout_processed")
         await append_ledger_entry(
             db=db,
             claim_id=claim.id,
@@ -743,11 +769,114 @@ async def apply_traffic_light_decision(claim_id: int, db: AsyncSession) -> Dict[
                 "light": result["light"],
                 "score": result["score"],
                 "confidence": result["confidence"],
-                "message": result["message"]
+                "message": result["message"],
+                "auto_action": result["auto_action"],
             }
         )
     except Exception as ledger_err:
         logger.warning(f"Ledger entry error in apply_traffic_light_decision: {ledger_err}")
 
     return result
+
+
+# ------------------------------------------------------------------ auto-action helpers
+
+
+async def _create_auto_close_notification(db: AsyncSession, claim: Claim) -> None:
+    """GREEN: notify the farmer that the claim was auto-closed with no damage."""
+    from app.api.v1.endpoints.notifications import create_notification, NotificationType
+    try:
+        await create_notification(
+            db=db,
+            user_id=claim.farmer_id,
+            title="Your claim was auto-closed",
+            message=(
+                f"AgriSense: Your claim #{claim.id} for {claim.farm.name if claim.farm else 'your farm'} "
+                f"was auto-closed by satellite analysis. No damage was detected — no payout is due."
+            ),
+            notif_type=NotificationType.claim_auto_closed,
+            action_url=f"/dashboard/farmer/claims/decision?claim_id={claim.id}",
+            claim_id=claim.id,
+        )
+        logger.info("Auto-close notification sent for claim %s to farmer %s", claim.id, claim.farmer_id)
+    except Exception as e:
+        logger.warning("Auto-close notification failed for claim %s: %s", claim.id, e)
+
+
+async def _create_field_agent_dispatch(db: AsyncSession, claim: Claim, lat: Optional[float], lng: Optional[float], result: Dict) -> None:
+    """YELLOW: create a FieldAgentDispatch record at the farm's GPS and notify the farmer."""
+    from app.api.v1.endpoints.notifications import create_notification, NotificationType
+    try:
+        dispatch = FieldAgentDispatch(
+            claim_id=claim.id,
+            agent_name=f"Cooperative Agent {claim.id:03d}",
+            agent_phone="9876500000",
+            latitude=lat,
+            longitude=lng,
+            status="dispatched",
+            notes=f"Routed from traffic-light decision: {result['message']}",
+        )
+        db.add(dispatch)
+        await db.flush()  # populate dispatch.id
+        claim.field_agent_dispatch_id = dispatch.id  # denormalized link (no FK; the relationship is owned by FieldAgentDispatch.claim_id)
+        # Refresh so the relationship is populated correctly.
+
+        await create_notification(
+            db=db,
+            user_id=claim.farmer_id,
+            title="A field agent is on the way",
+            message=(
+                f"AgriSense: Your claim #{claim.id} needs a field check. "
+                f"A cooperative agent is being sent to your farm at GPS ({lat}, {lng}). "
+                f"Please be available for the visit."
+            ),
+            notif_type=NotificationType.field_agent_dispatch,
+            action_url=f"/dashboard/farmer/claims/decision?claim_id={claim.id}",
+            claim_id=claim.id,
+        )
+        logger.info("Field agent dispatch created for claim %s at GPS (%s, %s)", claim.id, lat, lng)
+    except Exception as e:
+        logger.warning("Field agent dispatch failed for claim %s: %s", claim.id, e)
+
+
+async def _create_payout_record(db: AsyncSession, claim: Claim, amount: float, result: Dict) -> None:
+    """RED: create a visible PayoutRecord so the payout is shown in the UI and audit trail."""
+    import uuid
+    try:
+        record = PayoutRecord(
+            claim_id=claim.id,
+            transaction_id=f"PAY-{uuid.uuid4().hex[:10].upper()}",
+            amount_inr=amount,
+            status="dispatched",
+            trigger_source="traffic_light_red",
+        )
+        db.add(record)
+        await db.flush()  # populate record.id
+        claim.payout_record_id = record.id  # denormalized link (no FK; the relationship is owned by PayoutRecord.claim_id)
+        logger.info("PayoutRecord created for claim %s: ₹%s, txn %s", claim.id, amount, record.transaction_id)
+    except Exception as e:
+        logger.warning("PayoutRecord creation failed for claim %s: %s", claim.id, e)
+
+
+async def _create_payout_notification(db: AsyncSession, claim: Claim) -> None:
+    """RED: notify the farmer that an instant micro-payout was triggered, with the amount loaded from the claim."""
+    from app.api.v1.endpoints.notifications import create_notification, NotificationType
+    try:
+        amount = claim.payout_amount or claim.recommended_payout_amount or 0.0
+        await create_notification(
+            db=db,
+            user_id=claim.farmer_id,
+            title="Instant payout triggered",
+            message=(
+                f"AgriSense: Satellite analysis detected severe damage on your farm. "
+                f"An instant micro-payout of ₹{amount:,.0f} has been dispatched for claim #{claim.id}. "
+                f"Check your bank account. Contact your officer if the money does not arrive."
+            ),
+            notif_type=NotificationType.payout_processed,
+            action_url=f"/dashboard/farmer/claims/decision?claim_id={claim.id}",
+            claim_id=claim.id,
+        )
+        logger.info("Payout notification sent for claim %s to farmer %s (₹%s)", claim.id, claim.farmer_id, amount)
+    except Exception as e:
+        logger.warning("Payout notification failed for claim %s: %s", claim.id, e)
 

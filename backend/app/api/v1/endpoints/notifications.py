@@ -119,6 +119,16 @@ async def _send_sms_for_notification(db: AsyncSession, notif: Notification) -> N
             f"AgriSense: Your officer processed payment of ₹{amount:,.0f} for {claim_ref}. "
             f"Check your bank account. Contact your officer if money does not arrive."
         )
+    elif notif.type == NotificationType.claim_auto_closed:
+        text = (
+            f"AgriSense: Your claim {claim_ref} was auto-closed by satellite analysis. "
+            f"No damage was detected — no payout is due. Open the app for details."
+        )
+    elif notif.type == NotificationType.field_agent_dispatch:
+        text = (
+            f"AgriSense: A field agent is being sent to your farm for claim {claim_ref}. "
+            f"Please be available for the visit. Open the app for GPS details."
+        )
     else:
         text = f"AgriSense: Update on your claim {claim_ref}. Open the app to read."
 
