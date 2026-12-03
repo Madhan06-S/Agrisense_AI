@@ -51,6 +51,7 @@ interface SatelliteData {
   ndvi_mean?: number;
   acquisition_date?: string;
   source?: string;
+  provenance?: string;
 }
 
 interface WeatherData {
@@ -344,7 +345,9 @@ export default function FarmerDashboard() {
       ? {
           bg: "from-slate-600 to-slate-700",
           title: "We have not checked this farm yet",
-          body: "Add your farm land so the satellite can look at it. Then you will see here if your crop is healthy.",
+          body: satelliteData?.provenance === "unavailable"
+            ? "We could not get a satellite reading for this farm yet. Tap Refresh to try again, or draw the farm boundary if it has not been registered."
+            : "We have not checked this farm yet. Add your farm land so the satellite can look at it. Then you will see here if your crop is healthy.",
           icon: <HelpCircle className="w-10 h-10" />,
         }
       : isHealthy
@@ -360,6 +363,8 @@ export default function FarmerDashboard() {
           body: "The satellite sees less green crop than normal. You can tell us now and an officer will check your field.",
           icon: <AlertTriangle className="w-10 h-10" />,
         };
+
+  const heroRefreshDisabled = farmRiskLoading || (ndviVal !== null && satelliteData?.provenance !== "unavailable");
 
   if (loading) {
     return (
@@ -426,8 +431,8 @@ export default function FarmerDashboard() {
             </span>
             <button
               onClick={() => selectedFarmId && fetchFarmRiskSummary(selectedFarmId)}
-              disabled={farmRiskLoading}
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 grid place-items-center"
+              disabled={heroRefreshDisabled}
+              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 grid place-items-center disabled:opacity-30"
               aria-label="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${farmRiskLoading ? "animate-spin" : ""}`} />
@@ -570,6 +575,23 @@ export default function FarmerDashboard() {
             </Link>
           </div>
         </section>
+
+        {/* FARM MANAGEMENT */}
+        <section className="space-y-3">
+          <StepHeading n={3} title="Your farms" hint="Register new farms and manage the ones you have." />
+
+          <div className="flex gap-2">
+            <Link
+              href="/dashboard/farmer/farms"
+              className="flex-1 rounded-xl bg-[#15803d] hover:bg-[#136f35] px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/10 transition-colors flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              Add or manage farms
+            </Link>
+          </div>
+        </section>
+
+        <hr className="border-[#E4E9DF]" />
 
         {/* STEP 3: CLAIMS AS CARDS */}
         <section className="space-y-3">
