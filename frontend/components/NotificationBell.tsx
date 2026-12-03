@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Link2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
@@ -18,6 +19,7 @@ export default function NotificationBell({
 }: {
   onUnreadFound?: () => void;
 } = {}) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
   const [unread, setUnread] = useState(0);
@@ -94,7 +96,7 @@ export default function NotificationBell({
             items.map((n) => (
               <button
                 key={n.id}
-                onClick={() => markRead(n.id)}
+                onClick={() => { markRead(n.id); if (n.action_url) router.push(n.action_url); }}
                 className={`w-full text-left p-3 border-b border-slate-100 hover:bg-slate-50 ${n.is_read ? "opacity-60" : ""}`}
               >
                 <p className="text-xs font-bold text-slate-900">{n.title}</p>
