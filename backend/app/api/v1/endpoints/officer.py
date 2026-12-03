@@ -189,7 +189,10 @@ async def officer_decision(
     
     # Notify the farmer on the dashboard bell and on their registered phone.
     try:
-        from app.api.v1.endpoints.notifications import create_notification, NotificationType
+        from app.api.v1.endpoints.notifications import (
+            create_notification,
+            NotificationType,
+        )
 
         if req.action == "request_evidence":
             await create_notification(
@@ -306,7 +309,11 @@ async def mark_payout_processed(
 
     # Notify the farmer that payment was processed.
     try:
-        from app.api.v1.endpoints.notifications import create_notification, NotificationType
+        from app.api.v1.endpoints.notifications import (
+            create_notification,
+            NotificationType,
+        )
+
         payout_amount = claim.payout_amount
         await create_notification(
             db=db,

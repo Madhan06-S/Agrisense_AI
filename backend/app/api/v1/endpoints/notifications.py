@@ -85,6 +85,19 @@ async def _send_sms_for_notification(db: AsyncSession, notif: Notification) -> N
         logger.warning("No phone for SMS notification on claim %s", claim_ref)
         return
 
+    # Payout notifications need the actual amount; load it from the DB so we do
+    # not depend on the caller having refreshed the claim object first.
+    payout_amount: float | None = None
+    if notif.type == NotificationType.payout_processed and notif.claim_id:
+        try:
+            from app.models.claim import Claim
+            claim_res = await db.execute(
+                select(Claim.payout_amount).where(Claim.id == notif.claim_id)
+            )
+            payout_amount = claim_res.scalar() or None
+        except Exception as load_err:
+            logger.warning("Could not load payout amount for claim %s: %s", claim_ref, load_err)
+
     if notif.type == NotificationType.evidence_request:
         text = (
             f"AgriSense: Your officer asked for fresh photos of your field. "
@@ -93,7 +106,7 @@ async def _send_sms_for_notification(db: AsyncSession, notif: Notification) -> N
     elif notif.type == NotificationType.claim_approved:
         text = (
             f"AgriSense: Your claim {claim_ref} was approved by your officer. "
-            f"Money will be sent to your bank account. Contact your officer for details."
+            f"Check your bank account for the money."
         )
     elif notif.type == NotificationType.claim_rejected:
         text = (
@@ -101,8 +114,9 @@ async def _send_sms_for_notification(db: AsyncSession, notif: Notification) -> N
             f"You can appeal by contacting your agriculture officer."
         )
     elif notif.type == NotificationType.payout_processed:
+        amount = payout_amount if payout_amount is not None else 0
         text = (
-            f"AgriSense: Payment for claim {claim_ref} was processed by your officer. "
+            f"AgriSense: Your officer processed payment of ₹{amount:,.0f} for {claim_ref}. "
             f"Check your bank account. Contact your officer if money does not arrive."
         )
     else:
@@ -110,10 +124,18 @@ async def _send_sms_for_notification(db: AsyncSession, notif: Notification) -> N
 
     try:
         from app.copilot.delivery import dispatch_sms_alert
-        dispatch_sms_alert(phone, text)
-        logger.info("SMS notification sent to %s for %s (%s)", phone, claim_ref, notif.type.value)
+
+        if dispatch_sms_alert(phone, text):
+            logger.info("SMS notification delivered to %s for %s (%s)", phone, claim_ref, notif.type.value)
+        else:
+            logger.warning(
+                "SMS notification not delivered to %s for %s (%s) — skipping",
+                phone,
+                claim_ref,
+                notif.type.value,
+            )
     except Exception as sms_err:
-        logger.warning("SMS dispatch failed for %s: %s", phone, sms_err)
+        logger.warning("SMS dispatch error for %s: %s", phone, sms_err)
 
 
 @router.get("/")
