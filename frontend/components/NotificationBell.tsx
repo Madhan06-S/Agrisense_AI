@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, CheckCheck, Link2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 interface Notif {
   id: string;
   title: string;
   message: string;
+  type?: string;
   is_read: boolean;
   action_url?: string;
 }
@@ -44,6 +45,14 @@ export default function NotificationBell() {
     } catch {}
   }
 
+  async function markAllRead() {
+    try {
+      await apiFetch("/notifications/read-all", { method: "POST" });
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setUnread(0);
+    } catch {}
+  }
+
   return (
     <div className="relative">
       <button
@@ -60,7 +69,19 @@ export default function NotificationBell() {
       </button>
       {open && (
         <div className="absolute right-0 top-8 w-80 max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-50">
-          <div className="p-3 border-b border-slate-200 text-xs font-bold text-slate-700">Notifications</div>
+          <div className="flex items-center justify-between p-3 border-b border-slate-200">
+            <span className="text-xs font-bold text-slate-700">Notifications</span>
+            {unread > 0 && (
+              <button
+                onClick={markAllRead}
+                className="flex items-center gap-1 text-[10px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline"
+              >
+                <CheckCheck className="w-3 h-3" />
+                Mark all read
+              </button>
+            )
+            }
+          </div>
           {items.length === 0 ? (
             <div className="p-4 text-xs text-slate-500">No notifications yet.</div>
           ) : (
@@ -72,6 +93,9 @@ export default function NotificationBell() {
               >
                 <p className="text-xs font-bold text-slate-900">{n.title}</p>
                 <p className="text-xs text-slate-600 mt-0.5">{n.message}</p>
+                {n.action_url && (
+                  <Link2 className="w-3 h-3 text-slate-400 mt-1.5 inline-flex align-middle" />
+                )}
               </button>
             ))
           )}

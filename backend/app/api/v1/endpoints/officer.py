@@ -172,6 +172,41 @@ async def officer_decision(
     except Exception as le_err:
         print(f"Ledger note: {le_err}")
     
+    # Notify the farmer on the dashboard bell and on their registered phone.
+    try:
+        from app.api.v1.endpoints.notifications import send_farmer_notification
+
+        officer_name = getattr(current_user, "full_name", None) or "your officer"
+        if req.action == "request_evidence":
+            await send_farmer_notification(
+                db=db,
+                claim=claim,
+                notif_type="evidence_request",
+                title="Officer asked for fresh photos",
+                message=f"Your officer {officer_name} asked for fresh photos of your field. Please send 2 photos from your phone for claim #CLM-{claim_id}.",
+                officer_name=officer_name,
+            )
+        elif req.action == "approve":
+            await send_farmer_notification(
+                db=db,
+                claim=claim,
+                notif_type="claim_approved",
+                title="Your claim was approved",
+                message=f"Your officer {officer_name} approved your claim #CLM-{claim_id}. Money will be sent to your bank account.",
+                officer_name=officer_name,
+            )
+        elif req.action == "reject":
+            await send_farmer_notification(
+                db=db,
+                claim=claim,
+                notif_type="claim_rejected",
+                title="Your claim was not approved",
+                message=f"Your officer {officer_name} did not approve your claim #CLM-{claim_id}. You can appeal by contacting your agriculture officer.",
+                officer_name=officer_name,
+            )
+    except Exception as notif_err:
+        logger.warning("Farmer notification failed for claim %s: %s", claim_id, notif_err)
+
     # If approved, generate PFMS sanction order
     if req.action == "approve":
         try:
@@ -252,7 +287,22 @@ async def mark_payout_processed(
     except Exception as le_err:
         print(f"Ledger note: {le_err}")
 
-    
+    # Notify the farmer that payment was processed.
+    try:
+        from app.api.v1.endpoints.notifications import send_farmer_notification
+        officer_name = getattr(current_user, "full_name", None) or "your officer"
+        payout_amount = claim.payout_amount
+        await send_farmer_notification(
+            db=db,
+            claim=claim,
+            notif_type="payout_processed",
+            title="Payment processed",
+            message=f"Your officer {officer_name} processed payment of ₹{payout_amount:,.0f} for claim #CLM-{claim.id}. Check your bank account.",
+            officer_name=officer_name,
+        )
+    except Exception as notif_err:
+        logger.warning("Farmer payout notification failed for claim %s: %s", claim.id, notif_err)
+
     return {
         "success": True,
         "message": "Payout processed successfully",
