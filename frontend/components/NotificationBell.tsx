@@ -13,7 +13,11 @@ interface Notif {
   action_url?: string;
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({
+  onUnreadFound,
+}: {
+  onUnreadFound?: () => void;
+} = {}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
   const [unread, setUnread] = useState(0);
@@ -27,7 +31,9 @@ export default function NotificationBell() {
     try {
       const res = await apiFetch("/notifications/unread-count");
       const data = await res.json();
-      setUnread(data?.unread_count ?? 0);
+      const count = data?.unread_count ?? 0;
+      setUnread(count);
+      if (count > 0 && onUnreadFound) onUnreadFound();
     } catch {}
   }
 
