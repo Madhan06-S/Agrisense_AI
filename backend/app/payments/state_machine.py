@@ -6,41 +6,53 @@ import logging
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
+from cryptography.fernet import Fernet, InvalidToken
 
 from app.core.config import DEFAULT_UPI_WEBHOOK_SECRET, settings
 from app.core.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
-# Encryption helpers for bank details
-try:
-    from cryptography.fernet import Fernet
-    _FERNET_KEY = Fernet.generate_key()
-    _CIPHER = Fernet(_FERNET_KEY)
-    HAS_FERNET = True
-except ImportError:
-    logger.warning("cryptography package not available. Falling back to XOR-based Base64 obfuscation.")
-    HAS_FERNET = False
+def _bank_details_cipher() -> Fernet:
+    """Fernet cipher for bank details, keyed from configuration.
+
+    Stored details must stay readable across restarts, so the key comes from
+    ``BANK_DETAILS_ENCRYPTION_KEY``. Production refuses to encrypt without it
+    rather than inventing a key that is lost on the next boot; development
+    derives a stable key from ``SECRET_KEY`` so local records survive restarts.
+    """
+    configured = settings.BANK_DETAILS_ENCRYPTION_KEY
+    if configured:
+        try:
+            return Fernet(configured.encode())
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(
+                "BANK_DETAILS_ENCRYPTION_KEY is not a valid Fernet key "
+                "(expected url-safe base64 of 32 bytes)."
+            ) from exc
+
+    if settings.ENVIRONMENT.lower() == "production":
+        raise RuntimeError(
+            "BANK_DETAILS_ENCRYPTION_KEY must be set in production; refusing to "
+            "encrypt bank details with a derived development key."
+        )
+
+    derived = hashlib.sha256(f"agrisense-bank-details:{settings.SECRET_KEY}".encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(derived))
 
 def encrypt_bank_details(account_number: str, ifsc: str) -> str:
-    """Encrypts bank details using AES-256 (or Base64 XOR fallback)."""
-    raw_str = f"{account_number}:{ifsc}"
-    if HAS_FERNET:
-        return _CIPHER.encrypt(raw_str.encode()).decode()
-    else:
-        xor_key = 42
-        xored = bytearray(c ^ xor_key for c in raw_str.encode())
-        return base64.b64encode(xored).decode()
+    """Encrypts bank details with Fernet (AES-128-CBC + HMAC-SHA256)."""
+    return _bank_details_cipher().encrypt(f"{account_number}:{ifsc}".encode()).decode()
 
 def decrypt_bank_details(encrypted_data: str) -> str:
-    """Decrypts bank details."""
-    if HAS_FERNET:
-        return _CIPHER.decrypt(encrypted_data.encode()).decode()
-    else:
-        decoded = base64.b64decode(encrypted_data)
-        xor_key = 42
-        raw = bytearray(c ^ xor_key for c in decoded)
-        return raw.decode()
+    """Decrypts bank details, failing loudly when the key cannot read them."""
+    try:
+        return _bank_details_cipher().decrypt(encrypted_data.encode()).decode()
+    except InvalidToken as exc:
+        raise ValueError(
+            "Bank details cannot be decrypted with the configured key; "
+            "the record was encrypted with a different key."
+        ) from exc
 
 def generate_digital_signature(claim_id: int, amount: float, recipient: str) -> str:
     """Generates a secure HMAC-SHA256 signature for verification."""

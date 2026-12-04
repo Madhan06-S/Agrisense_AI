@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     
     # Payments & Webhooks
     UPI_WEBHOOK_SECRET: str = DEFAULT_UPI_WEBHOOK_SECRET
+    # Fernet key encrypting bank details at rest; must stay stable across restarts.
+    BANK_DETAILS_ENCRYPTION_KEY: Optional[str] = None
     ALERT_WEBHOOK_URL: Optional[str] = None
     DEV_RESET_SECRET: Optional[str] = None
     

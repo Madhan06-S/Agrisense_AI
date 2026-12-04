@@ -41,6 +41,30 @@ def test_pm_kisan_verification():
     assert not res_fake["verified"]
     assert res_fake["error"] == "BENEFICIARY_NOT_FOUND"
 
+def test_bank_details_stay_decryptable_with_a_configured_key(monkeypatch):
+    from cryptography.fernet import Fernet
+
+    key = Fernet.generate_key().decode()
+    monkeypatch.setattr(settings, "BANK_DETAILS_ENCRYPTION_KEY", key)
+
+    encrypted = encrypt_bank_details("1234567890", "SBIN0001234")
+    # The cipher is rebuilt from config on every call: the same key still reads
+    # the record, so nothing depends on a key generated in this process.
+    assert decrypt_bank_details(encrypted) == "1234567890:SBIN0001234"
+
+    monkeypatch.setattr(settings, "BANK_DETAILS_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    with pytest.raises(ValueError):
+        decrypt_bank_details(encrypted)
+
+
+def test_production_refuses_to_encrypt_without_a_configured_key(monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "BANK_DETAILS_ENCRYPTION_KEY", None)
+
+    with pytest.raises(RuntimeError):
+        encrypt_bank_details("1234567890", "SBIN0001234")
+
+
 def test_payment_encryption_state_machine_and_idempotency():
     # Test details encryption
     enc = encrypt_bank_details("1234567890", "SBIN0001234")
