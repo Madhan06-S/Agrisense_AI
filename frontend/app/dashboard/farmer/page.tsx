@@ -137,7 +137,9 @@ export default function FarmerDashboard() {
   // Live farm risk data states
   const [satelliteData, setSatelliteData] = useState<SatelliteData | null>(null);
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
-  const [recommendation, setRecommendation] = useState<string>("");
+  const [recommendation, setRecommendation] = useState<string>(
+    "Add your farm land so we can check it from the sky, then we will tell you what to do next."
+  );
   const [satStatus, setSatStatus] = useState<{ source: string; last_live_fetch: string | null }>({
     source: "archive_fallback",
     last_live_fetch: null,
@@ -148,13 +150,6 @@ export default function FarmerDashboard() {
   const [smsModal, setSmsModal] = useState<{ open: boolean; message: string; mobile: string; channel: string } | null>(
     null
   );
-
-  const [stats, setStats] = useState({
-    totalFarms: 0,
-    activeClaims: 0,
-    approvedClaims: 0,
-    pendingPayout: 0,
-  });
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -179,9 +174,6 @@ export default function FarmerDashboard() {
       const claimsRes = await apiFetch("/claims");
       const claimsList = await claimsRes.json();
       setClaims(claimsList);
-      const approved = claimsList.filter((c: Claim) => c.status === "approved").length;
-      const active = claimsList.filter((c: Claim) => ["submitted", "under_review"].includes(c.status)).length;
-      setStats((s) => ({ ...s, activeClaims: active, approvedClaims: approved }));
     } catch {}
   }
 
@@ -203,16 +195,6 @@ export default function FarmerDashboard() {
         claimsList = await claimsRes.json();
       } catch (err) {}
       setClaims(claimsList);
-
-      const approved = claimsList.filter((c: Claim) => c.status === "approved").length;
-      const active = claimsList.filter((c: Claim) => ["submitted", "under_review"].includes(c.status)).length;
-
-      setStats({
-        totalFarms: farmsList.length,
-        activeClaims: active,
-        approvedClaims: approved,
-        pendingPayout: 0,
-      });
 
       if (farmsList.length > 0) {
         const firstFarmId = farmsList[0].id;
@@ -377,7 +359,7 @@ export default function FarmerDashboard() {
   return (
     <div className="min-h-screen bg-[#F5F7F2] text-slate-900 font-sans flex flex-col justify-between">
       {/* Header */}
-      <header className="bg-white border-b border-[#E4E9DF] sticky top-0 z-30">
+      <header className="bg-white/90 backdrop-blur-md border-b border-[#E6EAE1] sticky top-0 z-30">
         <div className="max-w-3xl mx-auto px-4 py-3 flex justify-between items-center gap-3">
           <Link href="/" className="flex items-center gap-2 shrink-0">
             <span className="w-8 h-8 rounded-xl bg-[#15803d] grid place-items-center">
@@ -422,9 +404,9 @@ export default function FarmerDashboard() {
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-5 flex-1 w-full space-y-7 pb-16">
+      <main className="mx-auto w-full max-w-3xl lg:max-w-6xl px-4 py-6 flex-1 space-y-8 pb-10 sm:pb-16">
         {/* HERO: the one thing a farmer must understand */}
-        <section className={`rounded-3xl bg-gradient-to-br ${hero.bg} text-white p-6 shadow-2xl shadow-emerald-900/25 ring-1 ring-white/10`}>
+        <section className={`rounded-[28px] bg-gradient-to-br ${hero.bg} text-white p-6 sm:p-7 shadow-[0_28px_60px_-28px_rgba(6,46,26,0.65)] ring-1 ring-inset ring-white/15`}>
           <div className="flex items-center justify-between gap-3">
             <span className="text-[11px] font-bold uppercase tracking-wider text-white/75">
               How your farm looks today
@@ -501,6 +483,8 @@ export default function FarmerDashboard() {
           <ChevronRight className="w-5 h-5 text-emerald-100" />
         </Link>
 
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="space-y-8 lg:col-span-7">
         {/* STEP 1: THREE PLAIN ANSWERS */}
         <section className="space-y-3">
           <StepHeading n={1} title="Three simple answers" hint="No numbers to work out. Just read the answer." />
@@ -599,11 +583,12 @@ export default function FarmerDashboard() {
           </div>
         </section>
 
-        <hr className="border-[#E4E9DF]" />
+          </div>
 
+          <div className="space-y-6 lg:col-span-5">
         {/* STEP 3: CLAIMS AS CARDS */}
         <section className="space-y-3">
-          <StepHeading n={3} title="Your claims" hint="Where each claim is right now." />
+          <StepHeading n={4} title="Your claims" hint="Where each claim is right now." />
 
           {claims.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-2">
@@ -622,7 +607,7 @@ export default function FarmerDashboard() {
                   <Link
                     key={claim.id}
                     href={`/dashboard/farmer/claims/decision?claim_id=${claim.id}`}
-                    className="block premium-card p-4 hover:border-emerald-300 transition-colors"
+                    className="block premium-card premium-card-lift p-4 hover:border-emerald-300 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-[11px] font-bold text-slate-400">Claim #CLM-{claim.id}</span>
@@ -721,6 +706,8 @@ export default function FarmerDashboard() {
             </div>
           </div>
         </details>
+          </div>
+        </div>
       </main>
 
       {/* SMS Modal Dialog */}
@@ -757,7 +744,7 @@ export default function FarmerDashboard() {
 function StepHeading({ n, title, hint }: { n: number; title: string; hint: string }) {
   return (
     <div className="flex items-start gap-3">
-      <span className="shrink-0 w-7 h-7 rounded-full bg-[#15803d] text-white text-xs font-bold grid place-items-center mt-0.5">
+      <span className="shrink-0 w-7 h-7 rounded-full bg-gradient-to-br from-[#1a9b4b] to-[#146c37] text-white text-xs font-bold grid place-items-center mt-0.5 shadow-[0_4px_10px_-4px_rgba(6,46,26,0.6)] ring-1 ring-white/25">
         {n}
       </span>
       <div>
@@ -783,10 +770,10 @@ function AnswerCard({
 }) {
   const t = TONE_STYLES[tone];
   return (
-    <div className={`rounded-2xl border p-4 ${t.card}`}>
+    <div className={`rounded-2xl border p-4 shadow-[0_1px_2px_rgba(20,32,22,0.05)] ${t.card}`}>
       <div className={`inline-flex items-center justify-center w-9 h-9 rounded-full ${t.pill}`}>{icon}</div>
-      <p className="mt-3 text-xs font-semibold text-slate-500">{question}</p>
-      <p className={`mt-0.5 text-lg font-extrabold leading-tight ${t.text}`}>{answer}</p>
+      <p className="mt-3.5 text-xs font-semibold text-slate-500">{question}</p>
+      <p className={`mt-1 text-xl font-extrabold leading-tight tracking-tight ${t.text}`}>{answer}</p>
       <p className="mt-1 text-xs text-slate-500 leading-snug">{detail}</p>
     </div>
   );

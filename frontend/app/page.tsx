@@ -98,7 +98,7 @@ export default function HomePage() {
       </header>
 
       {/* 3. NEW HERO SECTION (left-aligned, single column on mobile) */}
-      <section id="hero" className="bg-white py-10 sm:py-14 md:py-16 px-4 sm:px-6 md:px-14 border-b border-slate-200/80">
+      <section id="hero" className="bg-white py-12 sm:py-16 md:py-20 px-4 sm:px-6 md:px-14 border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto space-y-10">
           
           {/* Main Hero Content Block */}
@@ -186,7 +186,7 @@ export default function HomePage() {
 
             {/* Right Column: the three states the engine can return */}
             <div className="lg:col-span-5 w-full">
-              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+              <div className="surface overflow-hidden">
                 <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 space-y-1">
                   <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-slate-500">
                     Decision states
@@ -245,7 +245,7 @@ export default function HomePage() {
 
 
       {/* 5. Feature Stack Section */}
-      <section id="features" className="py-16 sm:py-20 px-4 sm:px-6 md:px-14 bg-[#F7F9F5] border-b border-slate-200/80">
+      <section id="features" className="py-20 sm:py-24 px-4 sm:px-6 md:px-14 bg-[#F7F9F5] border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto space-y-12">
           
           <div className="space-y-2">
@@ -257,7 +257,7 @@ export default function HomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-3 shadow-2xs">
+            <div className="surface p-6 space-y-3.5">
               <div className="w-10 h-10 rounded-xl bg-emerald-100 text-[#15803d] flex items-center justify-center font-bold">
                 <Satellite className="w-5 h-5" />
               </div>
@@ -267,7 +267,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-3 shadow-2xs">
+            <div className="surface p-6 space-y-3.5">
               <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center font-bold">
                 <Shield className="w-5 h-5" />
               </div>
@@ -277,7 +277,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-3 shadow-2xs">
+            <div className="surface p-6 space-y-3.5">
               <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
                 <Lock className="w-5 h-5" />
               </div>
@@ -287,7 +287,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-3 shadow-2xs">
+            <div className="surface p-6 space-y-3.5">
               <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold">
                 <MessageSquare className="w-5 h-5" />
               </div>
@@ -302,7 +302,7 @@ export default function HomePage() {
       </section>
 
       {/* 6. Portals Selection */}
-      <section id="portals" className="py-16 sm:py-20 px-4 sm:px-6 md:px-14 bg-white border-b border-slate-200/80">
+      <section id="portals" className="py-20 sm:py-24 px-4 sm:px-6 md:px-14 bg-white border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto space-y-10">
           
           <div className="space-y-2 text-center max-w-xl mx-auto">
@@ -312,7 +312,7 @@ export default function HomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
             
-            <div className="bg-[#F7F9F5] border border-slate-200/80 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xs flex flex-col justify-between">
+            <div className="surface p-6 sm:p-8 space-y-6 flex flex-col justify-between">
               <div className="space-y-3">
                 <span className="text-xs font-mono text-emerald-800 font-bold uppercase tracking-widest">Role 01 · Farmer</span>
                 <h3 className="text-xl font-bold text-slate-900">Farmer & Pastoralist Login</h3>
@@ -331,7 +331,7 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="bg-[#F7F9F5] border border-slate-200/80 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xs flex flex-col justify-between">
+            <div className="surface p-6 sm:p-8 space-y-6 flex flex-col justify-between">
               <div className="space-y-3">
                 <span className="text-xs font-mono text-slate-500 font-bold uppercase tracking-widest">Role 02 · Agriculture Officer</span>
                 <h3 className="text-xl font-bold text-slate-900">Agriculture Officer Login</h3>

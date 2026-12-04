@@ -7,7 +7,7 @@ from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 
-from app.core.config import settings
+from app.core.config import DEFAULT_UPI_WEBHOOK_SECRET, settings
 from app.core.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
@@ -48,11 +48,22 @@ def generate_digital_signature(claim_id: int, amount: float, recipient: str) -> 
     msg = f"{claim_id}:{amount:.2f}:{recipient}"
     return hmac.new(secret_key, msg.encode(), hashlib.sha256).hexdigest()
 
-def verify_upi_webhook_signature(payload_bytes: bytes, signature_header: str) -> bool:
-    """Verifies UPI webhook signature using configured UPI_WEBHOOK_SECRET."""
-    secret = (settings.UPI_WEBHOOK_SECRET or "agrisense_upi_webhook_secret_key").encode()
-    expected_sig = hmac.new(secret, payload_bytes, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected_sig, signature_header.strip())
+def verify_upi_webhook_signature(payload_bytes: bytes, signature_header: Optional[str]) -> bool:
+    """Verifies UPI webhook signature using configured UPI_WEBHOOK_SECRET.
+
+    The default secret is committed to this repository, so anyone who reads it
+    could sign a postback. In production a webhook signed with it is refused
+    outright: accepting it would let a forged callback mark a payout completed.
+    """
+    secret = settings.UPI_WEBHOOK_SECRET or DEFAULT_UPI_WEBHOOK_SECRET
+    if settings.ENVIRONMENT.lower() == "production" and secret == DEFAULT_UPI_WEBHOOK_SECRET:
+        logger.error(
+            "Rejected UPI webhook: UPI_WEBHOOK_SECRET is still the built-in default. "
+            "Configure the provider secret before accepting postbacks in production."
+        )
+        return False
+    expected_sig = hmac.new(secret.encode(), payload_bytes, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected_sig, (signature_header or "").strip())
 
 # In-memory LEDGER cache for sync callers fallback compatibility
 PAYMENT_LEDGER: Dict[int, Dict[str, Any]] = {}

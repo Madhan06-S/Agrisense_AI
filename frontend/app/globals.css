@@ -50,7 +50,7 @@
 }
 
 :root {
-  --background: #f8fafc;
+  --background: #f6f7f2;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -58,17 +58,22 @@
   --popover-foreground: #0f172a;
   --primary: #15803d; /* Emerald 700 */
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
+  --secondary: #f1f5f0;
   --secondary-foreground: #0f172a;
-  --muted: #f8fafc;
-  --muted-foreground: #64748b;
-  --accent: #ecfdf5;
-  --accent-foreground: #047857;
+  --muted: #f4f6f1;
+  --muted-foreground: #5c6b62;
+  --accent: #ecfdf3;
+  --accent-foreground: #046c4e;
   --destructive: #dc2626;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
+  --border: #e5e8e0;
+  --input: #e5e8e0;
   --ring: #166534;
-  --radius: 0.75rem;
+  --radius: 0.85rem;
+
+  /* Depth system: one warm hairline, two shadow steps */
+  --hairline: #e4e8de;
+  --shadow-1: 0 1px 2px rgba(20, 32, 22, 0.05);
+  --shadow-2: 0 1px 2px rgba(20, 32, 22, 0.04), 0 14px 34px -18px rgba(20, 32, 22, 0.22);
 }
 
 @layer base {
@@ -80,8 +85,13 @@
     color-scheme: light;
   }
   body {
-    @apply bg-[#F3F5F0] text-slate-900 font-sans antialiased;
+    @apply bg-[#F6F7F2] text-slate-900 font-sans antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid rgba(21, 128, 61, 0.55);
+    outline-offset: 2px;
   }
 }
 
@@ -116,16 +126,60 @@
   box-shadow: 0 0 40px -10px rgba(16, 185, 129, 0.25);
 }
 
-/* Premium card surface used across dashboards */
+/* Premium surfaces: layered depth, warm hairlines, restrained lift */
 .premium-card {
-  background: #ffffff;
-  border: 1px solid #e6eae2;
+  position: relative;
+  background: linear-gradient(180deg, #ffffff 0%, #fdfefb 100%);
+  border: 1px solid var(--hairline);
   border-radius: 1.25rem;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 30px -12px rgba(15, 23, 42, 0.08);
-  transition: box-shadow 200ms ease, transform 200ms ease;
+  box-shadow: var(--shadow-2);
+  transition: box-shadow 220ms ease, transform 220ms ease, border-color 220ms ease;
 }
+.premium-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+/* Static panels only deepen their shadow; nothing shifts under the cursor. */
 .premium-card:hover {
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06), 0 16px 40px -12px rgba(15, 23, 42, 0.12);
+  border-color: #d9e2d2;
+  box-shadow: 0 1px 2px rgba(20, 32, 22, 0.05), 0 22px 46px -22px rgba(20, 32, 22, 0.3);
+}
+
+/* Reserved for cards that are actually links (claims, records). */
+.premium-card-lift:hover {
+  transform: translateY(-1px);
+}
+
+.surface {
+  background: #ffffff;
+  border: 1px solid var(--hairline);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-2);
+}
+
+.surface-inset {
+  background: #fbfcf8;
+  border: 1px solid var(--hairline);
+  border-radius: 1rem;
+}
+
+.eyebrow {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6b7a70;
+}
+
+.figure {
+  font-family: var(--font-geist-mono), monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 /* Agronomic Design Token System */
@@ -138,12 +192,12 @@
 .font-num { font-family: var(--font-geist-mono), monospace; font-variant-numeric: tabular-nums; }
 
 /* Status Chips: Reserved ONLY for status indicators */
-.chip-status-live { background-color: #ecfdf5; color: #166534; border: 1px solid #a7f3d0; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
-.chip-status-archive { background-color: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
-.chip-status-triggered { background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
-.chip-status-watch { background-color: #fffbeb; color: #92400e; border: 1px solid #fde68a; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+.chip-status-live { background-color: #ecfdf5; color: #166534; border: 1px solid #a7f3d0; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em; }
+.chip-status-archive { background-color: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em; }
+.chip-status-triggered { background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em; }
+.chip-status-watch { background-color: #fffbeb; color: #92400e; border: 1px solid #fde68a; text-transform: uppercase; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em; }
 
 /* Section Dividers - replace generic rounded cards */
-.section-divider { border-bottom: 1px solid #e2e8f0; padding-bottom: 1.5rem; margin-bottom: 1.5rem; }
+.section-divider { border-bottom: 1px solid var(--hairline); padding-bottom: 1.75rem; margin-bottom: 1.75rem; }
 
 

@@ -1,7 +1,7 @@
 import hmac
 import hashlib
 import pytest
-from app.core.config import settings
+from app.core.config import DEFAULT_UPI_WEBHOOK_SECRET, settings
 from app.payments.upi import generate_upi_link, verify_upi_webhook
 from app.payments.neft import validate_ifsc, process_neft_transfer
 from app.payments.pmkisan import verify_pm_kisan_dbt
@@ -112,6 +112,25 @@ def test_upi_webhook_rejects_bad_signature():
     other_sig = hmac.new(secret, other_body, hashlib.sha256).hexdigest()
     mismatched = verify_upi_webhook(payload, body, other_sig)
     assert mismatched["verified"] is False
+
+
+def test_upi_webhook_rejects_default_secret_in_production(monkeypatch):
+    body = b'{"txn_id":"TXN123","status":"SUCCESS"}'
+    payload = {"txn_id": "TXN123", "status": "SUCCESS"}
+    default_sig = hmac.new(DEFAULT_UPI_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "UPI_WEBHOOK_SECRET", DEFAULT_UPI_WEBHOOK_SECRET)
+
+    refused = verify_upi_webhook(payload, body, default_sig)
+    assert refused["verified"] is False
+    assert refused["payout_status"] is None
+    assert refused["error"] == "INVALID_SIGNATURE"
+
+    # A configured provider secret still verifies in production.
+    monkeypatch.setattr(settings, "UPI_WEBHOOK_SECRET", "provider-issued-secret")
+    configured_sig = hmac.new(b"provider-issued-secret", body, hashlib.sha256).hexdigest()
+    assert verify_upi_webhook(payload, body, configured_sig)["verified"] is True
 
 
 def test_upi_webhook_signature_verification():

@@ -8,6 +8,9 @@ _BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 _ROOT_DIR = os.path.dirname(_BASE_DIR)
 _DB_PATH = os.path.join(_BASE_DIR, "agrisense.db")
 
+# Committed to the repository, so it is public knowledge: development only.
+DEFAULT_UPI_WEBHOOK_SECRET = "agrisense_upi_webhook_secret_key"
+
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     PROJECT_NAME: str = "AgriSense AI"
@@ -22,7 +25,7 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: str = "lax"
     
     # Payments & Webhooks
-    UPI_WEBHOOK_SECRET: str = "agrisense_upi_webhook_secret_key"
+    UPI_WEBHOOK_SECRET: str = DEFAULT_UPI_WEBHOOK_SECRET
     ALERT_WEBHOOK_URL: Optional[str] = None
     DEV_RESET_SECRET: Optional[str] = None
     

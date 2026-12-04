@@ -339,10 +339,10 @@ function LoginContent() {
 
       {/* Main Split Layout */}
       <main className="flex-1 flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8">
-        <div className="w-full max-w-5xl bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+        <div className="w-full max-w-5xl bg-white rounded-[28px] border border-[#E6EAE1] shadow-[0_40px_90px_-45px_rgba(9,40,24,0.5)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
           
           {/* Left Dark Emerald Showcase Panel (5-Cols) */}
-          <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#0c2a15] via-[#103a1e] to-[#05180c] text-white p-10 flex-col justify-between relative overflow-hidden">
+          <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#0b2a15] via-[#0f3a1e] to-[#061a0d] text-white p-10 flex-col justify-between relative overflow-hidden ring-1 ring-inset ring-white/5">
             <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
             <div className="space-y-6 relative z-10">

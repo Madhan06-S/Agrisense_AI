@@ -7,7 +7,7 @@ export default function FloatingVoiceCopilot() {
   return (
     <Link
       href="/dashboard/farmer/copilot"
-      className="fixed bottom-6 right-6 z-40 w-10 h-10 bg-slate-900 hover:bg-slate-800 text-white rounded-full shadow-md border border-slate-700 flex items-center justify-center transition-all group"
+      className="fixed bottom-6 right-6 z-40 w-10 h-10 bg-slate-900 hover:bg-slate-800 text-white rounded-full shadow-md border border-slate-700 hidden sm:flex items-center justify-center transition-all group"
       title="Voice Copilot"
     >
       <Mic className="w-4 h-4" />
