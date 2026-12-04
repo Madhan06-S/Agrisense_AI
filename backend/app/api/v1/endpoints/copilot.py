@@ -1,6 +1,9 @@
 import logging
 import time
+from functools import partial
 from typing import Dict, Any, List, Optional
+
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,13 +99,17 @@ async def generate_farm_advisory(payload: AdviseRequest, db: AsyncSession = Depe
         # Construction vector where vector[0] is NDVI and vector[18] is humidity
         vector = [sat_ndvi] + [0.0] * 17 + [humidity_val]
         historical: List[Dict[str, Any]] = []
-        res = advisor.generate_advisory(
-            farm_profile=farm_profile,
-            latest_vector=vector,
-            weather_forecast=weather,
-            historical_damage=historical,
-            user_query=payload.prompt,
-            language=payload.language or "en-IN"
+        # generate_advisory performs blocking SDK/HTTP calls; keep it off the event loop.
+        res = await anyio.to_thread.run_sync(
+            partial(
+                advisor.generate_advisory,
+                farm_profile=farm_profile,
+                latest_vector=vector,
+                weather_forecast=weather,
+                historical_damage=historical,
+                user_query=payload.prompt,
+                language=payload.language or "en-IN",
+            )
         )
 
         latency_ms = round((time.time() - start_time) * 1000.0, 2)
@@ -203,10 +210,13 @@ async def diagnose_leaf(payload: LeafDiagnoseRequest):
     Diagnoses crop leaf disease from image input via OpenRouter Gemini Vision model or pathological heuristic.
     """
     try:
-        diagnosis = diagnose_leaf_disease(
-            image_base64=payload.image_base64,
-            crop_type=payload.crop_type or "Rice",
-            openrouter_api_key=OPENROUTER_API_KEY
+        diagnosis = await anyio.to_thread.run_sync(
+            partial(
+                diagnose_leaf_disease,
+                image_base64=payload.image_base64,
+                crop_type=payload.crop_type or "Rice",
+                openrouter_api_key=OPENROUTER_API_KEY,
+            )
         )
         return {
             "status": "success",

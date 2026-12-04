@@ -1,15 +1,17 @@
 import logging
 from typing import Dict, Any, List, Optional
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.models.insurance_models import InsuranceScheme, InsurancePolicy, ParametricTriggerConfig
 from app.models.farm import Farm
 from app.integrations.imd import (
-    get_rainfall_history,
-    get_temperature_history,
-    get_wind_speed_history,
-    get_drought_index
+    IMDUnavailable,
+    get_rainfall_history_async,
+    get_temperature_history_async,
+    get_wind_speed_history_async,
+    get_drought_index_async
 )
 
 logger = logging.getLogger(__name__)
@@ -60,16 +62,21 @@ class ParametricInsuranceService:
             from datetime import date, timedelta
             today = date.today()
             start = today - timedelta(days=7)
-            if parameter.lower() == "rainfall":
-                observed_value = get_rainfall_history(district, start, today)
-            elif parameter.lower() == "temperature":
-                observed_value = get_temperature_history(district, start, today)
-            elif parameter.lower() == "wind":
-                observed_value = get_wind_speed_history(district, start, today)
-            elif parameter.lower() in ["drought", "spi"]:
-                observed_value = get_drought_index(district)
-            else:
-                observed_value = 0.0
+            try:
+                if parameter.lower() == "rainfall":
+                    observed_value = await get_rainfall_history_async(district, start, today)
+                elif parameter.lower() == "temperature":
+                    observed_value = await get_temperature_history_async(district, start, today)
+                elif parameter.lower() == "wind":
+                    observed_value = await get_wind_speed_history_async(district, start, today)
+                elif parameter.lower() in ["drought", "spi"]:
+                    observed_value = await get_drought_index_async(district)
+                else:
+                    observed_value = 0.0
+            except IMDUnavailable as exc:
+                # No live measurement: answer 503 with provenance rather than
+                # evaluating a trigger against an invented number.
+                raise HTTPException(status_code=exc.status_code, detail=exc.as_detail())
 
         # 4. Fetch Trigger Config from database
         config_stmt = (

@@ -39,12 +39,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.on_event("startup")
-async def startup_event():
-    if os.environ.get("OPENROUTER_API_KEY"):
+def _validate_runtime_config() -> None:
+    """Log one clear line per optional integration so missing keys are obvious."""
+    if settings.OPENROUTER_API_KEY or os.environ.get("OPENROUTER_API_KEY"):
         logger.info("COPILOT: LLM provider ACTIVE (OpenRouter API key configured)")
     else:
         logger.info("COPILOT: LLM provider NOT configured — heuristic mode active (rule engine on real NDVI/weather data)")
+
+    gee_configured = bool(
+        settings.GEE_KEY_FILE or settings.GEE_KEY_CONTENT or os.environ.get("GEE_SERVICE_ACCOUNT_JSON")
+    )
+    if not gee_configured:
+        logger.warning("GEE: no service-account key configured — satellite NDVI/MODIS/SMAP will report unavailable")
+
+    if settings.ONLINESMS_API_KEY and not settings.SMS_SENDER_ID:
+        logger.warning("SMS: ONLINESMS_API_KEY is set but SMS_SENDER_ID is missing — SMS delivery stays in console mode")
+    elif not settings.ONLINESMS_API_KEY:
+        logger.info("SMS: no OnlineSMS key configured — advisories are logged to the console only")
+
+    if settings.ENVIRONMENT.lower() == "production" and settings.DEV_RESET_SECRET:
+        logger.warning("DEV_RESET_SECRET is set in production; the reset route stays hidden, but remove the secret for hygiene")
+
+
+@app.on_event("startup")
+async def startup_event():
+    _validate_runtime_config()
 
     try:
         from app.ml.xgboost.inference import get_model_status
@@ -144,7 +163,7 @@ async def health_check():
 
 @app.get("/health/readiness", tags=["health"])
 @app.get(f"{settings.API_V1_STR}/health/readiness", tags=["health"])
-async def readiness_check(response: JSONResponse = None):
+async def readiness_check():
     """
     Readiness endpoint checking Database and Redis connectivity.
     """
@@ -162,11 +181,14 @@ async def readiness_check(response: JSONResponse = None):
         db_ok = False
         errors.append(f"Database error: {e}")
 
-    # Redis check
+    # Redis check (async client, so the health probe never blocks the loop)
     try:
-        import redis
-        r = redis.from_url(settings.REDIS_URL, decode_responses=True)
-        r.ping()
+        from redis.asyncio import from_url as redis_from_url
+        r = redis_from_url(settings.REDIS_URL, decode_responses=True)
+        try:
+            await r.ping()
+        finally:
+            await r.aclose()
     except Exception as e:
         redis_ok = False
         errors.append(f"Redis error: {e}")

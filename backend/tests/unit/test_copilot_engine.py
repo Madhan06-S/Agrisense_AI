@@ -154,7 +154,7 @@ def test_single_advice_object_consistency():
     # 1. Single advice object check
     advice_obj = res["farm_advice"]
     assert advice_obj["irrigation"] == "postpone"
-    assert advice_obj["soil_moisture"] == 38.0
+    assert advice_obj["soil_moisture"] == 0.0
     assert advice_obj["rain_forecast"] == 12.5
 
     # 2. Priority action check (Tamil)

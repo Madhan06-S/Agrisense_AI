@@ -16,7 +16,7 @@ import io
 from app.core.database import get_db
 from app.core.security import require_farmer, get_current_user
 from app.core.config import settings
-from app.models.claim import Claim, ClaimStatus, ClaimType
+from app.models.claim import Claim, ClaimStatus, ClaimType, PayoutRecord, FieldAgentDispatch
 from app.models.farm import Farm
 from app.models.claim_image import ClaimImage
 from app.models.user import User
@@ -229,6 +229,37 @@ async def get_my_claims(
         res_da = await db.execute(stmt_da)
         assessment = res_da.scalars().first()
         
+        payout_record = None
+        if claim.payout_record_id:
+            pr_stmt = select(PayoutRecord).where(PayoutRecord.id == claim.payout_record_id)
+            pr_res = await db.execute(pr_stmt)
+            pr_row = pr_res.scalar_one_or_none()
+            if pr_row is not None:
+                payout_record = {
+                    "id": pr_row.id,
+                    "transaction_id": pr_row.transaction_id,
+                    "amount_inr": pr_row.amount_inr,
+                    "status": pr_row.status,
+                    "trigger_source": pr_row.trigger_source,
+                    "dispatched_at": pr_row.dispatched_at.isoformat() if pr_row.dispatched_at else None,
+                }
+
+        field_agent_dispatch = None
+        if claim.field_agent_dispatch_id:
+            fd_stmt = select(FieldAgentDispatch).where(FieldAgentDispatch.id == claim.field_agent_dispatch_id)
+            fd_res = await db.execute(fd_stmt)
+            fd_row = fd_res.scalar_one_or_none()
+            if fd_row is not None:
+                field_agent_dispatch = {
+                    "id": fd_row.id,
+                    "agent_name": fd_row.agent_name,
+                    "agent_phone": fd_row.agent_phone,
+                    "latitude": fd_row.latitude,
+                    "longitude": fd_row.longitude,
+                    "status": fd_row.status,
+                    "dispatched_at": fd_row.dispatched_at.isoformat() if fd_row.dispatched_at else None,
+                }
+
         result.append({
             "id": claim.id,
             "farm_id": claim.farm_id,
@@ -244,7 +275,9 @@ async def get_my_claims(
             "payout_amount": claim.payout_amount,
             "damage_percent": getattr(claim, "damage_percent", None),
             "farm_area": getattr(claim, "farm_area", None),
-            "sum_insured": getattr(claim, "sum_insured", None)
+            "sum_insured": getattr(claim, "sum_insured", None),
+            "payout_record": payout_record,
+            "field_agent_dispatch": field_agent_dispatch,
         })
     
     return result
@@ -306,6 +339,37 @@ async def get_claim(
 
     weather_data = explanation.get("weather")
 
+    payout_record = None
+    if claim.payout_record_id:
+        pr_stmt = select(PayoutRecord).where(PayoutRecord.id == claim.payout_record_id)
+        pr_res = await db.execute(pr_stmt)
+        pr_row = pr_res.scalar_one_or_none()
+        if pr_row is not None:
+            payout_record = {
+                "id": pr_row.id,
+                "transaction_id": pr_row.transaction_id,
+                "amount_inr": pr_row.amount_inr,
+                "status": pr_row.status,
+                "trigger_source": pr_row.trigger_source,
+                "dispatched_at": pr_row.dispatched_at.isoformat() if pr_row.dispatched_at else None,
+            }
+
+    field_agent_dispatch = None
+    if claim.field_agent_dispatch_id:
+        fd_stmt = select(FieldAgentDispatch).where(FieldAgentDispatch.id == claim.field_agent_dispatch_id)
+        fd_res = await db.execute(fd_stmt)
+        fd_row = fd_res.scalar_one_or_none()
+        if fd_row is not None:
+            field_agent_dispatch = {
+                "id": fd_row.id,
+                "agent_name": fd_row.agent_name,
+                "agent_phone": fd_row.agent_phone,
+                "latitude": fd_row.latitude,
+                "longitude": fd_row.longitude,
+                "status": fd_row.status,
+                "dispatched_at": fd_row.dispatched_at.isoformat() if fd_row.dispatched_at else None,
+            }
+
     return {
         "id": claim.id,
         "farmer_name": farmer.full_name if farmer else "Unknown",
@@ -328,7 +392,9 @@ async def get_claim(
         "ndvi_scene_id": ndvi_scene_id,
         "farm_id": claim.farm_id,
         "weather": weather_data,
-        "payout_amount": getattr(claim, "payout_amount", None) or (25000.0 if str(claim.status) in ["approved", "payout_processed"] else None)
+        "payout_amount": getattr(claim, "payout_amount", None) or (25000.0 if str(claim.status) in ["approved", "payout_processed"] else None),
+        "payout_record": payout_record,
+        "field_agent_dispatch": field_agent_dispatch,
     }
 
 

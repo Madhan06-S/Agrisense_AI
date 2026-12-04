@@ -2,7 +2,7 @@ import hmac
 import hashlib
 import pytest
 from app.core.config import settings
-from app.payments.upi import generate_upi_link
+from app.payments.upi import generate_upi_link, verify_upi_webhook
 from app.payments.neft import validate_ifsc, process_neft_transfer
 from app.payments.pmkisan import verify_pm_kisan_dbt
 from app.payments.state_machine import (
@@ -78,6 +78,41 @@ def test_payment_encryption_state_machine_and_idempotency():
     # Process transition
     p_res = execute_payment_with_retry(claim_id)
     assert p_res["status"] in ["confirmed", "COMPLETED"]
+
+def test_upi_webhook_accepts_valid_signature():
+    body = b'{"txn_id":"TXN123","status":"SUCCESS"}'
+    secret = (settings.UPI_WEBHOOK_SECRET or "agrisense_upi_webhook_secret_key").encode()
+    signature = hmac.new(secret, body, hashlib.sha256).hexdigest()
+
+    result = verify_upi_webhook({"txn_id": "TXN123", "status": "SUCCESS"}, body, signature)
+
+    assert result["verified"] is True
+    assert result["transaction_id"] == "TXN123"
+    assert result["payout_status"] == "COMPLETED"
+
+
+def test_upi_webhook_rejects_bad_signature():
+    body = b'{"txn_id":"TXN123","status":"SUCCESS"}'
+    payload = {"txn_id": "TXN123", "status": "SUCCESS"}
+    secret = (settings.UPI_WEBHOOK_SECRET or "agrisense_upi_webhook_secret_key").encode()
+
+    # Forged signature
+    forged = verify_upi_webhook(payload, body, "0" * 64)
+    assert forged["verified"] is False
+    assert forged["payout_status"] is None
+    assert forged["error"] == "INVALID_SIGNATURE"
+
+    # Missing signature header
+    missing = verify_upi_webhook(payload, body, None)
+    assert missing["verified"] is False
+    assert missing["error"] == "INVALID_SIGNATURE"
+
+    # Signature that is valid, but for a different body
+    other_body = b'{"txn_id":"TXN999","status":"SUCCESS"}'
+    other_sig = hmac.new(secret, other_body, hashlib.sha256).hexdigest()
+    mismatched = verify_upi_webhook(payload, body, other_sig)
+    assert mismatched["verified"] is False
+
 
 def test_upi_webhook_signature_verification():
     payload = b'{"txn_id":"TXN123","status":"SUCCESS"}'

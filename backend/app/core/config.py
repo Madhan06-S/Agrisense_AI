@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     # Payments & Webhooks
     UPI_WEBHOOK_SECRET: str = "agrisense_upi_webhook_secret_key"
     ALERT_WEBHOOK_URL: Optional[str] = None
+    DEV_RESET_SECRET: Optional[str] = None
     
     # Database
     DATABASE_URL: str = f"sqlite+aiosqlite:///{_DB_PATH}"
@@ -33,6 +34,11 @@ class Settings(BaseSettings):
     
     # OpenWeatherMap
     OPENWEATHER_API_KEY: Optional[str] = None
+
+    # OpenRouter (LLM copilot)
+    OPENROUTER_API_KEY: Optional[str] = None
+    OPENROUTER_MODEL: str = "google/gemini-2.5-flash-lite"
+    OPENROUTER_VISION_MODEL: str = "google/gemini-2.5-flash-lite"
 
     # SMS / OTP delivery (OnlineSMSService — DLT-compliant, no minimum recharge)
     ONLINESMS_API_KEY: Optional[str] = None
@@ -69,6 +75,18 @@ class Settings(BaseSettings):
     @property
     def DEMO_MODE(self) -> bool:
         return self.ENVIRONMENT.lower() != "production"
+
+    @property
+    def SQLITE_DB_PATH(self) -> Optional[str]:
+        """File path of the SQLite database in DATABASE_URL, or None for other backends."""
+        url = (self.DATABASE_URL or "").strip()
+        prefix = "sqlite+aiosqlite:///"
+        alt_prefix = "sqlite:///"
+        if url.startswith(prefix):
+            return url[len(prefix):] or None
+        if url.startswith(alt_prefix):
+            return url[len(alt_prefix):] or None
+        return None
 
     @model_validator(mode="after")
     def validate_production_config(self):

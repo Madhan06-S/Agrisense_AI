@@ -134,7 +134,21 @@ PYTHONPATH=. alembic revision --autogenerate -m "describe_changes"
 - Node.js 20+ & npm
 - PostgreSQL 15+ with PostGIS (or SQLite for local dev)
 
-### 2. Backend Setup
+### 1b. Redis (Celery broker + OTP cache)
+
+Redis is required for Celery satellite jobs and for `/api/v1/health/readiness` to report healthy. The OTP and SMS paths fall back to in-memory storage when it is missing, but background jobs will not run.
+
+```bash
+# macOS (Homebrew)
+brew install redis
+redis-server --daemonize yes
+
+# or with Docker
+docker run -d --name agrisense-redis -p 6379:6379 redis:7-alpine
+
+# verify
+redis-cli ping   # PONG
+```
 
 > [!NOTE]
 > `app/core/config.py` always loads the `.env` at the repository root (a `backend/.env`, if present, takes precedence), so the same file works whether you start the server from the root or from `backend/`.

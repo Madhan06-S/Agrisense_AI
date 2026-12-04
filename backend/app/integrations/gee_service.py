@@ -12,7 +12,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from app.core.config import settings
+from app.core.config import settings, _BASE_DIR
 from app.services.sentinel_ndvi import boundary_to_geojson, fetch_ndvi_for_geometry
 
 logger = logging.getLogger(__name__)
@@ -34,13 +34,18 @@ def _load_key_json() -> Optional[str]:
         or os.getenv("GEE_SERVICE_ACCOUNT_KEY_FILE")
         or settings.GEE_KEY_FILE
     )
-    if (not raw) and path and os.path.isfile(path):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                raw = fh.read()
-        except Exception as e:
-            logger.warning("Could not read GEE key file %s: %s", path, e)
-            return None
+    if (not raw) and path:
+        # Resolve relative paths against the backend directory so a portable
+        # .env (keys/gee-service-account.json) works regardless of cwd.
+        if not os.path.isabs(path):
+            path = os.path.join(_BASE_DIR, path)
+        if os.path.isfile(path):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    raw = fh.read()
+            except Exception as e:
+                logger.warning("Could not read GEE key file %s: %s", path, e)
+                return None
     return raw
 
 

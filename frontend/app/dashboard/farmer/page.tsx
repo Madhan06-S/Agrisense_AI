@@ -475,6 +475,14 @@ export default function FarmerDashboard() {
               <span className={`w-1.5 h-1.5 rounded-full ${satStatus.source === "archive_fallback" ? "bg-white/60" : "bg-emerald-300"}`} />
               {satStatus.source === "archive_fallback" ? "Older photo" : "Today's photo"}
             </span>
+
+            {ndviVal !== null && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold">
+                <span className={`w-1.5 h-1.5 rounded-full ${satelliteData?.provenance === "live" ? "bg-emerald-300" : "bg-white/60"}`} />
+                {satelliteData?.provenance === "live" ? "Live satellite reading" : "Latest satellite reading"}
+                {satelliteData?.acquisition_date ? ` · ${satelliteData.acquisition_date}` : ""}
+              </span>
+            )}
           </div>
         </section>
 

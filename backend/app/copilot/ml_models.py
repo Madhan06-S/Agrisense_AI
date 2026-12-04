@@ -7,6 +7,7 @@ import time
 from typing import Dict, Any, List, Optional
 import requests
 from openai import OpenAI
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ def diagnose_leaf_disease(image_base64: str, crop_type: str = "Rice", openrouter
             )
 
             response = client.chat.completions.create(
-                model=os.environ.get("OPENROUTER_VISION_MODEL", "google/gemini-2.5-flash-lite"),
+                model=os.environ.get("OPENROUTER_VISION_MODEL", settings.OPENROUTER_VISION_MODEL),
                 messages=[
                     {
                         "role": "user",

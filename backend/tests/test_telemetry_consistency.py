@@ -67,9 +67,9 @@ async def test_telemetry_and_copilot_report_missing_readings(db_session):
         copilot_data = copilot_res.json()
 
         context_summary = copilot_data.get("context_summary", "")
-        assert "NDVI: not available" in context_summary
-        assert "Soil Moisture: not available" in context_summary
-        assert "Rain Forecast: not available" in context_summary
+        assert "NDVI not available" in context_summary
+        assert "Moisture not available" in context_summary
+        assert "Rain not available" in context_summary
         assert "0.58" not in context_summary
         assert "12.5" not in context_summary
 

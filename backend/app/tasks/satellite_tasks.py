@@ -512,7 +512,8 @@ def pipeline_scheduler() -> Dict[str, Any]:
     
     async def _schedule():
         async with AsyncSessionLocal() as db:
-            stmt = select(Farm).where(Farm.is_deleted == False)
+            # Farm has no soft-delete column: every registered farm is scheduled.
+            stmt = select(Farm)
             res = await db.execute(stmt)
             farms = res.scalars().all()
 
@@ -520,6 +521,9 @@ def pipeline_scheduler() -> Dict[str, Any]:
             today = date.today()
             for farm in farms:
                 sowing = farm.sowing_date
+                if sowing is None:
+                    logger.warning("Skipping farm without sowing date", farm_id=farm.id)
+                    continue
                 start_date = max(sowing, today - timedelta(days=15))
                 
                 start_str = start_date.strftime("%Y-%m-%d")

@@ -65,7 +65,24 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadminpassword}
       MINIO_SECURE: "false"
-      FAST2SMS_API_KEY: ${FAST2SMS_API_KEY:-}
+      # Weather, AI copilot, SMS and payment settings. Every value is optional:
+      # blank keeps the documented fallback (live Open-Meteo weather, heuristic
+      # copilot, console SMS, simulated payout rail).
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-2.5-flash-lite}
+      OPENROUTER_VISION_MODEL: ${OPENROUTER_VISION_MODEL:-google/gemini-2.5-flash-lite}
+      ONLINESMS_API_KEY: ${ONLINESMS_API_KEY:-}
+      SMS_SENDER_ID: ${SMS_SENDER_ID:-}
+      OTP_RESEND_COOLDOWN_SECONDS: ${OTP_RESEND_COOLDOWN_SECONDS:-60}
+      OTP_MAX_SENDS_PER_PHONE_PER_DAY: ${OTP_MAX_SENDS_PER_PHONE_PER_DAY:-5}
+      UPI_WEBHOOK_SECRET: ${UPI_WEBHOOK_SECRET:-agrisense_upi_webhook_secret_key}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      DEV_RESET_SECRET: ${DEV_RESET_SECRET:-}
+      GEE_SERVICE_ACCOUNT: ${GEE_SERVICE_ACCOUNT:-}
+      GEE_KEY_FILE: ${GEE_KEY_FILE:-}
+      GEE_KEY_CONTENT: ${GEE_KEY_CONTENT:-}
+      GEE_PROJECT: ${GEE_PROJECT:-}
     ports:
       - "8000:8000"
     depends_on:
@@ -97,6 +114,11 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadminpassword}
       MINIO_SECURE: "false"
+      # Satellite ingestion tasks read GEE credentials from here.
+      GEE_SERVICE_ACCOUNT: ${GEE_SERVICE_ACCOUNT:-}
+      GEE_KEY_FILE: ${GEE_KEY_FILE:-}
+      GEE_KEY_CONTENT: ${GEE_KEY_CONTENT:-}
+      GEE_PROJECT: ${GEE_PROJECT:-}
     depends_on:
       backend:
         condition: service_healthy

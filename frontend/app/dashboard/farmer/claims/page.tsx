@@ -2,7 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, FileText, Loader2, Plus, Shield, IndianRupee, CheckCircle, Clock, XCircle } from "lucide-react";
+import { ArrowLeft, FileText, Loader2, Plus, Shield, IndianRupee, CheckCircle, Clock, XCircle, MapPin, CreditCard, Smartphone } from "lucide-react";
+
+interface PayoutRecord {
+  id: number;
+  transaction_id: string;
+  amount_inr: number;
+  status: string;
+  trigger_source: string;
+  dispatched_at: string | null;
+}
+
+interface FieldAgentDispatch {
+  id: number;
+  agent_name: string;
+  agent_phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: string;
+  dispatched_at: string | null;
+}
 import Link from "next/link";
 import FloatingVoiceCopilot from "@/components/FloatingVoiceCopilot";
 
@@ -19,6 +38,8 @@ interface Claim {
   damage_percent: number | null;
   farm_area: number | null;
   sum_insured: number | null;
+  payout_record: PayoutRecord | null;
+  field_agent_dispatch: FieldAgentDispatch | null;
 }
 
 export default function MyClaimsPage() {
@@ -183,6 +204,22 @@ export default function MyClaimsPage() {
                         )}
                       </td>
                       <td className="px-5 py-3">
+                        {claim.field_agent_dispatch ? (
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                              <Smartphone className="w-3 h-3" />
+                              {claim.field_agent_dispatch.agent_name}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                              <MapPin className="w-3 h-3" />
+                              {claim.field_agent_dispatch.latitude != null && claim.field_agent_dispatch.longitude != null
+                                ? `${claim.field_agent_dispatch.latitude.toFixed(4)}, ${claim.field_agent_dispatch.longitude.toFixed(4)}`
+                                : "GPS set"}
+                            </span>
+                          </div>
+                        ) : (
+                          <div />
+                        )}
                         <StatusBadge status={claim.status} payoutAmount={claim.payout_amount} />
                         {claim.officer_remarks && (
                           <p className="text-[11px] text-[#374151] mt-1 bg-slate-50 p-1.5 rounded border border-slate-200">
@@ -191,7 +228,15 @@ export default function MyClaimsPage() {
                         )}
                       </td>
                       <td className="px-5 py-3">
-                        {(claim.status === "approved" || claim.status === "payout_processed") && claim.payout_amount ? (
+                        {claim.payout_record ? (
+                          <div className="flex items-center gap-1.5 text-[#1B5E20] font-bold">
+                            <CreditCard className="w-3.5 h-3.5" />
+                            ₹{claim.payout_record.amount_inr.toLocaleString()}
+                            <span className="text-[10px] font-normal text-[#5B6B5B] ml-1">
+                              {claim.payout_record.transaction_id}
+                            </span>
+                          </div>
+                        ) : (claim.status === "approved" || claim.status === "payout_processed") && claim.payout_amount ? (
                           <div className="flex items-center gap-1 text-[#1B5E20] font-bold">
                             <IndianRupee className="w-3.5 h-3.5" />
                             {claim.payout_amount.toLocaleString()}

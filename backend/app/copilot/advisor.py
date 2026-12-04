@@ -8,6 +8,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from openai import OpenAI
 from dotenv import load_dotenv, find_dotenv
 
+from app.core.config import settings
 from app.copilot.ml_models import (
     normalize_moisture_humidity,
     estimate_yield,
@@ -21,7 +22,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
 logger = logging.getLogger(__name__)
 
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+OPENROUTER_API_KEY = settings.OPENROUTER_API_KEY or os.environ.get("OPENROUTER_API_KEY", "")
 
 # Global advisory cache and rate limiting store (farm_id -> list of timestamps)
 ADVISORY_HISTORY: Dict[int, List[Dict[str, Any]]] = {}
@@ -62,7 +63,7 @@ class AgronomyAdvisor:
                     api_key=OPENROUTER_API_KEY,
                     timeout=15.0
                 )
-                self.model = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash-lite")
+                self.model = os.environ.get("OPENROUTER_MODEL", settings.OPENROUTER_MODEL)
                 logger.info(f"COPILOT: LLM provider ACTIVE (OpenRouter model: {self.model})")
             except Exception as err:
                 logger.error(f"COPILOT: Failed to initialize OpenRouter client: {err}")
@@ -430,17 +431,33 @@ class AgronomyAdvisor:
         }
         lang_rule = lang_instructions.get(language, lang_instructions["en-IN"])
 
+        # Date questions are deterministic: answer directly instead of asking an
+        # LLM to recall the date (which it does unreliably).
+        if intent == "date_time":
+            res = self._generate_heuristic_advisory_by_intent(
+                intent=intent,
+                crop=crop,
+                ndvi=ndvi,
+                moisture=moisture_pct,
+                precip_mm=precip_mm,
+                language=language,
+                yield_info=yield_info,
+                pest_info=pest_info,
+                irrig_info=irrig_info,
+                mkt_info=mkt_info,
+                action_first=action_first,
+            )
+            res["action_first"] = action_first
+            res["health_status"] = health_status
+            res["market_summary"] = market_summary
+            res["farm_advice"] = farm_advice_object
+            return res
+
         if not has_farm:
             system_prompt = (
                 f"You are a helpful AI assistant for an Indian farmer. Answer the user's question helpfully, accurately and concisely. "
                 f"Follow language instruction: {lang_rule}\n"
                 f"Do not invent farm-specific measurements. If the question needs this farmer's field data, ask them to select or register a farm first."
-            )
-        elif intent == "date_time":
-            system_prompt = (
-                f"You are an AI Copilot for a farmer. The user asks for today's date. "
-                f"Follow language instruction: {lang_rule}\n"
-                f"State today's date directly ({current_date_str}). Do NOT mention irrigation or farm advice."
             )
         elif intent == "unknown":
             system_prompt = (

@@ -12,6 +12,25 @@ import VerificationTrailCard from "@/components/VerificationTrailCard";
 import { apiFetch, ApiError } from "@/lib/api";
 
 
+interface PayoutRecord {
+  id: number;
+  transaction_id: string;
+  amount_inr: number;
+  status: string;
+  trigger_source: string;
+  dispatched_at: string | null;
+}
+
+interface FieldAgentDispatch {
+  id: number;
+  agent_name: string;
+  agent_phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: string;
+  dispatched_at: string | null;
+}
+
 interface DecisionData {
   claim_id: number;
   farm_name?: string;
@@ -23,6 +42,8 @@ interface DecisionData {
   analysis_error_reason?: string;
   ai_decision?: string | null;
   ai_evidence?: Record<string, unknown> | null;
+  payout_record?: PayoutRecord | null;
+  field_agent_dispatch?: FieldAgentDispatch | null;
   routing?: {
     color: string;
     status: string;
@@ -360,18 +381,60 @@ function DecisionDashboardContent() {
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block border-b border-slate-100 pb-2">
                 Payment
               </span>
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500 font-semibold">Status:</span>
-                <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
-                  {paymentStatus || decisionData.status || "not recorded"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500 font-semibold">Amount:</span>
-                <span className="font-mono font-bold text-slate-900">
-                  {payoutAmount === null ? "Not set" : `₹${payoutAmount.toLocaleString("en-IN")}`}
-                </span>
-              </div>
+              {decisionData?.payout_record ? (
+                <>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 font-semibold">Rail:</span>
+                    <span className="font-mono font-bold uppercase text-[#1B5E20] bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                      Instant Micro-Payout
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 font-semibold">Transaction:</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {decisionData.payout_record.transaction_id}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 font-semibold">Amount:</span>
+                    <span className="font-mono font-bold text-[#1B5E20]">
+                      ₹{decisionData.payout_record.amount_inr.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center gap-2 text-xs">
+                    <span className="text-slate-500 font-semibold">Status:</span>
+                    <span className={`font-mono font-bold uppercase px-2.5 py-1 rounded-md border ${
+                      decisionData.payout_record.status === "credited"
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : decisionData.payout_record.status === "failed"
+                        ? "bg-red-50 text-red-800 border-red-200"
+                        : "bg-amber-50 text-amber-800 border-amber-200"
+                    }`}>
+                      {decisionData.payout_record.status}
+                    </span>
+                    {decisionData.payout_record.dispatched_at && (
+                      <span className="text-slate-400">
+                        {new Date(decisionData.payout_record.dispatched_at).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 font-semibold">Status:</span>
+                    <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                      {paymentStatus || decisionData.status || "not recorded"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 font-semibold">Amount:</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {payoutAmount === null ? "Not set" : `₹${payoutAmount.toLocaleString("en-IN")}`}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Written Assessment Card */}

@@ -1,11 +1,12 @@
 import logging
 from typing import Dict, Any, Optional
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.models.farm import Farm
 from app.models.insurance_models import InsurancePolicy, InsuranceScheme
-from app.integrations.imd import get_rainfall_history
+from app.integrations.imd import IMDUnavailable, get_weather_history_async
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,12 @@ class AgrisenseAIRiskService:
         from datetime import date, timedelta
         today = date.today()
         start = today - timedelta(days=5)
-        recent_rain = get_rainfall_history(district, start, today)
+        try:
+            weather = await get_weather_history_async(district, start, today)
+        except IMDUnavailable as exc:
+            # No live reading: answer 503 with provenance instead of a 500.
+            raise HTTPException(status_code=exc.status_code, detail=exc.as_detail())
+        recent_rain = weather["rainfall_mm"]
 
         # Weather Risk Level
         weather_risk_level = "Normal"
@@ -85,5 +91,9 @@ class AgrisenseAIRiskService:
                 "potential_risk": potential_risk_desc,
                 "recommended_action": agronomic_recommendation
             },
-            "data_source_status": "SIMULATED_DEMO_DATA"
+            "data_source_status": (
+                "LIVE_WEATHER" if weather["provenance"] == "live" else "DEMO_SCENARIO"
+            ),
+            "weather_source": weather["source"],
+            "weather_as_of": weather["as_of"],
         }

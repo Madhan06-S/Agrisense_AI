@@ -582,9 +582,26 @@ export default function OfficerClaimDetail() {
                       {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined ? claim.ndvi_mean : "no reading"}
                     </span>
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    {claim.ndvi_acquisition_date ? `Photo from ${claim.ndvi_acquisition_date}` : "No date"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {claim.ndvi_acquisition_date ? `Photo from ${claim.ndvi_acquisition_date}` : "No date"}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+                        claim.ndvi_mean === null || claim.ndvi_mean === undefined
+                          ? "bg-slate-100 text-slate-500 border-slate-200"
+                          : evidence?.provenance_overall === "live"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}
+                    >
+                      {claim.ndvi_mean === null || claim.ndvi_mean === undefined
+                        ? "No reading"
+                        : evidence?.provenance_overall === "live"
+                        ? "Live reading"
+                        : "Latest reading"}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="h-52 bg-slate-100 rounded-xl border border-slate-200 overflow-hidden">

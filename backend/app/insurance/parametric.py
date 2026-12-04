@@ -1,11 +1,21 @@
+import logging
 from datetime import date, datetime, timedelta, timezone
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.farm import Farm
 from app.models.claim import Claim, ClaimStatus, ClaimType
 from app.models.imd_alert import IMDAlert
-from app.integrations.imd import get_rainfall_history, get_temperature_history, get_wind_speed_history, get_drought_index
+from app.integrations.imd import (
+    IMDUnavailable,
+    get_rainfall_history_async,
+    get_temperature_history_async,
+    get_wind_speed_history_async,
+    get_drought_index_async,
+)
 from app.compliance.audit_chain import AuditChainEngine
+
+logger = logging.getLogger(__name__)
 
 
 class ParametricTriggerEngine:
@@ -22,27 +32,36 @@ class ParametricTriggerEngine:
         
         claims_created = 0
         alerts_raised = []
+        skipped: List[Dict[str, Any]] = []
 
         for dist in districts:
+            # A district whose live weather is unavailable is skipped with its
+            # reason recorded; the remaining districts are still evaluated.
             # 1. Flood check (Rainfall > 100mm)
-            rain = get_rainfall_history(dist, start, today)
-            if rain > 100:
+            rain = await ParametricTriggerEngine._read(
+                "rainfall", skipped, lambda: get_rainfall_history_async(dist, start, today)
+            )
+            if rain is not None and rain > 100:
                 alert = await ParametricTriggerEngine._log_alert(dist, "flood", "severe", today, rain, 0.0, db)
                 alerts_raised.append(alert)
                 count = await ParametricTriggerEngine._trigger_auto_claims(dist, ClaimType.flood, alert, db)
                 claims_created += count
                 
             # 2. Cyclone check (Wind > 80 km/h)
-            wind = get_wind_speed_history(dist, start, today)
-            if wind > 80:
+            wind = await ParametricTriggerEngine._read(
+                "wind", skipped, lambda: get_wind_speed_history_async(dist, start, today)
+            )
+            if wind is not None and wind > 80:
                 alert = await ParametricTriggerEngine._log_alert(dist, "cyclone", "severe", today, 0.0, wind, db)
                 alerts_raised.append(alert)
                 count = await ParametricTriggerEngine._trigger_auto_claims(dist, ClaimType.cyclone, alert, db)
                 claims_created += count
 
             # 3. Drought check (SPI < -1.5)
-            spi = get_drought_index(dist)
-            if spi < -1.5:
+            spi = await ParametricTriggerEngine._read(
+                "drought", skipped, lambda: get_drought_index_async(dist)
+            )
+            if spi is not None and spi < -1.5:
                 alert = await ParametricTriggerEngine._log_alert(dist, "drought", "severe", today, 0.0, 0.0, db)
                 alerts_raised.append(alert)
                 count = await ParametricTriggerEngine._trigger_auto_claims(dist, ClaimType.drought, alert, db)
@@ -52,7 +71,22 @@ class ParametricTriggerEngine:
             "alerts_triggered": len(alerts_raised),
             "claims_auto_filed": claims_created,
             "districts_checked": len(districts),
+            "readings_unavailable": skipped,
         }
+
+    @staticmethod
+    async def _read(
+        parameter: str,
+        skipped: List[Dict[str, Any]],
+        reader: Callable[[], Awaitable[float]],
+    ) -> Optional[float]:
+        """Await one weather parameter, recording the reason when it is unavailable."""
+        try:
+            return await reader()
+        except IMDUnavailable as exc:
+            logger.warning("Parametric evaluation skipped: %s", exc)
+            skipped.append(exc.as_detail())
+            return None
 
     @staticmethod
     async def _log_alert(
