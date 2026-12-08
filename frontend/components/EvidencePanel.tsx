@@ -127,20 +127,20 @@ function findingText(key: string, sig: SignalDetail) {
 
 function provenanceChip(sig: SignalDetail) {
   if (sig.provenance === "live") {
-    return { text: "LIVE", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" };
+    return { text: "LIVE", cls: "bg-surface text-cream border-emerald-200" };
   }
   if (sig.provenance === "archive") {
-    return { text: "OLD", cls: "bg-slate-100 text-slate-600 border-slate-200" };
+    return { text: "OLD", cls: "bg-surface-2 text-muted border-line" };
   }
-  return { text: "NO DATA", cls: "bg-slate-100 text-slate-500 border-slate-200" };
+  return { text: "NO DATA", cls: "bg-surface-2 text-muted border-line" };
 }
 
 export default function EvidencePanel({ evidence }: Props) {
   if (!evidence || !evidence.signals || Object.keys(evidence.signals).length === 0) {
     return (
       <div className="premium-card p-5">
-        <h3 className="text-sm font-bold text-slate-900">What the satellites measured</h3>
-        <p className="text-xs text-slate-500 mt-1">
+        <h3 className="text-sm font-bold text-cream">What the satellites measured</h3>
+        <p className="text-xs text-muted mt-1">
           No satellite or weather readings have been saved for this claim yet.
         </p>
       </div>
@@ -158,17 +158,17 @@ export default function EvidencePanel({ evidence }: Props) {
   return (
     <div className="premium-card p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+        <div className="flex items-center gap-2 text-xs font-semibold text-muted">
           <span className="flex gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="w-2 h-2 rounded-full bg-slate-300" />
+            <span className="w-2 h-2 rounded-full bg-ok" />
+            <span className="w-2 h-2 rounded-full bg-ok" />
+            <span className="w-2 h-2 rounded-full bg-surface-2" />
           </span>
           {liveCount} of {signalEntries.length} readings are live today
         </div>
         <span
           className={`px-2.5 py-1 text-[11px] font-bold rounded-full border ${
-            allLive ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"
+            allLive ? "bg-surface text-cream border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"
           }`}
         >
           {allLive ? "All data available" : "Some data missing"}
@@ -181,7 +181,7 @@ export default function EvidencePanel({ evidence }: Props) {
             <AlertTriangle className="w-4 h-4 text-amber-600" />
             <span>Something needs a manual check</span>
           </div>
-          <ul className="list-disc pl-5 space-y-0.5 text-slate-700">
+          <ul className="list-disc pl-5 space-y-0.5 text-cream">
             {evidence.fraud_checks.flags.map((f, i) => (
               <li key={i}>{f}</li>
             ))}
@@ -202,15 +202,15 @@ export default function EvidencePanel({ evidence }: Props) {
               key={key}
               className={`rounded-xl border p-4 space-y-2.5 ${
                 noReading
-                  ? "bg-slate-50 border-slate-200"
+                  ? "bg-surface border-line"
                   : sig.indicates_damage
                   ? "bg-amber-50/50 border-amber-200"
-                  : "bg-emerald-50/40 border-emerald-200"
+                  : "bg-surface/40 border-emerald-200"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-900">
-                  <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 grid place-items-center text-slate-600">
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-cream">
+                  <span className="w-7 h-7 rounded-lg bg-surface border border-line grid place-items-center text-muted">
                     {info?.icon || <Gauge className="w-4 h-4" />}
                   </span>
                   {label}
@@ -218,17 +218,17 @@ export default function EvidencePanel({ evidence }: Props) {
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${chip.cls}`}>{chip.text}</span>
               </div>
 
-              <p className="text-2xl font-extrabold text-slate-900 tabular-nums leading-none">
+              <p className="text-2xl font-extrabold text-cream tabular-nums leading-none">
                 {readingText(k, sig)}
               </p>
 
               <div
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold ${
                   noReading
-                    ? "bg-slate-100 text-slate-500"
+                    ? "bg-surface-2 text-muted"
                     : sig.indicates_damage
                     ? "bg-amber-100 text-amber-900"
-                    : "bg-emerald-100 text-emerald-900"
+                    : "bg-surface-2 text-cream"
                 }`}
               >
                 {noReading ? (
@@ -241,9 +241,9 @@ export default function EvidencePanel({ evidence }: Props) {
                 {noReading ? "No reading" : sig.indicates_damage ? "Suggests damage" : "Looks normal"}
               </div>
 
-              <p className="text-xs text-slate-600 leading-snug">{findingText(k, sig)}</p>
+              <p className="text-xs text-muted leading-snug">{findingText(k, sig)}</p>
 
-              <p className="text-[10px] text-slate-400 leading-snug border-t border-slate-200/70 pt-2">
+              <p className="text-[10px] text-muted leading-snug border-t border-line/70 pt-2">
                 {info?.meaning || sig.name}
                 {!noReading && sig.confidence != null ? ` · ${Math.round(sig.confidence * 100)}% sure` : ""}
               </p>
@@ -252,8 +252,8 @@ export default function EvidencePanel({ evidence }: Props) {
         })}
       </div>
 
-      <div className="flex items-start gap-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
-        <HelpCircle className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+      <div className="flex items-start gap-2 text-[11px] text-muted bg-surface border border-line rounded-xl p-3">
+        <HelpCircle className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" />
         <span>
           One reading is never enough. The final decision also uses the farmer&apos;s photos and the officer&apos;s
           field check.

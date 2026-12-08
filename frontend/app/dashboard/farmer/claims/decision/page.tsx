@@ -182,23 +182,23 @@ function DecisionDashboardContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[#166534]" />
-        <span className="text-xs font-semibold text-slate-600">Loading backend claim decision...</span>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-8 h-8 animate-spin text-gold" />
+        <span className="text-xs font-semibold text-muted">Loading backend claim decision...</span>
       </div>
     );
   }
 
   if (errorMsg) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] p-8 flex flex-col items-center justify-center">
-        <div className="bg-white border border-red-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
-          <AlertCircle className="w-10 h-10 text-red-600 mx-auto" />
-          <h2 className="text-base font-bold text-slate-900">Decision Assessment Error</h2>
-          <p className="text-xs text-slate-600">{errorMsg}</p>
+      <div className="min-h-screen p-8 flex flex-col items-center justify-center">
+        <div className="bg-surface border border-problem/30 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
+          <AlertCircle className="w-10 h-10 text-problem mx-auto" />
+          <h2 className="font-serif text-2xl text-cream">Decision Assessment Error</h2>
+          <p className="text-xs text-muted">{errorMsg}</p>
           <Link
             href="/dashboard/farmer"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#166534] text-white text-xs font-bold rounded-lg"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-gold text-bg text-xs font-bold rounded-lg"
           >
             <ArrowLeft className="w-4 h-4" /> Back to Dashboard
           </Link>
@@ -209,10 +209,10 @@ function DecisionDashboardContent() {
 
   if (decisionData && (decisionData.analysis_status === "pending" || decisionData.analysis_status === "running")) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center gap-3 p-8 text-center">
-        <Loader2 className="w-8 h-8 animate-spin text-[#166534]" />
-        <span className="text-sm font-bold text-slate-800">Measuring claim #{claimIdParam}</span>
-        <span className="text-xs text-slate-600 max-w-sm">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <Loader2 className="w-8 h-8 animate-spin text-gold" />
+        <span className="text-sm font-bold text-cream">Measuring claim #{claimIdParam}</span>
+        <span className="text-xs text-muted max-w-sm">
           Sentinel-2 NDVI and live weather signals are being read for this claim. This page updates automatically.
         </span>
       </div>
@@ -221,16 +221,16 @@ function DecisionDashboardContent() {
 
   if (decisionData && decisionData.analysis_status === "failed") {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] p-8 flex flex-col items-center justify-center">
-        <div className="bg-white border border-red-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
-          <AlertCircle className="w-10 h-10 text-red-600 mx-auto" />
-          <h2 className="text-base font-bold text-slate-900">Assessment Failed</h2>
-          <p className="text-xs text-slate-600">
+      <div className="min-h-screen p-8 flex flex-col items-center justify-center">
+        <div className="bg-surface border border-problem/30 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
+          <AlertCircle className="w-10 h-10 text-problem mx-auto" />
+          <h2 className="font-serif text-2xl text-cream">Assessment Failed</h2>
+          <p className="text-xs text-muted">
             {decisionData.analysis_error_reason || "The backend did not record a reason for this failure."}
           </p>
           <Link
             href="/dashboard/farmer"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#166534] text-white text-xs font-bold rounded-lg"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-gold text-bg text-xs font-bold rounded-lg"
           >
             <ArrowLeft className="w-4 h-4" /> Back to Dashboard
           </Link>
@@ -240,45 +240,71 @@ function DecisionDashboardContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 p-8 font-sans">
-      {/* Selector Header */}
-      <header className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-4">
-        <div className="flex items-center gap-3">
-          <Link href="/dashboard/farmer" className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors text-slate-600">
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <h1 className="text-lg font-bold text-slate-800">Claim #{claimIdParam} · What we found</h1>
-            <p className="text-xs text-slate-500 mt-0.5">A simple explanation of your claim and what happens next.</p>
+    <div className="min-h-screen font-sans text-cream">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
+        <div className="mx-auto flex min-h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/dashboard/farmer"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
+              aria-label="Back to overview"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <span aria-hidden="true" className="h-4 w-px bg-line" />
+            <Link href="/dashboard/farmer" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
+              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
+                <span className="h-2 w-2 rounded-full bg-gold" />
+              </span>
+              <span className="font-serif text-lg leading-none tracking-tight">
+                AgriSense <em className="text-gold">AI</em>
+              </span>
+            </Link>
+            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
+              Claim assessment
+            </span>
           </div>
+          <span className="font-mono text-xs text-muted">CLM-{String(claimIdParam).padStart(4, "0")}</span>
         </div>
       </header>
 
-      {/* Plain-language result summary */}
-      <div
-        className={`mb-6 rounded-xl border p-4 flex items-start gap-3 ${
+      <main className="mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-6">
+        <section className="border-b border-line py-10 sm:py-12">
+          <p className="ds-label">Claim assessment</p>
+          <h1 className="mt-3 max-w-[18ch] font-serif text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.06] tracking-[-0.015em] text-balance">
+            What we found on your <em className="text-gold">field</em>.
+          </h1>
+          <p className="mt-3 max-w-[54ch] text-[17px] leading-relaxed text-muted">
+            A simple explanation of your claim, the evidence behind it, and what happens next.
+          </p>
+        </section>
+
+        {/* Plain-language result summary */}
+        <div
+        className={`mt-8 rounded-xl border p-5 sm:p-6 flex items-start gap-4 ${
           decisionColor === "GREEN"
-            ? "bg-emerald-50 border-emerald-200"
+            ? "bg-ok/10 border-ok/30"
             : decisionColor === "YELLOW"
-            ? "bg-amber-50 border-amber-200"
+            ? "bg-goldsoft border-gold/30"
             : decisionColor === "RED"
-            ? "bg-red-50 border-red-200"
-            : "bg-slate-50 border-slate-200"
+            ? "bg-problem/10 border-problem/30"
+            : "bg-surface-2 border-line"
         }`}
       >
         <span
           className={`mt-1 w-3.5 h-3.5 rounded-full shrink-0 ${
             decisionColor === "GREEN"
-              ? "bg-emerald-600"
+              ? "bg-ok"
               : decisionColor === "YELLOW"
-              ? "bg-amber-500"
+              ? "bg-gold"
               : decisionColor === "RED"
-              ? "bg-red-600"
-              : "bg-slate-400"
+              ? "bg-problem"
+              : "bg-muted"
           }`}
         />
         <div>
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="font-serif text-2xl text-cream">
             {decisionColor === "GREEN"
               ? "Good news — your crop looks healthy"
               : decisionColor === "YELLOW"
@@ -287,7 +313,7 @@ function DecisionDashboardContent() {
               ? "Damage found — payment approved"
               : "Your claim is being checked"}
           </h2>
-          <p className="text-sm text-slate-700 mt-1 leading-relaxed">
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">
             {decisionColor === "GREEN"
               ? "No payment is needed for this claim. Your claim will be closed."
               : decisionColor === "YELLOW"
@@ -301,28 +327,28 @@ function DecisionDashboardContent() {
 
       {/* Main Content Layout */}
       {decisionData ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Visualizers (Left column, 8 spans) */}
           <div className="lg:col-span-8 flex flex-col gap-6">
             {hasWebGL && hasDecision && decisionColor === "YELLOW" ? (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5">
-                <h3 className="text-sm font-bold text-amber-900">Field visit requested</h3>
-                <p className="text-xs text-amber-800 mt-1 leading-relaxed">
+              <div className="bg-goldsoft border border-gold/30 rounded-xl p-5">
+                <h3 className="text-sm font-bold text-gold">Field visit requested</h3>
+                <p className="text-xs text-gold mt-1 leading-relaxed">
                   The satellite readings are not clear enough to decide. An officer will visit your field and check the crop. Keep your phone reachable so the officer can contact you.
                 </p>
               </div>
             ) : hasWebGL && hasDecision ? (
-              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+              <div className="bg-surface border border-line rounded-xl overflow-hidden shadow-sm">
+                <div className="p-4 border-b border-line bg-surface-2 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-[#166534]" />
-                    <span className="text-xs font-bold text-slate-700 uppercase">Your claim status at a glance</span>
+                    <Layers className="w-4 h-4 text-gold" />
+                    <span className="text-xs font-bold text-cream uppercase">Your claim status at a glance</span>
                   </div>
-                  <span className="text-[10px] font-mono uppercase bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-bold">
+                  <span className="text-[10px] font-mono uppercase bg-surface-2 text-cream px-2 py-0.5 rounded font-bold">
                     {decisionData.analysis_status === "completed" ? "Checked" : "Checking"}
                   </span>
                 </div>
-                <div className="h-[250px] relative bg-slate-50">
+                <div className="h-[250px] relative bg-surface-2">
                   <TrafficLight3D
                     decisionColor={decisionColor === "GREEN" ? "GREEN" : "RED"}
                     payoutAmount={payoutAmount ?? undefined}
@@ -331,7 +357,7 @@ function DecisionDashboardContent() {
                 </div>
               </div>
             ) : (
-              <div className="p-12 border border-slate-200 rounded-xl bg-white text-center text-xs text-slate-400">
+              <div className="p-12 border border-line rounded-xl bg-surface text-center text-xs text-muted">
                 {hasDecision
                   ? `WebGL not supported. Recorded decision: ${decisionColor}`
                   : "No automated decision recorded for this claim."}
@@ -340,12 +366,12 @@ function DecisionDashboardContent() {
 
             {/* Model explainer, folded away so the simple summary stays on top */}
             {hasWebGL && (
-              <details className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+              <details className="bg-surface border border-line rounded-xl overflow-hidden shadow-sm">
                 <summary className="cursor-pointer list-none p-4 flex items-center gap-2">
-                  <Tractor className="w-4 h-4 text-[#166534]" />
-                  <span className="text-xs font-bold text-slate-700 uppercase">For staff: how the model decided</span>
+                  <Tractor className="w-4 h-4 text-gold" />
+                  <span className="text-xs font-bold text-cream uppercase">For staff: how the model decided</span>
                 </summary>
-                <div className="h-[300px] relative bg-slate-50">
+                <div className="h-[300px] relative bg-surface-2">
                   <Explainability3D
                     farmName={decisionData.farm_name || "Farm Parcel"}
                     shapData={{
@@ -377,43 +403,43 @@ function DecisionDashboardContent() {
           {/* Details Pane (Right column, 4 spans) */}
           <div className="lg:col-span-4 flex flex-col gap-6">
             {/* Payment State Display */}
-            <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm space-y-3">
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block border-b border-slate-100 pb-2">
+            <div className="bg-surface border border-line p-5 rounded-xl shadow-sm space-y-3">
+              <span className="text-xs font-bold text-cream uppercase tracking-wider block border-b border-line pb-2">
                 Payment
               </span>
               {decisionData?.payout_record ? (
                 <>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 font-semibold">Rail:</span>
-                    <span className="font-mono font-bold uppercase text-[#1B5E20] bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                    <span className="text-muted font-semibold">Rail:</span>
+                    <span className="font-mono font-bold uppercase text-gold bg-ok/10 px-2.5 py-1 rounded-md border border-ok/30">
                       Instant Micro-Payout
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 font-semibold">Transaction:</span>
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="text-muted font-semibold">Transaction:</span>
+                    <span className="font-mono font-bold text-cream">
                       {decisionData.payout_record.transaction_id}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 font-semibold">Amount:</span>
-                    <span className="font-mono font-bold text-[#1B5E20]">
+                    <span className="text-muted font-semibold">Amount:</span>
+                    <span className="font-mono font-bold text-gold">
                       ₹{decisionData.payout_record.amount_inr.toLocaleString("en-IN")}
                     </span>
                   </div>
                   <div className="flex justify-between items-center gap-2 text-xs">
-                    <span className="text-slate-500 font-semibold">Status:</span>
+                    <span className="text-muted font-semibold">Status:</span>
                     <span className={`font-mono font-bold uppercase px-2.5 py-1 rounded-md border ${
                       decisionData.payout_record.status === "credited"
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        ? "bg-ok/10 text-ok border-ok/30"
                         : decisionData.payout_record.status === "failed"
-                        ? "bg-red-50 text-red-800 border-red-200"
-                        : "bg-amber-50 text-amber-800 border-amber-200"
+                        ? "bg-problem/10 text-problem border-problem/30"
+                        : "bg-goldsoft text-gold border-gold/30"
                     }`}>
                       {decisionData.payout_record.status}
                     </span>
                     {decisionData.payout_record.dispatched_at && (
-                      <span className="text-slate-400">
+                      <span className="text-muted">
                         {new Date(decisionData.payout_record.dispatched_at).toLocaleString()}
                       </span>
                     )}
@@ -422,14 +448,14 @@ function DecisionDashboardContent() {
               ) : (
                 <>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 font-semibold">Status:</span>
-                    <span className="font-mono font-bold uppercase text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                    <span className="text-muted font-semibold">Status:</span>
+                    <span className="font-mono font-bold uppercase text-ok bg-ok/10 px-2.5 py-1 rounded-md border border-ok/30">
                       {paymentStatus || decisionData.status || "not recorded"}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 font-semibold">Amount:</span>
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="text-muted font-semibold">Amount:</span>
+                    <span className="font-mono font-bold text-cream">
                       {payoutAmount === null ? "Not set" : `₹${payoutAmount.toLocaleString("en-IN")}`}
                     </span>
                   </div>
@@ -438,20 +464,20 @@ function DecisionDashboardContent() {
             </div>
 
             {/* Written Assessment Card */}
-            <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm flex flex-col gap-4">
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">In simple words</h3>
+            <div className="bg-surface border border-line p-5 rounded-xl shadow-sm flex flex-col gap-4">
+              <div className="flex justify-between items-center border-b border-line pb-3">
+                <h3 className="text-xs font-bold text-cream uppercase tracking-wider">In simple words</h3>
                 <div className="flex gap-2 items-center">
                   <button
                     onClick={() => setSpeechLanguage(speechLanguage === "en" ? "hi" : "en")}
-                    className="py-0.5 px-2 rounded bg-slate-100 border border-slate-200 text-[9px] font-bold text-slate-600 hover:bg-slate-200 uppercase"
+                    className="py-0.5 px-2 rounded bg-surface-2 border border-line text-[9px] font-bold text-muted hover:bg-surface-2 uppercase"
                   >
                     {speechLanguage === "en" ? "हिंदी" : "English"}
                   </button>
                   <button
                     onClick={handleVoicePlay}
                     className={`p-1.5 rounded-full transition-colors ${
-                      isSpeaking ? "bg-[#166534] text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200 border border-slate-200"
+                      isSpeaking ? "bg-gold text-bg" : "bg-surface-2 text-muted hover:bg-surface-2 border border-line"
                     }`}
                     title="Read explanation out loud"
                   >
@@ -461,20 +487,20 @@ function DecisionDashboardContent() {
               </div>
 
               {/* Assessment Text */}
-              <div className="text-xs leading-relaxed text-slate-600">
-                <p className="whitespace-pre-line font-medium bg-slate-50 p-3 rounded-lg border border-slate-100">
+              <div className="text-xs leading-relaxed text-muted">
+                <p className="whitespace-pre-line font-medium bg-surface-2 p-3 rounded-lg border border-line">
                   {speechLanguage === "en" ? explanationTexts.eng : explanationTexts.hin}
                 </p>
               </div>
 
               {/* Resolution Action */}
-              <div className="mt-4 pt-4 border-t border-slate-100">
+              <div className="mt-4 pt-4 border-t border-line">
                 {decisionColor === "GREEN" ? (
-                  <button className="w-full flex items-center justify-center gap-2 bg-[#166534] hover:bg-emerald-800 text-white font-bold py-2 px-4 rounded-lg text-xs transition-all shadow-sm">
+                  <button className="w-full flex items-center justify-center gap-2 bg-gold hover:bg-cream text-bg font-bold py-2 px-4 rounded-lg text-xs transition-all shadow-sm">
                     <ShieldCheck className="w-4 h-4" /> Track Claim File Status
                   </button>
                 ) : (
-                  <button className="w-full flex items-center justify-center gap-2 bg-[#DC2626] hover:bg-red-800 text-white font-bold py-2 px-4 rounded-lg text-xs transition-all shadow-sm">
+                  <button className="w-full flex items-center justify-center gap-2 rounded-lg border border-problem/30 bg-problem/10 py-2 px-4 text-xs text-problem transition-colors hover:border-problem/60">
                     <AlertOctagon className="w-4 h-4" /> File Grievance / Appeal
                   </button>
                 )}
@@ -483,17 +509,18 @@ function DecisionDashboardContent() {
           </div>
         </div>
       ) : (
-        <div className="p-12 text-center text-xs text-slate-400 border border-dashed border-slate-300 rounded-xl bg-white">
+        <div className="p-12 text-center text-xs text-muted border border-dashed border-line rounded-xl bg-surface">
           data unavailable
         </div>
       )}
+      </main>
     </div>
   );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading decision dashboard...</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-xs text-muted">Loading decision dashboard...</div>}>
       <DecisionDashboardContent />
     </Suspense>
   );

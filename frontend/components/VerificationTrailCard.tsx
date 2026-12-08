@@ -128,7 +128,7 @@ export default function VerificationTrailCard({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden mb-6">
+    <div className="bg-surface border border-line rounded-xl shadow-sm overflow-hidden mb-6">
       {/* Card Header */}
       <div className="bg-slate-900 text-white p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
@@ -139,7 +139,7 @@ export default function VerificationTrailCard({
             <h3 className="font-semibold text-sm text-white tracking-wide">
               Record of this claim
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-muted">
               Every step is saved with a security code, so it cannot be edited later.
             </p>
           </div>
@@ -149,7 +149,7 @@ export default function VerificationTrailCard({
           <button
             onClick={handleVerifyRecord}
             disabled={verifying}
-            className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium px-3 py-1.5 rounded-lg transition shadow-sm"
+            className="flex items-center gap-1.5 text-xs bg-gold hover:bg-gold/80 disabled:opacity-50 text-white font-medium px-3 py-1.5 rounded-lg transition shadow-sm"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${verifying ? "animate-spin" : ""}`} />
             <span>{verifying ? "Verifying..." : "Verify Record"}</span>
@@ -161,12 +161,12 @@ export default function VerificationTrailCard({
       {verification && (
         <div className={`p-3 text-xs flex items-center justify-between border-b ${
           verification.valid
-            ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+            ? "bg-surface border-emerald-200 text-cream"
             : "bg-rose-50 border-rose-200 text-rose-900"
         }`}>
           <div className="flex items-center gap-2">
             {verification.valid ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-muted flex-shrink-0" />
             ) : (
               <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
             )}
@@ -174,7 +174,7 @@ export default function VerificationTrailCard({
               <span className="font-bold">
                 {verification.valid ? "Record is safe" : "Record was changed — contact support"}
               </span>
-              <span className="ml-2 text-slate-600 font-mono">
+              <span className="ml-2 text-muted font-mono">
                 ({verification.total_records} Records Verified)
               </span>
             </div>
@@ -188,13 +188,13 @@ export default function VerificationTrailCard({
       )}
 
       {/* Tab Controls */}
-      <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+      <div className="flex border-b border-line bg-surface text-xs font-medium text-muted">
         <button
           onClick={() => setActiveTab("trail")}
           className={`flex-1 py-2.5 text-center border-b-2 transition ${
             activeTab === "trail"
-              ? "border-emerald-600 text-emerald-800 font-bold bg-white"
-              : "border-transparent hover:text-slate-900"
+              ? "border-emerald-600 text-cream font-bold bg-surface"
+              : "border-transparent hover:text-cream"
           }`}
         >
           Claim record ({records.length})
@@ -203,8 +203,8 @@ export default function VerificationTrailCard({
           onClick={() => setActiveTab("payout")}
           className={`flex-1 py-2.5 text-center border-b-2 transition ${
             activeTab === "payout"
-              ? "border-emerald-600 text-emerald-800 font-bold bg-white"
-              : "border-transparent hover:text-slate-900"
+              ? "border-emerald-600 text-cream font-bold bg-surface"
+              : "border-transparent hover:text-cream"
           }`}
         >
           Payment steps
@@ -215,12 +215,12 @@ export default function VerificationTrailCard({
       {activeTab === "trail" && (
         <div className="p-4">
           {loading ? (
-            <div className="text-center py-6 text-xs text-slate-500">Loading ledger records...</div>
+            <div className="text-center py-6 text-xs text-muted">Loading ledger records...</div>
           ) : records.length === 0 ? (
-            <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-              <Lock className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
-              <p className="text-xs font-medium text-slate-700">No ledger entries recorded yet</p>
-              <p className="text-[11px] text-slate-500 mt-1">
+            <div className="text-center py-8 bg-surface rounded-lg border border-dashed border-line">
+              <Lock className="w-8 h-8 text-muted mx-auto mb-2 opacity-60" />
+              <p className="text-xs font-medium text-cream">No ledger entries recorded yet</p>
+              <p className="text-[11px] text-muted mt-1">
                 Decisions and payout steps will automatically append SHA-256 blocks to this chain.
               </p>
             </div>
@@ -229,45 +229,45 @@ export default function VerificationTrailCard({
               {records.map((rec, idx) => (
                 <div
                   key={rec.id || idx}
-                  className="border border-slate-200 rounded-lg p-3 bg-slate-50 hover:bg-white transition space-y-2 text-xs"
+                  className="border border-line rounded-lg p-3 bg-surface hover:bg-surface transition space-y-2 text-xs"
                 >
-                  <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <div className="flex items-center justify-between border-b border-line pb-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono bg-slate-800 text-emerald-400 font-bold px-2 py-0.5 rounded text-[10px]">
                         #{rec.id}
                       </span>
-                      <span className="font-bold text-slate-900 uppercase tracking-wider">
+                      <span className="font-bold text-cream uppercase tracking-wider">
                         {rec.decision.replace(/_/g, " ")}
                       </span>
                     </div>
-                    <span className="text-[10px] text-slate-500 font-mono">
+                    <span className="text-[10px] text-muted font-mono">
                       {rec.timestamp ? new Date(rec.timestamp).toLocaleString() : "-"}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] font-mono">
-                    <div className="bg-white p-2 rounded border border-slate-200">
-                      <span className="text-slate-400 block text-[9px] uppercase tracking-wider font-sans">Evidence Hash</span>
-                      <span className="text-slate-700 truncate block font-bold" title={rec.evidence_hash}>
+                    <div className="bg-surface p-2 rounded border border-line">
+                      <span className="text-muted block text-[9px] uppercase tracking-wider font-sans">Evidence Hash</span>
+                      <span className="text-cream truncate block font-bold" title={rec.evidence_hash}>
                         {rec.evidence_hash ? `${rec.evidence_hash.substring(0, 16)}...` : "-"}
                       </span>
                     </div>
 
-                    <div className="bg-white p-2 rounded border border-slate-200">
-                      <span className="text-slate-400 block text-[9px] uppercase tracking-wider font-sans">Previous Hash</span>
-                      <span className="text-slate-700 truncate block font-bold" title={rec.previous_hash}>
+                    <div className="bg-surface p-2 rounded border border-line">
+                      <span className="text-muted block text-[9px] uppercase tracking-wider font-sans">Previous Hash</span>
+                      <span className="text-cream truncate block font-bold" title={rec.previous_hash}>
                         {rec.previous_hash ? `${rec.previous_hash.substring(0, 16)}...` : "GENESIS"}
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-emerald-50/70 border border-emerald-200/80 p-2 rounded flex items-center justify-between text-[11px] font-mono text-emerald-950">
+                  <div className="bg-surface/70 border border-emerald-200/80 p-2 rounded flex items-center justify-between text-[11px] font-mono text-emerald-950">
                     <div className="flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
-                      <span className="font-sans text-[10px] font-medium text-emerald-900">Entry Signature (SHA-256):</span>
-                      <span className="font-bold text-emerald-800 truncate max-w-[200px] sm:max-w-xs">{rec.hash}</span>
+                      <Key className="w-3.5 h-3.5 text-cream flex-shrink-0" />
+                      <span className="font-sans text-[10px] font-medium text-cream">Entry Signature (SHA-256):</span>
+                      <span className="font-bold text-cream truncate max-w-[200px] sm:max-w-xs">{rec.hash}</span>
                     </div>
-                    <span className="text-[10px] text-emerald-700 font-sans font-semibold">Verified</span>
+                    <span className="text-[10px] text-cream font-sans font-semibold">Verified</span>
                   </div>
                 </div>
               ))}
@@ -279,51 +279,51 @@ export default function VerificationTrailCard({
       {/* TAB 2: Multi-step RED Claim Payout & Disbursement Options */}
       {activeTab === "payout" && (
         <div className="p-4 space-y-4">
-          <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-lg text-xs space-y-3">
-            <h4 className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
+          <div className="bg-surface border border-line p-3.5 rounded-lg text-xs space-y-3">
+            <h4 className="font-bold text-cream flex items-center gap-1.5 text-xs">
               <span>Multi-Step Automated Payout Pipeline</span>
-              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-semibold px-2 py-0.5 rounded border border-emerald-300">
+              <span className="bg-surface-2 text-cream text-[10px] font-semibold px-2 py-0.5 rounded border border-emerald-300">
                 Append-Only Ledger Mode
               </span>
             </h4>
 
             {/* Step Pipeline Visualization */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]">
-              <div className="bg-white border border-emerald-300 p-2 rounded shadow-2xs">
-                <span className="block text-[9px] font-bold text-emerald-700 uppercase">Step 1</span>
-                <span className="font-semibold text-slate-800">Approved</span>
+              <div className="bg-surface border border-emerald-300 p-2 rounded shadow-2xs">
+                <span className="block text-[9px] font-bold text-cream uppercase">Step 1</span>
+                <span className="font-semibold text-cream">Approved</span>
               </div>
-              <div className="bg-white border border-emerald-300 p-2 rounded shadow-2xs">
-                <span className="block text-[9px] font-bold text-emerald-700 uppercase">Step 2</span>
-                <span className="font-semibold text-slate-800">Disbursement Req</span>
+              <div className="bg-surface border border-emerald-300 p-2 rounded shadow-2xs">
+                <span className="block text-[9px] font-bold text-cream uppercase">Step 2</span>
+                <span className="font-semibold text-cream">Disbursement Req</span>
               </div>
-              <div className="bg-white border border-emerald-300 p-2 rounded shadow-2xs">
-                <span className="block text-[9px] font-bold text-emerald-700 uppercase">Step 3</span>
-                <span className="font-semibold text-slate-800">Wallet/Bank Credit</span>
+              <div className="bg-surface border border-emerald-300 p-2 rounded shadow-2xs">
+                <span className="block text-[9px] font-bold text-cream uppercase">Step 3</span>
+                <span className="font-semibold text-cream">Wallet/Bank Credit</span>
               </div>
-              <div className="bg-white border border-emerald-300 p-2 rounded shadow-2xs">
-                <span className="block text-[9px] font-bold text-emerald-700 uppercase">Step 4</span>
-                <span className="font-semibold text-slate-800">Confirmed</span>
+              <div className="bg-surface border border-emerald-300 p-2 rounded shadow-2xs">
+                <span className="block text-[9px] font-bold text-cream uppercase">Step 4</span>
+                <span className="font-semibold text-cream">Confirmed</span>
               </div>
             </div>
 
             {/* Payout Options selection */}
-            <div className="pt-2 border-t border-slate-200 space-y-2">
-              <label className="block text-xs font-semibold text-slate-800">Select Payout Option</label>
+            <div className="pt-2 border-t border-line space-y-2">
+              <label className="block text-xs font-semibold text-cream">Select Payout Option</label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setPayoutOption("mobile_wallet")}
                   className={`p-3 rounded-lg border text-left flex items-start gap-2.5 transition ${
                     payoutOption === "mobile_wallet"
-                      ? "border-emerald-600 bg-emerald-50/50 text-slate-900"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      ? "border-emerald-600 bg-surface/50 text-cream"
+                      : "border-line bg-surface text-muted hover:bg-surface"
                   }`}
                 >
-                  <Smartphone className="w-5 h-5 text-emerald-600 mt-0.5" />
+                  <Smartphone className="w-5 h-5 text-muted mt-0.5" />
                   <div>
                     <span className="font-bold block text-xs">Mobile Wallet</span>
-                    <span className="text-[10px] text-slate-500">Instant credit to Airtel Money / Paytm</span>
+                    <span className="text-[10px] text-muted">Instant credit to Airtel Money / Paytm</span>
                   </div>
                 </button>
 
@@ -332,14 +332,14 @@ export default function VerificationTrailCard({
                   onClick={() => setPayoutOption("bank_transfer")}
                   className={`p-3 rounded-lg border text-left flex items-start gap-2.5 transition ${
                     payoutOption === "bank_transfer"
-                      ? "border-emerald-600 bg-emerald-50/50 text-slate-900"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      ? "border-emerald-600 bg-surface/50 text-cream"
+                      : "border-line bg-surface text-muted hover:bg-surface"
                   }`}
                 >
                   <Building2 className="w-5 h-5 text-blue-600 mt-0.5" />
                   <div>
                     <span className="font-bold block text-xs">Bank Transfer</span>
-                    <span className="text-[10px] text-slate-500">PFMS / UPI Direct Bank Credit</span>
+                    <span className="text-[10px] text-muted">PFMS / UPI Direct Bank Credit</span>
                   </div>
                 </button>
               </div>
@@ -347,11 +347,11 @@ export default function VerificationTrailCard({
               {payoutOption === "mobile_wallet" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold uppercase">Mobile Wallet Provider</label>
+                    <label className="text-[10px] text-muted font-bold uppercase">Mobile Wallet Provider</label>
                     <select
                       value={provider}
                       onChange={(e) => setProvider(e.target.value)}
-                      className="w-full text-xs p-2 rounded border border-slate-300 bg-white font-medium text-slate-800"
+                      className="w-full text-xs p-2 rounded border border-line bg-surface font-medium text-cream"
                     >
                       <option value="Airtel Money">Airtel Money</option>
                       <option value="Paytm">Paytm</option>
@@ -359,12 +359,12 @@ export default function VerificationTrailCard({
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 font-bold uppercase">Mobile Number</label>
+                    <label className="text-[10px] text-muted font-bold uppercase">Mobile Number</label>
                     <input
                       type="text"
                       value={mobileNumber}
                       onChange={(e) => setMobileNumber(e.target.value)}
-                      className="w-full text-xs p-2 rounded border border-slate-300 bg-white font-medium text-slate-800"
+                      className="w-full text-xs p-2 rounded border border-line bg-surface font-medium text-cream"
                     />
                   </div>
                 </div>
@@ -376,8 +376,8 @@ export default function VerificationTrailCard({
 
               <div className="pt-2 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-slate-500 uppercase block font-semibold">Disbursement Amount</span>
-                  <span className="text-base font-bold text-slate-900">
+                  <span className="text-[10px] text-muted uppercase block font-semibold">Disbursement Amount</span>
+                  <span className="text-base font-bold text-cream">
                     {payoutAmount != null ? `₹${payoutAmount.toLocaleString()}` : "Amount not set"}
                   </span>
                 </div>
@@ -385,7 +385,7 @@ export default function VerificationTrailCard({
                 <button
                   onClick={handleTriggerRedPayout}
                   disabled={processingPayout || payoutAmount == null}
-                  className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-sm transition"
+                  className="bg-gold hover:bg-gold/80 disabled:opacity-50 text-white text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-sm transition"
                 >
                   {processingPayout ? (
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />

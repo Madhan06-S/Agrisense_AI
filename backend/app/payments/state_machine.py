@@ -4,12 +4,9 @@ import hashlib
 import base64
 import logging
 from typing import Dict, Any, List, Optional
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
 from cryptography.fernet import Fernet, InvalidToken
 
 from app.core.config import DEFAULT_UPI_WEBHOOK_SECRET, settings
-from app.core.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +22,7 @@ def _bank_details_cipher() -> Fernet:
     if configured:
         try:
             return Fernet(configured.encode())
-        except (TypeError, ValueError) as exc:
+        except ValueError as exc:
             raise RuntimeError(
                 "BANK_DETAILS_ENCRYPTION_KEY is not a valid Fernet key "
                 "(expected url-safe base64 of 32 bytes)."

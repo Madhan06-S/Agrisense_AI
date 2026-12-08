@@ -13,12 +13,15 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: false,
   },
   async rewrites() {
-    return [
-      {
-        source: "/api/v1/:path*",
-        destination: `${backendOrigin}/api/v1/:path*`,
-      },
-    ];
+    return {
+      afterFiles: [
+        {
+          source: "/api/v1/:path*",
+          destination: `${backendOrigin}/api/v1/:path*`,
+        },
+      ],
+      fallback: [],
+    };
   },
 };
 

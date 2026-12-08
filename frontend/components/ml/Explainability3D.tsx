@@ -151,7 +151,7 @@ function WaterfallSteps({
         <meshStandardMaterial color="#475569" roughness={0.8} />
       </mesh>
       <Html position={[0, 0.4, 0]} center>
-        <div className="px-1.5 py-0.5 rounded bg-slate-900/90 text-[8px] text-slate-400 font-bold uppercase pointer-events-none whitespace-nowrap">
+        <div className="px-1.5 py-0.5 rounded bg-slate-900/90 text-[8px] text-muted font-bold uppercase pointer-events-none whitespace-nowrap">
           Base Val
         </div>
       </Html>
@@ -278,7 +278,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
   }, [baseVal, initialShapValues]);
 
   return (
-    <div className="relative w-full rounded-2xl border border-[#E5EBE3] bg-white overflow-hidden flex flex-col md:flex-row font-sans">
+    <div className="relative w-full rounded-2xl border border-[#E5EBE3] bg-surface overflow-hidden flex flex-col md:flex-row font-sans">
       
       {/* 3D Canvas View (Left) */}
       <div className="relative flex-grow h-[450px] bg-[#F7F9F5]">
@@ -306,7 +306,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
                   }}
                 />
                 <Html position={[0, -0.8, 0]} center>
-                  <div className="px-2 py-0.5 rounded bg-emerald-500 text-black text-[8px] font-bold uppercase tracking-wider whitespace-nowrap">
+                  <div className="px-2 py-0.5 rounded bg-emerald-500 text-cream text-[8px] font-bold uppercase tracking-wider whitespace-nowrap">
                     Healthy baseline
                   </div>
                 </Html>
@@ -394,11 +394,11 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
                     {hoverInfo.impact >= 0 ? "+" : ""}{hoverInfo.impact.toFixed(3)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center text-[8px] text-slate-400">
+                <div className="flex justify-between items-center text-[8px] text-muted">
                   <span>Importance:</span>
                   <span className="font-bold text-slate-200">{hoverInfo.importance.toFixed(3)}</span>
                 </div>
-                <div className="flex justify-between items-center text-[8px] text-slate-400">
+                <div className="flex justify-between items-center text-[8px] text-muted">
                   <span>Variance:</span>
                   <span className="font-bold text-slate-200">{hoverInfo.variance.toFixed(2)}</span>
                 </div>
@@ -436,7 +436,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               onChange={(e) => setAdjustedValues({ ...adjustedValues, ndvi: parseFloat(e.target.value) })}
               className="w-full accent-emerald-400"
             />
-            <span className="text-[8px] text-slate-500 italic">Lower greenness means more damage risk.</span>
+            <span className="text-[8px] text-muted italic">Lower greenness means more damage risk.</span>
           </div>
 
           {/* Rainfall / Precip Slider */}
@@ -456,7 +456,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               onChange={(e) => setAdjustedValues({ ...adjustedValues, precip: parseFloat(e.target.value) })}
               className="w-full accent-blue-400"
             />
-            <span className="text-[8px] text-slate-500 italic">More rain means more flood risk.</span>
+            <span className="text-[8px] text-muted italic">More rain means more flood risk.</span>
           </div>
 
           {/* Soil Moisture Slider */}
@@ -476,7 +476,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
               onChange={(e) => setAdjustedValues({ ...adjustedValues, soil_moisture: parseFloat(e.target.value) })}
               className="w-full accent-yellow-400"
             />
-            <span className="text-[8px] text-slate-500 italic">Too much water can damage the crop.</span>
+            <span className="text-[8px] text-muted italic">Too much water can damage the crop.</span>
           </div>
         </div>
 
@@ -486,7 +486,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
             <button
               onClick={() => setCompareMode(!compareMode)}
               className={`flex-grow py-1.5 px-3 rounded text-[10px] font-bold uppercase tracking-wider transition-colors ${
-                compareMode ? "bg-emerald-500 text-black" : "bg-white/5 text-slate-300 hover:bg-white/10"
+                compareMode ? "bg-emerald-500 text-cream" : "bg-surface/5 text-slate-300 hover:bg-surface/10"
               }`}
             >
               {compareMode ? "Single View" : "Compare Forest"}
@@ -494,7 +494,7 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
             
             <button
               onClick={handleReset}
-              className="p-1.5 rounded bg-white/5 text-slate-400 hover:text-white transition"
+              className="p-1.5 rounded bg-surface/5 text-muted hover:text-white transition"
               title="Reset sliders"
             >
               <RotateCcw className="w-3.5 h-3.5" />

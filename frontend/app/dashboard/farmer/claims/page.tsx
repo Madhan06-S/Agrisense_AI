@@ -1,8 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, FileText, Loader2, Plus, Shield, IndianRupee, CheckCircle, Clock, XCircle, MapPin, CreditCard, Smartphone } from "lucide-react";
+import {
+  ArrowLeft,
+  FileText,
+  Loader2,
+  Plus,
+  IndianRupee,
+  CheckCircle,
+  Clock,
+  XCircle,
+  MapPin,
+  CreditCard,
+  Smartphone,
+  ArrowUpRight,
+} from "lucide-react";
+import Link from "next/link";
+import FloatingVoiceCopilot from "@/components/FloatingVoiceCopilot";
 
 interface PayoutRecord {
   id: number;
@@ -22,8 +36,6 @@ interface FieldAgentDispatch {
   status: string;
   dispatched_at: string | null;
 }
-import Link from "next/link";
-import FloatingVoiceCopilot from "@/components/FloatingVoiceCopilot";
 
 interface Claim {
   id: number;
@@ -43,7 +55,6 @@ interface Claim {
 }
 
 export default function MyClaimsPage() {
-  const router = useRouter();
   const [claims, setClaims] = useState<Claim[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -86,210 +97,254 @@ export default function MyClaimsPage() {
   }
 
   const totalPayout = claims
-    .filter(c => (c.status === "approved" || c.status === "payout_processed") && c.payout_amount)
+    .filter((c) => (c.status === "approved" || c.status === "payout_processed") && c.payout_amount)
     .reduce((sum, c) => sum + (c.payout_amount || 0), 0);
 
-  const approvedCount = claims.filter(c => c.status === "approved" || c.status === "payout_processed").length;
+  const approvedCount = claims.filter(
+    (c) => c.status === "approved" || c.status === "payout_processed"
+  ).length;
 
   return (
-    <div className="min-h-screen bg-[#F7F9F5]">
-      <div className="bg-white border-b border-[#E5EBE3]">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-3">
-          <Link href="/dashboard/farmer" className="p-1.5 hover:bg-[#F7F9F5] rounded">
-            <ArrowLeft className="w-5 h-5 text-[#374151]" />
-          </Link>
-          <div>
-            <h1 className="text-base font-bold text-[#1B5E20]">My Claims</h1>
-            <p className="text-xs text-[#5B6B5B]">Track all submitted insurance claims</p>
+    <div className="flex min-h-screen flex-col font-sans text-cream">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
+        <div className="mx-auto flex min-h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/dashboard/farmer"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
+              aria-label="Back to overview"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <span aria-hidden="true" className="h-4 w-px bg-line" />
+            <Link href="/" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
+              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
+                <span className="h-2 w-2 rounded-full bg-gold" />
+              </span>
+              <span className="font-serif text-lg leading-none tracking-tight">
+                AgriSense <em className="text-gold">AI</em>
+              </span>
+            </Link>
+            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
+              Claims
+            </span>
           </div>
-        </div>
-      </div>
 
-      <main className="max-w-7xl mx-auto px-4 py-6">
-        {/* Stats */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white border border-[#E5EBE3] rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <FileText className="w-4 h-4 text-blue-600" />
-              <span className="text-xs text-[#5B6B5B] uppercase tracking-wide">Total Claims</span>
-            </div>
-            <p className="text-2xl font-bold text-[#1B5E20]">{claims.length}</p>
-          </div>
-          
-          <div className="bg-white border border-[#E5EBE3] rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <Shield className="w-4 h-4 text-green-600" />
-              <span className="text-xs text-[#5B6B5B] uppercase tracking-wide">Approved</span>
-            </div>
-            <p className="text-2xl font-bold text-[#1B5E20]">{approvedCount}</p>
-          </div>
-          
-          <div className="bg-white border border-[#2E7D32]/30 rounded-lg p-4 bg-[#E8F5E9]/40">
-            <div className="flex items-center gap-2 mb-2">
-              <IndianRupee className="w-4 h-4 text-[#1B5E20]" />
-              <span className="text-xs text-[#1B5E20] uppercase tracking-wide font-medium">Total Payout</span>
-            </div>
-            <p className="text-2xl font-bold text-[#1B5E20]">
-              ₹{totalPayout.toLocaleString()}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex justify-between items-center mb-4">
-          <div className="flex items-center gap-2 text-sm text-[#374151]">
-            <Shield className="w-4 h-4 text-[#1B5E20]" />
-            <span>Total: {claims.length} claim{claims.length !== 1 ? "s" : ""}</span>
-          </div>
           <Link
             href="/dashboard/farmer/claims/new"
-            className="inline-flex items-center gap-2 bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-sm font-medium px-4 py-2 rounded-md transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gold px-4 py-2 text-xs font-medium text-bg transition-colors hover:bg-cream"
           >
-            <Plus className="w-4 h-4" />
-            File New Claim
+            <Plus className="h-3.5 w-3.5" />
+            File new claim
           </Link>
         </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-16 sm:px-6">
+        <section className="border-b border-line py-10 sm:py-14">
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+            <div>
+              <p className="ds-label">Claims ledger</p>
+              <h1 className="mt-4 max-w-[16ch] font-serif text-[clamp(2.3rem,4.4vw,3.75rem)] leading-[1.05] tracking-[-0.015em] text-balance">
+                Every claim, <em className="text-gold">accounted for</em>.
+              </h1>
+              <p className="mt-4 max-w-[54ch] text-[17px] leading-relaxed text-muted">
+                Photos, verification and payout in one place. Open a claim to see exactly where it
+                stands.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-x-10 gap-y-4 border-t border-line pt-6 lg:border-t-0 lg:pt-0">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-muted">Total claims</p>
+                <p className="mt-1.5 font-mono text-3xl leading-none text-cream">{claims.length}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-muted">Approved</p>
+                <p className="mt-1.5 font-mono text-3xl leading-none text-ok">{approvedCount}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-muted">Total payout</p>
+                <p className="mt-1.5 font-mono text-3xl leading-none text-gold">
+                  ₹{totalPayout.toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
 
         {loading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="w-8 h-8 animate-spin text-[#1B5E20]" />
+          <div className="flex justify-center py-20">
+            <Loader2 className="h-7 w-7 animate-spin text-gold" />
           </div>
         ) : claims.length === 0 ? (
-          <div className="bg-white border border-[#E5EBE3] rounded-lg p-12 text-center">
-            <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-sm font-medium text-[#1B5E20]">No claims yet</h3>
-            <p className="text-xs text-[#5B6B5B] mt-1 mb-4">Submit your first crop damage claim to get started.</p>
+          <div className="mt-10 rounded-xl border border-dashed border-line p-14 text-center">
+            <FileText className="mx-auto h-9 w-9 text-muted" />
+            <h2 className="mt-4 font-serif text-2xl text-cream">No claims yet</h2>
+            <p className="mx-auto mt-2 max-w-[38ch] text-sm text-muted">
+              Submit your first crop damage claim and we will check your field from the sky.
+            </p>
             <Link
               href="/dashboard/farmer/claims/new"
-              className="inline-flex items-center gap-2 bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-sm font-medium px-4 py-2 rounded-md"
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-cream"
             >
-              <Plus className="w-4 h-4" />
-              File Claim
+              <Plus className="h-4 w-4" />
+              File a claim
             </Link>
           </div>
         ) : (
-          <div className="bg-white border border-[#E5EBE3] rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#E5EBE3] bg-[#F7F9F5]">
-                    <th className="text-left font-semibold text-[#1B5E20] px-5 py-3">Claim ID</th>
-                    <th className="text-left font-semibold text-[#1B5E20] px-5 py-3">Damage Type</th>
-                    <th className="text-left font-semibold text-[#1B5E20] px-5 py-3">Date</th>
-                    <th className="text-left font-semibold text-[#1B5E20] px-5 py-3">Photos & Verification</th>
-                    <th className="text-left font-semibold text-[#1B5E20] px-5 py-3">Status & Officer Remarks</th>
-                    <th className="text-left font-semibold text-[#1B5E20] px-5 py-3">Payout</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EEF2EE]">
-                  {claims.map((claim: any) => (
-                    <tr key={claim.id} className="hover:bg-[#F7F9F5]">
-                      <td className="px-5 py-3 font-medium text-[#1B5E20]">#{claim.id}</td>
-                      <td className="px-5 py-3 capitalize text-[#1B5E20]">
-                        <p className="font-semibold">{claim.claim_type}</p>
-                        <p className="text-xs text-[#5B6B5B] truncate max-w-xs">{claim.description}</p>
-                      </td>
-                      <td className="px-5 py-3 text-[#5B6B5B] text-xs">
-                        {claim.submitted_at ? new Date(claim.submitted_at).toLocaleDateString() : "-"}
-                      </td>
-                      <td className="px-5 py-3">
-                        {claim.images && claim.images.length > 0 ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs bg-green-50 text-[#1B5E20] border border-green-200 px-2 py-0.5 rounded font-bold flex items-center gap-1">
-                              <CheckCircle className="w-3 h-3" />
-                              {claim.images.filter((i: any) => typeof i === "object" ? i.verified : true).length} Verified
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">No photos</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3">
-                        {claim.field_agent_dispatch ? (
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                              <Smartphone className="w-3 h-3" />
-                              {claim.field_agent_dispatch.agent_name}
-                            </span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                              <MapPin className="w-3 h-3" />
-                              {claim.field_agent_dispatch.latitude != null && claim.field_agent_dispatch.longitude != null
-                                ? `${claim.field_agent_dispatch.latitude.toFixed(4)}, ${claim.field_agent_dispatch.longitude.toFixed(4)}`
-                                : "GPS set"}
-                            </span>
-                          </div>
-                        ) : (
-                          <div />
-                        )}
-                        <StatusBadge status={claim.status} payoutAmount={claim.payout_amount} />
-                        {claim.officer_remarks && (
-                          <p className="text-[11px] text-[#374151] mt-1 bg-slate-50 p-1.5 rounded border border-slate-200">
-                            <strong>Note:</strong> {claim.officer_remarks}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-5 py-3">
-                        {claim.payout_record ? (
-                          <div className="flex items-center gap-1.5 text-[#1B5E20] font-bold">
-                            <CreditCard className="w-3.5 h-3.5" />
-                            ₹{claim.payout_record.amount_inr.toLocaleString()}
-                            <span className="text-[10px] font-normal text-[#5B6B5B] ml-1">
-                              {claim.payout_record.transaction_id}
-                            </span>
-                          </div>
-                        ) : (claim.status === "approved" || claim.status === "payout_processed") && claim.payout_amount ? (
-                          <div className="flex items-center gap-1 text-[#1B5E20] font-bold">
-                            <IndianRupee className="w-3.5 h-3.5" />
-                            {claim.payout_amount.toLocaleString()}
-                          </div>
-                        ) : claim.status === "approved" ? (
-                          <span className="text-xs text-amber-600 font-medium">Calculating...</span>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="mt-8">
+            <div className="hidden grid-cols-12 gap-4 border-b border-line pb-3 text-[10px] uppercase tracking-[0.14em] text-muted lg:grid">
+              <span className="col-span-1">Claim</span>
+              <span className="col-span-3">Damage</span>
+              <span className="col-span-2">Filed</span>
+              <span className="col-span-2">Evidence</span>
+              <span className="col-span-2">Status</span>
+              <span className="col-span-2 text-right">Payout</span>
+            </div>
+
+            <ul className="divide-y divide-[var(--border)] border-b border-line">
+              {claims.map((claim: any) => (
+                <li key={claim.id} className="grid gap-3 py-5 lg:grid-cols-12 lg:items-center lg:gap-4">
+                  <div className="lg:col-span-1">
+                    <span className="font-mono text-xs text-gold">
+                      #{String(claim.id).padStart(4, "0")}
+                    </span>
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <p className="text-[15px] capitalize text-cream">{claim.claim_type}</p>
+                    <p className="mt-0.5 max-w-xs truncate text-xs text-muted">{claim.description}</p>
+                  </div>
+
+                  <div className="font-mono text-xs text-muted lg:col-span-2">
+                    {claim.submitted_at
+                      ? new Date(claim.submitted_at).toLocaleDateString(undefined, {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : "—"}
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    {claim.images && claim.images.length > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-ok/30 bg-ok/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.06em] text-ok">
+                        <CheckCircle className="h-3 w-3" />
+                        {claim.images.filter((i: any) => (typeof i === "object" ? i.verified : true)).length}{" "}
+                        verified
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted">No photos</span>
+                    )}
+
+                    {claim.field_agent_dispatch ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-goldsoft px-2 py-0.5 text-[10px] text-gold">
+                          <Smartphone className="h-3 w-3" />
+                          {claim.field_agent_dispatch.agent_name}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] text-muted">
+                          <MapPin className="h-3 w-3" />
+                          {claim.field_agent_dispatch.latitude != null &&
+                          claim.field_agent_dispatch.longitude != null
+                            ? `${claim.field_agent_dispatch.latitude.toFixed(2)}, ${claim.field_agent_dispatch.longitude.toFixed(2)}`
+                            : "GPS set"}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <StatusBadge status={claim.status} payoutAmount={claim.payout_amount} />
+                    {claim.officer_remarks && (
+                      <p className="mt-1.5 rounded border border-line bg-surface p-2 text-[11px] leading-relaxed text-muted">
+                        <span className="text-cream">Note:</span> {claim.officer_remarks}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-2 lg:text-right">
+                    {claim.payout_record ? (
+                      <div className="inline-flex flex-col items-start lg:items-end">
+                        <span className="inline-flex items-center gap-1 font-mono text-sm text-gold">
+                          <CreditCard className="h-3.5 w-3.5" />₹
+                          {claim.payout_record.amount_inr.toLocaleString("en-IN")}
+                        </span>
+                        <span className="mt-0.5 font-mono text-[10px] text-muted">
+                          {claim.payout_record.transaction_id}
+                        </span>
+                      </div>
+                    ) : (claim.status === "approved" || claim.status === "payout_processed") &&
+                      claim.payout_amount ? (
+                      <span className="inline-flex items-center gap-1 font-mono text-sm text-gold">
+                        <IndianRupee className="h-3.5 w-3.5" />
+                        {claim.payout_amount.toLocaleString("en-IN")}
+                      </span>
+                    ) : claim.status === "approved" ? (
+                      <span className="text-xs text-gold">Calculating…</span>
+                    ) : (
+                      <span className="text-xs text-muted">—</span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface p-5">
+              <p className="text-sm text-muted">
+                Something not paid or not explained? An officer can look at the evidence again.
+              </p>
+              <Link
+                href="/dashboard/farmer/copilot"
+                className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline"
+              >
+                Ask the copilot <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
         )}
-
-        <FloatingVoiceCopilot />
       </main>
+
+      <FloatingVoiceCopilot />
     </div>
   );
 }
 
 function StatusBadge({ status, payoutAmount }: { status: string; payoutAmount?: number | null }) {
   const styles: Record<string, string> = {
-    submitted: "bg-amber-100 text-amber-800 border-amber-300",
-    under_review: "bg-blue-100 text-blue-800 border-blue-300",
-    approved: "bg-green-100 text-[#1B5E20] border-green-300",
-    payout_processed: "bg-green-100 text-[#1B5E20] border-green-300",
-    paid: "bg-green-100 text-[#1B5E20] border-green-300",
-    rejected: "bg-red-100 text-red-800 border-red-300",
+    submitted: "border-gold/30 bg-goldsoft text-gold",
+    under_review: "border-line text-cream",
+    approved: "border-ok/30 bg-ok/10 text-ok",
+    payout_processed: "border-ok/30 bg-ok/10 text-ok",
+    paid: "border-ok/30 bg-ok/10 text-ok",
+    rejected: "border-problem/30 bg-problem/10 text-problem",
   };
-  
+
   const getLabel = () => {
     if (status === "approved" || status === "payout_processed" || status === "paid") {
-      return payoutAmount ? `Paid ₹${payoutAmount.toLocaleString("en-IN")}` : "Approved (Payout Ready)";
+      return payoutAmount ? `Paid ₹${payoutAmount.toLocaleString("en-IN")}` : "Approved (payout ready)";
     }
     if (status === "submitted") return "Officer is checking";
-    if (status === "under_review") return "Need more photos / Info";
-    if (status === "rejected") return "Claim Rejected";
+    if (status === "under_review") return "Need more photos / info";
+    if (status === "rejected") return "Claim rejected";
     return status;
   };
 
   const getIcon = () => {
-    if (status === "rejected") return <XCircle className="w-3 h-3" />;
-    if (status === "submitted") return <Clock className="w-3 h-3" />;
-    if (status === "under_review") return <FileText className="w-3 h-3" />;
-    return <CheckCircle className="w-3 h-3" />;
+    if (status === "rejected") return <XCircle className="h-3 w-3" />;
+    if (status === "submitted") return <Clock className="h-3 w-3" />;
+    if (status === "under_review") return <FileText className="h-3 w-3" />;
+    return <CheckCircle className="h-3 w-3" />;
   };
 
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold border ${styles[status] || styles.submitted}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-[0.06em] ${
+        styles[status] || styles.submitted
+      }`}
+    >
       {getIcon()}
       {getLabel()}
     </span>

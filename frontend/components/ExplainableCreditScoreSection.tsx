@@ -55,7 +55,7 @@ const FACTOR_META: Record<string, { icon: React.ReactNode; color: string; barCol
   },
   soil_health: {
     icon: <Leaf className="w-4 h-4" />,
-    color: "text-emerald-700",
+    color: "text-cream",
     barColor: "bg-emerald-500",
   },
   supply_chain: {
@@ -72,18 +72,18 @@ const FACTOR_META: Record<string, { icon: React.ReactNode; color: string; barCol
 
 function factorBarColor(factor: CreditFactor): string {
   const meta = FACTOR_META[factor.key];
-  if (!factor.available) return "bg-slate-200";
+  if (!factor.available) return "bg-surface-2";
   return meta?.barColor ?? "bg-slate-400";
 }
 
 // ─── Band display ─────────────────────────────────────────────────────────────
 
 const BAND_STYLES: Record<string, string> = {
-  Strong: "bg-emerald-50 text-emerald-800 border-emerald-300",
+  Strong: "bg-surface text-cream border-emerald-300",
   Good: "bg-sky-50 text-sky-800 border-sky-300",
   Building: "bg-amber-50 text-amber-800 border-amber-300",
   "Needs support": "bg-red-50 text-red-800 border-red-300",
-  "Not enough data": "bg-slate-100 text-slate-600 border-slate-300",
+  "Not enough data": "bg-surface-2 text-muted border-line",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -199,9 +199,9 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
   // ── Loading skeleton ────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="pt-6 border-t border-slate-200 space-y-4 animate-pulse">
-        <div className="h-6 bg-slate-200 rounded w-1/3" />
-        <div className="h-32 bg-slate-100 rounded-xl" />
+      <div className="pt-6 border-t border-line space-y-4 animate-pulse">
+        <div className="h-6 bg-surface-2 rounded w-1/3" />
+        <div className="h-32 bg-surface-2 rounded-xl" />
       </div>
     );
   }
@@ -218,33 +218,33 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
     band === "Needs support" ? "#dc2626" : "#94a3b8";
 
   return (
-    <section id="alternative-credit-score" className="pt-6 border-t border-slate-200 space-y-5">
+    <section id="alternative-credit-score" className="pt-6 border-t border-line space-y-5">
 
       {/* ── Header row ─────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="type-xl font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="type-xl font-bold text-cream flex items-center gap-2">
             {t.credit_score_title}
-            <span className="type-xs font-mono bg-slate-100 text-slate-500 px-2 py-0.5 rounded border border-slate-200">
+            <span className="type-xs font-mono bg-surface-2 text-muted px-2 py-0.5 rounded border border-line">
               0-100
             </span>
           </h2>
-          <p className="type-xs text-slate-500">{t.credit_score_subtitle}</p>
+          <p className="type-xs text-muted">{t.credit_score_subtitle}</p>
         </div>
         <button
           onClick={() => setShowDpdpModal(true)}
-          className="inline-flex items-center gap-2 bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 type-xs font-semibold px-4 py-2 rounded-lg transition shadow-sm self-start"
+          className="inline-flex items-center gap-2 bg-surface border border-line text-cream hover:bg-surface type-xs font-semibold px-4 py-2 rounded-lg transition shadow-sm self-start"
         >
-          <Share2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          <Share2 className="w-4 h-4 text-cream shrink-0" />
           {t.credit_share_button}
         </button>
       </div>
 
       {/* ── Score card ─────────────────────────────────────────────────────── */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+      <div className="bg-surface border border-line rounded-xl p-5 space-y-5">
 
         {/* Score + band + completeness */}
-        <div className="flex flex-wrap items-center gap-6 pb-4 border-b border-slate-100">
+        <div className="flex flex-wrap items-center gap-6 pb-4 border-b border-line">
           {/* Circular score gauge */}
           <div className="relative shrink-0">
             <svg width="80" height="80" viewBox="0 0 80 80">
@@ -275,14 +275,14 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
             </span>
             {/* Completeness bar */}
             <div className="flex items-center gap-2">
-              <span className="type-xs text-slate-500 shrink-0">{t.credit_completeness}</span>
-              <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden max-w-40">
+              <span className="type-xs text-muted shrink-0">{t.credit_completeness}</span>
+              <div className="flex-1 bg-surface-2 h-2 rounded-full overflow-hidden max-w-40">
                 <div
                   className="bg-emerald-500 h-full rounded-full transition-all"
                   style={{ width: `${completeness}%` }}
                 />
               </div>
-              <span className="type-xs font-mono font-semibold text-slate-700">{completeness}%</span>
+              <span className="type-xs font-mono font-semibold text-cream">{completeness}%</span>
             </div>
           </div>
         </div>
@@ -300,29 +300,29 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
               <div
                 key={factor.key}
                 className={`rounded-lg border p-3 space-y-1.5 ${
-                  factor.available ? "bg-white border-slate-200" : "bg-slate-50 border-slate-200 opacity-70"
+                  factor.available ? "bg-surface border-line" : "bg-surface border-line opacity-70"
                 }`}
               >
                 {/* Factor header */}
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className={`shrink-0 ${meta?.color ?? "text-slate-500"}`}>
+                    <span className={`shrink-0 ${meta?.color ?? "text-muted"}`}>
                       {meta?.icon}
                     </span>
-                    <span className="font-semibold text-slate-900">{factor.name}</span>
-                    <span className="font-mono text-slate-400 bg-slate-100 px-1.5 py-px rounded border border-slate-200 text-[10px]">
+                    <span className="font-semibold text-cream">{factor.name}</span>
+                    <span className="font-mono text-muted bg-surface-2 px-1.5 py-px rounded border border-line text-[10px]">
                       {weightPct}
                     </span>
                   </div>
-                  <span className="font-mono font-bold text-slate-800 shrink-0">
+                  <span className="font-mono font-bold text-cream shrink-0">
                     {factor.available && factor.value !== null
                       ? `${factor.value.toFixed(1)} / 100`
-                      : <span className="text-slate-400 font-sans font-normal italic text-[11px]">Pending</span>}
+                      : <span className="text-muted font-sans font-normal italic text-[11px]">Pending</span>}
                   </span>
                 </div>
 
                 {/* Progress bar */}
-                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${factorBarColor(factor)}`}
                     style={{ width: `${factor.available ? val : 0}%` }}
@@ -330,7 +330,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
                 </div>
 
                 {/* Plain language reason */}
-                <p className="type-xs text-slate-500 leading-snug">{factor.reason}</p>
+                <p className="type-xs text-muted leading-snug">{factor.reason}</p>
               </div>
             );
           })}
@@ -338,14 +338,14 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
 
         {/* ── How to improve ───────────────────────────────────────────────── */}
         {data?.improvements && data.improvements.length > 0 && (
-          <div className="pt-3 border-t border-slate-100 space-y-2">
-            <h4 className="type-xs font-semibold text-slate-800 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-700" />
+          <div className="pt-3 border-t border-line space-y-2">
+            <h4 className="type-xs font-semibold text-cream flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-cream" />
               {t.credit_improve_title}
             </h4>
-            <ul className="space-y-1 pl-5 list-disc type-xs text-slate-600 leading-relaxed">
+            <ul className="space-y-1 pl-5 list-disc type-xs text-muted leading-relaxed">
               {data.improvements.map((action, i) => (
-                <li key={i} className="marker:text-emerald-600">{action}</li>
+                <li key={i} className="marker:text-muted">{action}</li>
               ))}
             </ul>
           </div>
@@ -353,25 +353,25 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
       </div>
 
       {/* ── Supply chain delivery records ────────────────────────────────────── */}
-      <div className="border border-slate-200 rounded-xl overflow-hidden">
+      <div className="border border-line rounded-xl overflow-hidden">
         <button
           onClick={() => setShowDeliveries(!showDeliveries)}
-          className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 hover:bg-slate-100 transition text-left"
+          className="w-full flex items-center justify-between px-4 py-3 bg-surface hover:bg-surface-2 transition text-left"
         >
           <div className="flex items-center gap-2">
             <Truck className="w-4 h-4 text-sky-600" />
-            <span className="type-sm font-semibold text-slate-800">
+            <span className="type-sm font-semibold text-cream">
               {t.supply_chain_records} ({deliveries.length})
             </span>
           </div>
-          {showDeliveries ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          {showDeliveries ? <ChevronUp className="w-4 h-4 text-muted" /> : <ChevronDown className="w-4 h-4 text-muted" />}
         </button>
 
         {showDeliveries && (
-          <div className="bg-white divide-y divide-slate-100">
+          <div className="bg-surface divide-y divide-slate-100">
             {/* Add entry button */}
             <div className="px-4 py-2 flex items-center justify-between">
-              <span className="type-xs text-slate-500">{t.supply_chain_subtitle}</span>
+              <span className="type-xs text-muted">{t.supply_chain_subtitle}</span>
               <button
                 onClick={() => setShowAddDelivery(true)}
                 className="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white type-xs font-semibold px-3 py-1.5 rounded-lg transition"
@@ -386,50 +386,50 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
               <form onSubmit={handleAddDelivery} className="p-4 bg-sky-50 space-y-3 border-t border-sky-100">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="type-xs text-slate-600 font-medium block mb-1">Date</label>
+                    <label className="type-xs text-muted font-medium block mb-1">Date</label>
                     <input
                       type="date"
                       required
                       value={newDelivery.delivery_date}
                       onChange={e => setNewDelivery(p => ({ ...p, delivery_date: e.target.value }))}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
+                      className="w-full border border-line rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="type-xs text-slate-600 font-medium block mb-1">Crop</label>
+                    <label className="type-xs text-muted font-medium block mb-1">Crop</label>
                     <input
                       type="text"
                       required
                       placeholder="Rice, Wheat…"
                       value={newDelivery.crop_name}
                       onChange={e => setNewDelivery(p => ({ ...p, crop_name: e.target.value }))}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
+                      className="w-full border border-line rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="type-xs text-slate-600 font-medium block mb-1">Promised (kg)</label>
+                    <label className="type-xs text-muted font-medium block mb-1">Promised (kg)</label>
                     <input
                       type="number" min="0" step="0.1" required
                       value={newDelivery.quantity_promised_kg}
                       onChange={e => setNewDelivery(p => ({ ...p, quantity_promised_kg: e.target.value }))}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
+                      className="w-full border border-line rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="type-xs text-slate-600 font-medium block mb-1">Delivered (kg)</label>
+                    <label className="type-xs text-muted font-medium block mb-1">Delivered (kg)</label>
                     <input
                       type="number" min="0" step="0.1" required
                       value={newDelivery.quantity_delivered_kg}
                       onChange={e => setNewDelivery(p => ({ ...p, quantity_delivered_kg: e.target.value }))}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
+                      className="w-full border border-line rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="type-xs text-slate-600 font-medium block mb-1">On time?</label>
+                    <label className="type-xs text-muted font-medium block mb-1">On time?</label>
                     <select
                       value={newDelivery.on_time}
                       onChange={e => setNewDelivery(p => ({ ...p, on_time: e.target.value }))}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
+                      className="w-full border border-line rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
                     >
                       <option value="yes">Yes</option>
                       <option value="partial">Partial</option>
@@ -437,13 +437,13 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
                     </select>
                   </div>
                   <div>
-                    <label className="type-xs text-slate-600 font-medium block mb-1">Buyer / FPC</label>
+                    <label className="type-xs text-muted font-medium block mb-1">Buyer / FPC</label>
                     <input
                       type="text"
                       placeholder="Optional"
                       value={newDelivery.buyer_name}
                       onChange={e => setNewDelivery(p => ({ ...p, buyer_name: e.target.value }))}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
+                      className="w-full border border-line rounded-lg px-3 py-1.5 type-xs focus:ring-2 focus:ring-sky-400 outline-none"
                     />
                   </div>
                 </div>
@@ -458,7 +458,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
                   <button
                     type="button"
                     onClick={() => setShowAddDelivery(false)}
-                    className="bg-white border border-slate-300 text-slate-700 type-xs font-semibold px-4 py-2 rounded-lg"
+                    className="bg-surface border border-line text-cream type-xs font-semibold px-4 py-2 rounded-lg"
                   >
                     Cancel
                   </button>
@@ -468,20 +468,20 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
 
             {/* Delivery list */}
             {deliveries.length === 0 ? (
-              <p className="px-4 py-6 type-xs text-slate-400 text-center">
+              <p className="px-4 py-6 type-xs text-muted text-center">
                 No delivery records yet. Add the first entry above.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full type-xs text-left">
-                  <thead className="bg-slate-50 border-b border-slate-100">
+                  <thead className="bg-surface border-b border-line">
                     <tr>
-                      <th className="px-4 py-2 font-semibold text-slate-500">Date</th>
-                      <th className="px-4 py-2 font-semibold text-slate-500">Crop</th>
-                      <th className="px-4 py-2 font-semibold text-slate-500 text-right">Promised</th>
-                      <th className="px-4 py-2 font-semibold text-slate-500 text-right">Delivered</th>
-                      <th className="px-4 py-2 font-semibold text-slate-500">On time</th>
-                      <th className="px-4 py-2 font-semibold text-slate-500">Buyer</th>
+                      <th className="px-4 py-2 font-semibold text-muted">Date</th>
+                      <th className="px-4 py-2 font-semibold text-muted">Crop</th>
+                      <th className="px-4 py-2 font-semibold text-muted text-right">Promised</th>
+                      <th className="px-4 py-2 font-semibold text-muted text-right">Delivered</th>
+                      <th className="px-4 py-2 font-semibold text-muted">On time</th>
+                      <th className="px-4 py-2 font-semibold text-muted">Buyer</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
@@ -490,26 +490,26 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
                         ? Math.round((d.quantity_delivered_kg / d.quantity_promised_kg) * 100)
                         : 100;
                       return (
-                        <tr key={d.id ?? i} className="hover:bg-slate-50/60">
-                          <td className="px-4 py-2 font-mono text-slate-700">{d.delivery_date}</td>
-                          <td className="px-4 py-2 text-slate-800 font-medium">{d.crop_name}</td>
-                          <td className="px-4 py-2 text-right font-mono text-slate-600">{d.quantity_promised_kg.toFixed(0)} kg</td>
-                          <td className="px-4 py-2 text-right font-mono font-semibold text-slate-800">
+                        <tr key={d.id ?? i} className="hover:bg-surface/60">
+                          <td className="px-4 py-2 font-mono text-cream">{d.delivery_date}</td>
+                          <td className="px-4 py-2 text-cream font-medium">{d.crop_name}</td>
+                          <td className="px-4 py-2 text-right font-mono text-muted">{d.quantity_promised_kg.toFixed(0)} kg</td>
+                          <td className="px-4 py-2 text-right font-mono font-semibold text-cream">
                             {d.quantity_delivered_kg.toFixed(0)} kg
-                            <span className={`ml-1 text-[10px] font-sans ${rate >= 95 ? "text-emerald-600" : rate >= 80 ? "text-amber-600" : "text-red-600"}`}>
+                            <span className={`ml-1 text-[10px] font-sans ${rate >= 95 ? "text-muted" : rate >= 80 ? "text-amber-600" : "text-red-600"}`}>
                               ({rate}%)
                             </span>
                           </td>
                           <td className="px-4 py-2">
                             <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                              d.on_time === "yes" ? "bg-emerald-50 text-emerald-700" :
+                              d.on_time === "yes" ? "bg-surface text-cream" :
                               d.on_time === "partial" ? "bg-amber-50 text-amber-700" :
                               "bg-red-50 text-red-700"
                             }`}>
                               {d.on_time}
                             </span>
                           </td>
-                          <td className="px-4 py-2 text-slate-500">{d.buyer_name ?? "-"}</td>
+                          <td className="px-4 py-2 text-muted">{d.buyer_name ?? "-"}</td>
                         </tr>
                       );
                     })}
@@ -524,28 +524,28 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
       {/* ── DPDP Consent Modal ─────────────────────────────────────────────── */}
       {showDpdpModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-lg w-full p-6 space-y-5 border border-slate-200 shadow-2xl">
-            <div className="flex justify-between items-start border-b border-slate-100 pb-3">
+          <div className="bg-surface rounded-xl max-w-lg w-full p-6 space-y-5 border border-line shadow-2xl">
+            <div className="flex justify-between items-start border-b border-line pb-3">
               <div>
-                <h3 className="type-base font-bold text-slate-900">{t.dpdp_modal_title}</h3>
-                <p className="type-xs text-slate-500 mt-0.5">Explicit digital consent · DPDP Act 2023</p>
+                <h3 className="type-base font-bold text-cream">{t.dpdp_modal_title}</h3>
+                <p className="type-xs text-muted mt-0.5">Explicit digital consent · DPDP Act 2023</p>
               </div>
-              <button onClick={() => setShowDpdpModal(false)} className="text-slate-400 hover:text-slate-700 p-1 rounded">
+              <button onClick={() => setShowDpdpModal(false)} className="text-muted hover:text-cream p-1 rounded">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-emerald-800 font-semibold type-xs">
+            <div className="bg-surface border border-emerald-200 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-cream font-semibold type-xs">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 Fairness & privacy assurance
               </div>
-              <p className="type-xs text-slate-700 leading-relaxed">{t.dpdp_consent_notice}</p>
+              <p className="type-xs text-cream leading-relaxed">{t.dpdp_consent_notice}</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-              <p className="type-xs font-semibold text-slate-700">What the bank sees:</p>
-              <ul className="type-xs text-slate-600 space-y-0.5 pl-4 list-disc">
+            <div className="bg-surface border border-line rounded-lg p-3 space-y-1">
+              <p className="type-xs font-semibold text-cream">What the bank sees:</p>
+              <ul className="type-xs text-muted space-y-0.5 pl-4 list-disc">
                 <li>Your credit score (0–100) and band</li>
                 <li>Factor names and plain-language reasons</li>
                 <li>No raw farm data, GPS coordinates, or personal details</li>
@@ -553,7 +553,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
             </div>
 
             {copiedLink && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-lg type-xs flex items-center gap-2">
+              <div className="bg-surface border border-emerald-200 text-cream px-3 py-2 rounded-lg type-xs flex items-center gap-2">
                 <Check className="w-4 h-4" />
                 {t.dpdp_link_copied}
               </div>
@@ -563,14 +563,14 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
               <button
                 onClick={handleGrantConsentAndCopy}
                 disabled={copiedLink}
-                className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-70 text-white type-xs font-bold py-3 rounded-lg transition flex items-center justify-center gap-2"
+                className="flex-1 bg-gold hover:bg-gold/80 disabled:opacity-70 text-white type-xs font-bold py-3 rounded-lg transition flex items-center justify-center gap-2"
               >
                 <Share2 className="w-4 h-4" />
                 {t.dpdp_grant_button}
               </button>
               <button
                 onClick={() => setShowDpdpModal(false)}
-                className="bg-white border border-slate-300 text-slate-700 type-xs font-semibold px-5 py-3 rounded-lg hover:bg-slate-50 transition"
+                className="bg-surface border border-line text-cream type-xs font-semibold px-5 py-3 rounded-lg hover:bg-surface transition"
               >
                 Cancel
               </button>

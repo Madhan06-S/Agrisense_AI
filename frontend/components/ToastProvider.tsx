@@ -59,19 +59,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               toast.type === "error"
                 ? "bg-red-50/95 border-red-200 text-red-900"
                 : toast.type === "success"
-                ? "bg-green-50/95 border-green-200 text-green-900"
-                : "bg-blue-50/95 border-blue-200 text-blue-900"
+                ? "bg-surface border border-line text-cream"
+                : "bg-surface border border-line text-cream"
             }`}
           >
             <div className="flex items-start gap-2.5">
               {toast.type === "error" && <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />}
-              {toast.type === "success" && <CheckCircle2 className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />}
+              {toast.type === "success" && <CheckCircle2 className="w-5 h-5 text-muted shrink-0 mt-0.5" />}
               {toast.type === "info" && <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />}
               <div className="text-xs font-semibold leading-relaxed">{toast.message}</div>
             </div>
             <button
               onClick={() => removeToast(toast.id)}
-              className="text-slate-400 hover:text-slate-600 p-0.5 rounded-md"
+              className="text-muted hover:text-muted p-0.5 rounded-md"
             >
               <X className="w-4 h-4" />
             </button>

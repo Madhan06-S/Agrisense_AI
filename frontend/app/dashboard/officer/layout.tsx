@@ -1,9 +1,5 @@
-import RoleGuard from "@/components/auth/RoleGuard";
+import { OfficerShell } from "@/components/officer/OfficerShell";
 
 export default function OfficerLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <RoleGuard allowedRoles={["officer", "admin"]}>
-      {children}
-    </RoleGuard>
-  );
+  return <OfficerShell>{children}</OfficerShell>;
 }

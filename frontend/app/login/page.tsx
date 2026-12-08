@@ -1,50 +1,58 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
-import { 
-  Shield, 
-  ArrowRight, 
-  Loader2, 
-  CheckCircle2, 
-  UserCheck, 
-  RefreshCw, 
+import React, { useState, useEffect, useRef, Suspense } from "react";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Loader2,
+  CheckCircle2,
+  RefreshCw,
   AlertCircle,
-  Satellite,
-  Lock,
   ArrowLeft,
-  Smartphone,
-  ChevronRight
-} from 'lucide-react';
+  Sprout,
+  Landmark,
+} from "lucide-react";
 
 import { isProduction } from "@/lib/runtime";
+import { Brand } from "@/components/brand";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+
+// The meadow is a WebGL scene: client only, and never part of the server render.
+const LifelikeMeadow = dynamic(() => import("@/components/LifelikeMeadow"), {
+  ssr: false,
+  loading: () => null,
+});
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const roleParam = searchParams.get('role');
+  const roleParam = searchParams.get("role");
 
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState<string>(isProduction ? '' : '9876543210');
-  const [otp, setOtp] = useState<string>('');
+  const [step, setStep] = useState<"phone" | "otp">("phone");
+  const [role, setRole] = useState<"farmer" | "officer">(
+    roleParam === "officer" ? "officer" : "farmer"
+  );
+  const [phone, setPhone] = useState<string>(isProduction ? "" : "9876543210");
+  const [otp, setOtp] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isNetworkError, setIsNetworkError] = useState<boolean>(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [timer, setTimer] = useState<number>(300); // 5 minutes
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   // Seed the local test numbers in development only.
   useEffect(() => {
     if (isProduction) return;
-    setPhone(roleParam === 'officer' ? '9876543299' : '9876543210');
-  }, [roleParam]);
+    setPhone(role === "officer" ? "9876543299" : "9876543210");
+  }, [role]);
 
   // Countdown timer logic when on OTP step
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (step === 'otp' && timer > 0) {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (step === "otp" && timer > 0) {
       interval = setInterval(() => {
         setTimer((prev) => prev - 1);
       }, 1000);
@@ -57,11 +65,11 @@ function LoginContent() {
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
   };
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/\D/g, '').slice(0, 10);
+    const value = e.target.value.replace(/\D/g, "").slice(0, 10);
     setPhone(value);
     if (error) {
       setError(null);
@@ -69,20 +77,53 @@ function LoginContent() {
     }
   };
 
-  const handleOtpChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/\D/g, '').slice(0, 6);
-    setOtp(value);
+  /** OTP is stored as one string; each box renders one digit. */
+  function setOtpAt(index: number, raw: string) {
+    const digits = raw.replace(/\D/g, "");
+    if (!digits) {
+      const next = otp.split("");
+      next[index] = "";
+      setOtp(next.join("").slice(0, 6));
+      return;
+    }
+    if (digits.length > 1) {
+      setOtp(digits.slice(0, 6));
+      otpRefs.current[Math.min(digits.length, 5)]?.focus();
+    } else {
+      const next = otp.split("");
+      next[index] = digits;
+      setOtp(next.join("").slice(0, 6));
+      if (index < 5) otpRefs.current[index + 1]?.focus();
+    }
     if (error) {
       setError(null);
       setIsNetworkError(false);
     }
-  };
+  }
 
-  const selectRolePhone = (selectedPhone: string) => {
-    setPhone(selectedPhone);
-    setError(null);
-    setIsNetworkError(false);
-    setInfoMessage(null);
+  function handleOtpKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Backspace" && !e.currentTarget.value && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+    if (e.key === "ArrowLeft" && index > 0) otpRefs.current[index - 1]?.focus();
+    if (e.key === "ArrowRight" && index < 5) otpRefs.current[index + 1]?.focus();
+  }
+
+  function handleOtpPaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    e.preventDefault();
+    const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (!digits) return;
+    setOtp(digits);
+    if (error) {
+      setError(null);
+      setIsNetworkError(false);
+    }
+    otpRefs.current[Math.min(digits.length, 5)]?.focus();
+  }
+
+  const handleRoleChange = (next: "farmer" | "officer") => {
+    setRole(next);
+    if (!isProduction) setPhone(next === "officer" ? "9876543299" : "9876543210");
   };
 
   const handleSendOtp = async (e?: React.FormEvent) => {
@@ -91,60 +132,54 @@ function LoginContent() {
     setIsNetworkError(false);
     setInfoMessage(null);
 
-    const cleanPhone = phone.replace(/\D/g, '').slice(0, 10);
+    const cleanPhone = phone.replace(/\D/g, "").slice(0, 10);
     if (cleanPhone.length !== 10) {
-      setError('Enter the 10-digit mobile number registered on your crop insurance policy.');
+      setError("Enter the 10-digit mobile number registered on your crop insurance policy.");
       return;
     }
 
     setLoading(true);
-
     try {
-      // 1. Check if phone exists
       const checkRes = await fetch(`${API_BASE}/auth/check-phone`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: cleanPhone }),
       }).catch(() => null);
 
       if (!checkRes) {
         setIsNetworkError(true);
-        setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+        setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
         setLoading(false);
         return;
       }
 
       const checkData = await checkRes.json();
-
       if (!checkRes.ok || !checkData.exists) {
-        setError(checkData.detail || 'Mobile number not registered. Contact your block agriculture officer.');
+        setError(checkData.detail || "Mobile number not registered. Contact your block agriculture officer.");
         setLoading(false);
         return;
       }
 
-      // 2. Send OTP
       const sendRes = await fetch(`${API_BASE}/auth/send-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: cleanPhone }),
       }).catch(() => null);
 
       if (!sendRes) {
         setIsNetworkError(true);
-        setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+        setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
         setLoading(false);
         return;
       }
 
       const sendData = await sendRes.json();
-
       if (!sendRes.ok) {
-        setError(sendData.detail || 'Failed to dispatch OTP. Please try again.');
+        setError(sendData.detail || "Failed to dispatch OTP. Please try again.");
         setLoading(false);
         return;
       }
 
-      // Production never prints the code to the screen.
       if (isProduction) {
         setInfoMessage(
           sendData.delivered === true
@@ -152,21 +187,21 @@ function LoginContent() {
             : `We could not deliver an SMS to +91 ${cleanPhone} right now. Please try again in a minute.`
         );
       } else {
-        const otpCode = sendData.otp_code || '123456';
+        const otpCode = sendData.otp_code || "123456";
         const smsArrived = sendData.delivered === true;
         setInfoMessage(
-          sendData.delivered === true
+          smsArrived
             ? `Code sent by SMS to +91 ${cleanPhone}. Enter the code you received on your phone.`
             : `SMS was not delivered by the gateway — use this local test code: ${otpCode}`
         );
-        // Never prefill the code that was actually delivered by SMS.
-        setOtp(smsArrived ? '' : otpCode);
+        setOtp(smsArrived ? "" : otpCode);
       }
-      setStep('otp');
+
+      setStep("otp");
       setTimer(300);
-    } catch (err: any) {
+    } catch {
       setIsNetworkError(true);
-      setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+      setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
     } finally {
       setLoading(false);
     }
@@ -177,44 +212,41 @@ function LoginContent() {
     setIsNetworkError(false);
     setLoading(true);
     try {
-      // Send OTP
       await fetch(`${API_BASE}/auth/send-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: demoPhone }),
       });
 
-      // Verify with master OTP 123456
       const verifyRes = await fetch(`${API_BASE}/auth/verify-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: demoPhone, otp: '123456' }),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: demoPhone, otp: "123456" }),
       });
 
       if (!verifyRes.ok) {
-        setError('Instant login failed. Please try normal OTP verification.');
+        setError("Instant login failed. Please try normal OTP verification.");
         setLoading(false);
         return;
       }
 
       const data = await verifyRes.json();
-      localStorage.setItem('access_token', data.access_token);
-      localStorage.setItem('refresh_token', data.refresh_token);
-      localStorage.setItem('user_role', data.user.role);
-      localStorage.setItem('user_name', data.user.full_name || data.user.phone);
-      localStorage.setItem('user_phone', demoPhone.replace(/\D/g, '').slice(-10));
-
+      localStorage.setItem("access_token", data.access_token);
+      localStorage.setItem("refresh_token", data.refresh_token);
+      localStorage.setItem("user_role", data.user.role);
+      localStorage.setItem("user_name", data.user.full_name || data.user.phone);
+      localStorage.setItem("user_phone", demoPhone.replace(/\D/g, "").slice(-10));
       document.cookie = `access_token=${data.access_token}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `user_role=${data.user.role}; path=/; max-age=604800; SameSite=Lax`;
 
-      if (data.user.role === 'officer' || data.user.role === 'admin') {
-        window.location.href = '/dashboard/officer/claims';
+      if (data.user.role === "officer" || data.user.role === "admin") {
+        window.location.href = "/dashboard/officer/claims";
       } else {
-        window.location.href = '/dashboard/farmer';
+        window.location.href = "/dashboard/farmer";
       }
-    } catch (err) {
+    } catch {
       setIsNetworkError(true);
-      setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+      setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
     } finally {
       setLoading(false);
     }
@@ -226,54 +258,48 @@ function LoginContent() {
     setIsNetworkError(false);
 
     if (otp.length !== 6) {
-      setError('Please enter the 6-digit OTP code.');
+      setError("Please enter the 6-digit OTP code.");
       return;
     }
 
     setLoading(true);
-
     try {
       const verifyRes = await fetch(`${API_BASE}/auth/verify-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, otp }),
       }).catch(() => null);
 
       if (!verifyRes) {
         setIsNetworkError(true);
-        setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+        setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
         setLoading(false);
         return;
       }
 
       const data = await verifyRes.json();
-
       if (!verifyRes.ok) {
-        setError(data.detail || 'Invalid OTP code. Check backend console for the generated code.');
+        setError(data.detail || "Invalid OTP code. Check backend console for the generated code.");
         setLoading(false);
         return;
       }
 
-      // Store tokens and user details in localStorage
-      localStorage.setItem('access_token', data.access_token);
-      localStorage.setItem('refresh_token', data.refresh_token);
-      localStorage.setItem('user_role', data.user.role);
-      localStorage.setItem('user_name', data.user.full_name || data.user.phone);
-      localStorage.setItem('user_phone', phone.replace(/\D/g, '').slice(-10));
-
-      // Store cookies so Next.js middleware recognizes authenticated session
+      localStorage.setItem("access_token", data.access_token);
+      localStorage.setItem("refresh_token", data.refresh_token);
+      localStorage.setItem("user_role", data.user.role);
+      localStorage.setItem("user_name", data.user.full_name || data.user.phone);
+      localStorage.setItem("user_phone", phone.replace(/\D/g, "").slice(-10));
       document.cookie = `access_token=${data.access_token}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `user_role=${data.user.role}; path=/; max-age=604800; SameSite=Lax`;
 
-      // Redirect to correct dashboard
-      if (data.user.role === 'officer' || data.user.role === 'admin') {
-        window.location.href = '/dashboard/officer/claims';
+      if (data.user.role === "officer" || data.user.role === "admin") {
+        window.location.href = "/dashboard/officer/claims";
       } else {
-        window.location.href = '/dashboard/farmer';
+        window.location.href = "/dashboard/farmer";
       }
-    } catch (err: any) {
+    } catch {
       setIsNetworkError(true);
-      setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+      setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
     } finally {
       setLoading(false);
     }
@@ -286,258 +312,297 @@ function LoginContent() {
     setLoading(true);
     try {
       const sendRes = await fetch(`${API_BASE}/auth/send-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone }),
       }).catch(() => null);
 
       if (!sendRes) {
         setIsNetworkError(true);
-        setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+        setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
         return;
       }
 
       const sendData = await sendRes.json();
       if (sendRes.ok) {
-        if (!isProduction) setOtp(sendData.delivered === true ? '' : sendData.otp_code || '');
+        if (!isProduction) setOtp(sendData.delivered === true ? "" : sendData.otp_code || "");
         setInfoMessage(
           sendData.delivered === true
-            ? 'New OTP sent by SMS to your registered mobile number. Enter the code you received.'
+            ? "New OTP sent by SMS to your registered mobile number. Enter the code you received."
             : isProduction
-              ? 'We could not deliver an SMS right now. Please try again in a minute.'
-              : `SMS was not delivered by the gateway — use this local test code: ${sendData.otp_code}`
+            ? "We could not deliver an SMS right now. Please try again in a minute."
+            : `SMS was not delivered by the gateway — use this local test code: ${sendData.otp_code}`
         );
         setTimer(300);
+        otpRefs.current[0]?.focus();
       } else {
-        setError(sendData.detail || 'Failed to resend OTP.');
+        setError(sendData.detail || "Failed to resend OTP.");
       }
-    } catch (err) {
+    } catch {
       setIsNetworkError(true);
-      setError('Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000');
+      setError("Backend server offline. Start it with: uvicorn app.main:app --reload --port 8000");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F9F5] flex flex-col justify-between font-sans selection:bg-emerald-100">
-      
-      {/* Top Navigation Bar */}
-      <header className="py-4 px-6 md:px-12 border-b border-emerald-950/10 bg-white">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <Link href="/" className="flex items-center gap-2.5 text-slate-700 hover:text-slate-900 transition-colors font-medium text-xs">
-            <ArrowLeft className="w-4 h-4 text-emerald-700" />
-            <span>Back to AgriSense Portal</span>
-          </Link>
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#0f1a14] text-cream">
+      <div className="fixed inset-0 z-0" aria-hidden="true">
+        <LifelikeMeadow
+          palette={{ sky: "golden", grass: "summer", flowers: "wild" }}
+          meadow={{ grass: 6, flowers: 5, trees: 5, butterflies: 4 }}
+          look={{ focus: 4, glow: 3, rays: 3, grain: 2, vignette: 2 }}
+          wind={4}
+          advanced={{ quality: "medium", pixelRatio: 1.25 }}
+          style={{ width: "100%", height: "100%", aspectRatio: "auto" }}
+        />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,18,12,0.55)_0%,rgba(8,18,12,0.38)_42%,rgba(8,18,12,0.78)_100%)]" />
+      </div>
 
-          <div className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-md flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Encrypted OTP Sign-In</span>
-          </div>
+      <header className="relative z-20">
+        <div className="mx-auto flex h-[72px] w-full max-w-[1200px] items-center justify-between px-5 sm:px-8">
+          <Brand href="/" className="transition-opacity hover:opacity-85" />
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-cream"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to home
+          </Link>
         </div>
       </header>
 
-      {/* Main Split Layout */}
-      <main className="flex-1 flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8">
-        <div className="w-full max-w-5xl bg-white rounded-[28px] border border-[#E6EAE1] shadow-[0_40px_90px_-45px_rgba(9,40,24,0.5)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-          
-          {/* Left Dark Emerald Showcase Panel (5-Cols) */}
-          <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#0b2a15] via-[#0f3a1e] to-[#061a0d] text-white p-10 flex-col justify-between relative overflow-hidden ring-1 ring-inset ring-white/5">
-            <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div className="space-y-6 relative z-10">
-              <div className="inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold px-3 py-1 rounded-md border border-emerald-500/30">
-                <Satellite className="w-3.5 h-3.5" />
-                Registered Farmer Sign-In
-              </div>
-
-              <h2 className="text-3xl font-extrabold text-white tracking-tight leading-snug">
-                Instant Verification & Parametric Payouts
-              </h2>
-
-              <p className="text-xs text-emerald-100/80 leading-relaxed font-normal">
-                Sign in with your registered PMFBY mobile number to view satellite NDVI vegetation health, claim statuses, and automated Direct Benefit Transfers.
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-6 sm:py-10">
+        <div className="w-full max-w-[440px]">
+          <div className="relative rounded-[20px] border border-white/15 bg-[rgba(8,20,13,0.42)] p-5 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.85)] backdrop-blur-2xl sm:p-7">
+            <div className="space-y-2 text-center">
+              <h1 className="serif text-[32px] leading-tight text-cream sm:text-[38px]">
+                Welcome back
+              </h1>
+              <p className="mx-auto max-w-[36ch] text-[14.5px] leading-relaxed text-cream/70">
+                Sign in to manage your plot, claims and payouts.
               </p>
             </div>
 
-            {/* Platform Security Badge Cards */}
-            <div className="space-y-3 relative z-10 text-xs font-mono">
-              <div className="bg-slate-900/80 border border-emerald-500/30 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] text-slate-400 block uppercase">SHA-256 Cryptographic Audit</span>
-                <span className="text-emerald-400 font-bold">100% Immutable Verification</span>
-              </div>
-              <div className="bg-slate-900/80 border border-emerald-500/30 p-3.5 rounded-xl space-y-1">
-                <span className="text-[10px] text-slate-400 block uppercase">EXIF Timestamp & GPS Gate</span>
-                <span className="text-white font-bold">48-Hr Photo Freshness Active</span>
-              </div>
+            <div
+              className="mt-5 flex items-center justify-center gap-2.5 text-[12px] font-medium"
+              aria-hidden="true"
+            >
+              <span
+                className={`flex items-center gap-2 rounded-full px-3 py-1 transition-colors ${
+                  step === "phone" ? "bg-primary text-on-gold" : "text-muted"
+                }`}
+              >
+                <span
+                  className={`grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold ${
+                    step === "phone" ? "bg-bg/20 text-on-gold" : "border border-white/25"
+                  }`}
+                >
+                  1
+                </span>
+                Mobile number
+              </span>
+              <span className="h-px w-5 bg-white/15" />
+              <span
+                className={`flex items-center gap-2 rounded-full px-3 py-1 transition-colors ${
+                  step === "otp" ? "bg-primary text-on-gold" : "text-muted"
+                }`}
+              >
+                <span
+                  className={`grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold ${
+                    step === "otp" ? "bg-bg/20 text-on-gold" : "border border-white/25"
+                  }`}
+                >
+                  2
+                </span>
+                Verify code
+              </span>
             </div>
 
-            <div className="text-[10px] font-mono text-emerald-300/60 pt-4 border-t border-emerald-900">
-              AgriSense AI · Parametric crop insurance pilot
-            </div>
-          </div>
-
-          {/* Right Form Panel (7-Cols) */}
-          <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between space-y-6">
-            
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                  Sign In to AgriSense
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Use the mobile number registered under your crop insurance policy.
-                </p>
-              </div>
-
-              {/* Local test shortcut: never rendered in a production build */}
-              {!isProduction && (
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
-                  <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-700" /> Local test accounts
-                  </p>
-                  <div className="grid grid-cols-2 gap-2.5">
+            <div className="mt-5 space-y-4">
+              <div className="space-y-2">
+                <p className="text-[13px] font-medium text-cream">Sign in as</p>
+                <div
+                  role="group"
+                  aria-label="Sign in as"
+                  className="grid grid-cols-2 gap-1 rounded-full border border-white/12 bg-black/20 p-1"
+                >
+                  {[
+                    { key: "farmer" as const, label: "Farmer", Icon: Sprout },
+                    { key: "officer" as const, label: "Officer", Icon: Landmark },
+                  ].map(({ key, label, Icon }) => (
                     <button
+                      key={key}
                       type="button"
-                      onClick={() => handleInstantDemoLogin('9876543210')}
-                      className="py-2.5 px-3 text-xs font-semibold rounded-xl border border-emerald-600 bg-emerald-700 text-white hover:bg-emerald-800 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                      onClick={() => handleRoleChange(key)}
+                      aria-pressed={role === key}
+                      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-3 text-sm transition-all duration-200 ${
+                        role === key
+                          ? "bg-primary font-medium text-on-gold shadow-sm"
+                          : "text-muted hover:bg-white/5 hover:text-cream"
+                      }`}
                     >
-                      Farmer
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {label}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleInstantDemoLogin('9876543299')}
-                      className="py-2.5 px-3 text-xs font-semibold rounded-xl border border-slate-700 bg-slate-800 text-white hover:bg-slate-900 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                    >
-                      Officer
-                    </button>
-                  </div>
+                  ))}
                 </div>
-              )}
+              </div>
 
-              {/* Error Alert Box */}
               {error && (
-                <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-medium space-y-2.5">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{error}</span>
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-xl border border-problem/35 bg-problem-soft p-3.5 text-sm text-problem"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="leading-relaxed">{error}</span>
                   </div>
                   {isNetworkError && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (step === 'phone') handleSendOtp();
-                          else handleVerifyOtp();
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-700 text-white text-xs font-semibold rounded-lg hover:bg-red-800 transition"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        Retry Connection
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (step === "phone") handleSendOtp();
+                        else handleVerifyOtp();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-problem/40 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-problem/10"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Retry connection
+                    </button>
                   )}
                 </div>
               )}
 
-              {/* Success Info Message Box */}
               {infoMessage && (
-                <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl font-medium flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
-                  <span>{infoMessage}</span>
+                <div className="flex items-start gap-2.5 rounded-xl border border-ok/30 bg-ok-soft p-3.5 text-sm text-ok">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="leading-relaxed">{infoMessage}</span>
                 </div>
               )}
 
-              {step === 'phone' ? (
-                <form onSubmit={handleSendOtp} className="space-y-5">
+              {step === "phone" ? (
+                <form onSubmit={handleSendOtp} className="space-y-4">
                   <div>
-                    <label htmlFor="phone" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Registered Mobile Number
+                    <label
+                      htmlFor="phone"
+                      className="mb-2 block text-[13px] font-medium text-cream"
+                    >
+                      Registered mobile number
                     </label>
-                    <div className="relative rounded-xl shadow-sm">
-                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 font-bold text-sm">
+                    <div className="flex items-stretch overflow-hidden rounded-xl border border-white/15 bg-black/25 transition-all duration-200 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                      <span className="flex items-center border-r border-white/10 px-4 text-[15px] font-medium text-muted">
                         +91
-                      </div>
+                      </span>
                       <input
                         type="tel"
                         id="phone"
                         value={phone}
                         onChange={handlePhoneChange}
-                        placeholder="Enter 10-digit mobile number"
-                        className="block w-full pl-14 pr-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:border-emerald-700 text-slate-900 text-sm font-semibold font-mono tracking-wide"
+                        placeholder="10-digit number"
+                        className="w-full bg-transparent px-4 py-3.5 text-[15px] tracking-[0.06em] text-cream placeholder:text-white/35 focus:outline-none"
                         maxLength={10}
+                        inputMode="numeric"
+                        autoComplete="tel-national"
                         required
                       />
+                      {phone.length === 10 && (
+                        <span className="flex items-center pr-4">
+                          <CheckCircle2 className="h-4 w-4 text-ok" aria-hidden="true" />
+                        </span>
+                      )}
                     </div>
-                    <p className="mt-1.5 text-[11px] text-slate-500">
-                      OTP code will be dispatched to your phone via GSM SMS gateway.
+                    <p className="mt-2 text-xs text-cream/60">
+                      We&apos;ll send a 6-digit verification code to this number.
                     </p>
                   </div>
 
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full flex items-center justify-center py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-[#15803d] hover:bg-[#166534] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg transition-all cursor-pointer"
+                    className="ds-btn ds-btn-primary w-full"
                   >
                     {loading ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Dispatching OTP...
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Sending code…
                       </>
                     ) : (
                       <>
-                        Request OTP Code
-                        <ArrowRight className="w-4 h-4 ml-2" />
+                        Continue
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </>
                     )}
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-5">
+                <form onSubmit={handleVerifyOtp} className="space-y-4">
                   <div>
-                    <div className="flex justify-between items-center mb-1.5">
-                      <label htmlFor="otp" className="block text-xs font-semibold text-slate-700">
-                        6-Digit OTP Security Code
+                    <div className="mb-2 flex items-center justify-between">
+                      <label
+                        htmlFor="otp-0"
+                        className="block text-[13px] font-medium text-cream"
+                      >
+                        6-digit verification code
                       </label>
                       <button
                         type="button"
                         onClick={() => {
-                          setStep('phone');
+                          setStep("phone");
                           setError(null);
                           setIsNetworkError(false);
                         }}
-                        className="text-xs text-emerald-700 hover:underline font-bold"
+                        className="text-xs font-medium text-primary hover:underline"
                       >
-                        Change Number
+                        Change number
                       </button>
                     </div>
-
-                    <p className="text-xs text-slate-500 mb-2">
-                      Code dispatched to <span className="font-bold text-slate-900">+91 {phone}</span>
+                    <p className="mb-3 text-xs text-cream/65">
+                      Code sent to{" "}
+                      <span className="font-medium text-cream">+91 {phone}</span>
                     </p>
-
-                    <input
-                      type="text"
-                      id="otp"
-                      value={otp}
-                      onChange={handleOtpChange}
-                      placeholder="Enter 6-digit OTP"
-                      className="block w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700 text-center text-xl tracking-[0.3em] font-mono text-emerald-900 font-extrabold bg-emerald-50/40"
-                      maxLength={6}
-                      required
-                    />
-
-                    <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-                      <span>
-                        Expires in: <strong className="text-slate-900 font-mono font-bold">{formatTimer(timer)}</strong>
+                    <div className="flex justify-between gap-2">
+                      {Array.from({ length: 6 }).map((_, i) => (
+                        <input
+                          key={i}
+                          ref={(el) => {
+                            otpRefs.current[i] = el;
+                          }}
+                          id={`otp-${i}`}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete={i === 0 ? "one-time-code" : "off"}
+                          aria-label={`Digit ${i + 1} of 6`}
+                          value={otp[i] ?? ""}
+                          onChange={(e) => setOtpAt(i, e.target.value)}
+                          onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                          onPaste={handleOtpPaste}
+                          maxLength={6}
+                          autoFocus={i === 0}
+                          className="h-[56px] w-full min-w-0 rounded-xl border border-white/15 bg-black/25 text-center font-mono text-[22px] text-cream transition-all duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                        />
+                      ))}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between text-xs text-muted">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            timer > 0 ? "bg-ok" : "bg-problem"
+                          }`}
+                        />
+                        Expires in{" "}
+                        <strong className="font-mono font-semibold tabular-nums text-cream">
+                          {formatTimer(timer)}
+                        </strong>
                       </span>
                       <button
                         type="button"
                         onClick={handleResendOtp}
                         disabled={timer > 240 || loading}
-                        className="text-emerald-700 hover:underline disabled:text-slate-400 disabled:no-underline font-bold"
+                        className="font-medium text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
                       >
-                        Resend Code
+                        Resend code
                       </button>
                     </div>
                   </div>
@@ -545,43 +610,66 @@ function LoginContent() {
                   <button
                     type="submit"
                     disabled={loading || otp.length !== 6}
-                    className="w-full flex items-center justify-center py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-[#15803d] hover:bg-[#166534] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg transition-all cursor-pointer"
+                    className="ds-btn ds-btn-primary w-full"
                   >
                     {loading ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Authenticating...
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Verifying…
                       </>
                     ) : (
                       <>
-                        Verify & Access Dashboard
-                        <ArrowRight className="w-4 h-4 ml-2" />
+                        Verify and continue
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </>
                     )}
                   </button>
                 </form>
               )}
-            </div>
 
-            <div className="text-[11px] text-slate-400 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span>Personal data processed under the DPDP Act, 2023</span>
-              <span className="flex items-center gap-4">
-                <Link href="/privacy" className="hover:text-emerald-700 underline underline-offset-4">
-                  Privacy Policy
-                </Link>
-                <Link href="/terms" className="hover:text-emerald-700 underline underline-offset-4">
-                  Terms
-                </Link>
-              </span>
-            </div>
+              <p className="text-center text-[11.5px] leading-relaxed text-cream/55">
+                OTP-only sign in. We never ask for passwords or payment details.
+              </p>
 
+              {!isProduction && (
+                <div className="flex flex-wrap items-center justify-center gap-2 border-t border-white/10 pt-3 text-[11px] text-muted">
+                  <span className="rounded-full border border-white/15 px-2 py-0.5 font-medium">
+                    DEV
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleInstantDemoLogin("9876543210")}
+                    className="rounded-full border border-white/15 px-2.5 py-1 transition-colors hover:border-primary/50 hover:text-cream"
+                  >
+                    Farmer demo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleInstantDemoLogin("9876543299")}
+                    className="rounded-full border border-white/15 px-2.5 py-1 transition-colors hover:border-primary/50 hover:text-cream"
+                  >
+                    Officer demo
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
+          <div className="mt-5 flex flex-col items-center justify-between gap-2 px-1 text-[12px] text-muted sm:flex-row">
+            <span>Personal data processed under the DPDP Act, 2023.</span>
+            <span className="flex items-center gap-4">
+              <Link href="/privacy" className="underline underline-offset-4 hover:text-cream">
+                Privacy
+              </Link>
+              <Link href="/terms" className="underline underline-offset-4 hover:text-cream">
+                Terms
+              </Link>
+            </span>
+          </div>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="py-4 text-center text-[11px] text-slate-400 border-t border-slate-200 bg-white">
+      <footer className="relative z-10 border-t border-white/10 py-4 text-center text-[12px] text-muted">
         AgriSense AI · Parametric crop insurance pilot
       </footer>
     </div>
@@ -590,11 +678,13 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-[#F7F9F5] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-[#15803d]" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#0f1a14]">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      }
+    >
       <LoginContent />
     </Suspense>
   );

@@ -1,33 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Shield,
-  Loader2,
-  Search,
-  LogOut,
-  RefreshCw,
-  ChevronRight,
-  Clock,
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Check,
   CheckCircle2,
-  FileText,
-  PawPrint,
+  ChevronLeft,
+  ChevronRight,
   Download,
-  Users,
+  Filter,
+  Loader2,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Sprout,
+  X,
+  XCircle,
 } from "lucide-react";
-import Link from "next/link";
 import { apiFetch } from "@/lib/api";
-import GovFooter from "@/components/GovFooter";
+import { useToast } from "@/components/ToastProvider";
+import { PageHeader } from "@/components/ds/page-header";
+import { Button, IconButton } from "@/components/ds/button";
+import { Badge } from "@/components/ds/badge";
+import { EmptyState } from "@/components/ds/empty-state";
+import { Skeleton } from "@/components/ds/skeleton";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ds/table";
+import { Field, Input, Select, Textarea } from "@/components/ds/input";
+import { DateRangeFilter } from "@/components/ds/date-range";
+import { cn } from "@/lib/utils";
 
 interface Claim {
   id: number;
+  farm_id: number;
+  farmer_id: number;
   farmer_name?: string;
   farm_name?: string;
   claim_type: string;
-  submitted_at: string;
+  description?: string | null;
   status: string;
-  ai_score: number | null;
+  submitted_at?: string | null;
+  ai_damage_score?: number | null;
+  payout_amount?: number | null;
+  officer_remarks?: string | null;
+  images?: { id: number; image_url: string; verified?: boolean }[];
+  fraud_flags?: { id: number; reason?: string }[];
 }
 
 interface AFIIPayout {
@@ -46,12 +65,33 @@ interface AFIIPayout {
   reference_id: string;
 }
 
-function queueStatusPlain(status: string) {
+interface AFIIZone {
+  id: number;
+  name: string;
+  state: string;
+  district: string;
+  num_households: number;
+  livestock_count: number;
+  area_hectares?: number;
+  vci_score: number;
+  dm_available_kg_ha?: number;
+  dm_required_kg_ha?: number;
+  vci_breach?: boolean;
+  dm_shortfall_breach?: boolean;
+  days_to_breach?: number | null;
+  vci_status: "normal" | "watch" | "triggered" | string;
+  active_payout?: AFIIPayout | null;
+}
+
+const PENDING = ["submitted", "under_review", "field_visit_required", "pending_evidence"];
+const PAGE_SIZE = 10;
+
+function statusPlain(status: string) {
   switch (status) {
     case "submitted":
       return "Waiting for review";
     case "under_review":
-      return "Officer checking";
+      return "Under review";
     case "field_visit_required":
       return "Field visit needed";
     case "pending_evidence":
@@ -59,7 +99,7 @@ function queueStatusPlain(status: string) {
     case "approved":
       return "Approved";
     case "payout_processed":
-      return "Paid to farmer";
+      return "Paid";
     case "rejected":
       return "Rejected";
     default:
@@ -67,10 +107,12 @@ function queueStatusPlain(status: string) {
   }
 }
 
-/** Damage score may arrive as 0–1 or 0–100; show it as a whole percentage. */
-function damagePercent(score: number | null | undefined): string | null {
-  if (score === null || score === undefined) return null;
-  return `${Math.round(score <= 1 ? score * 100 : score)}%`;
+function statusTone(status: string): "success" | "warning" | "danger" | "neutral" | "info" {
+  if (["approved", "payout_processed"].includes(status)) return "success";
+  if (status === "rejected") return "danger";
+  if (status === "field_visit_required" || status === "pending_evidence") return "warning";
+  if (status === "under_review") return "info";
+  return "neutral";
 }
 
 function claimTypePlain(type?: string): string {
@@ -84,111 +126,191 @@ function claimTypePlain(type?: string): string {
   return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
-/** Colour + one-line instruction per status, so a card can be read at a glance. */
-function statusStyle(status: string) {
-  switch (status) {
-    case "approved":
-    case "payout_processed":
-      return { bar: "border-l-emerald-500", pill: "bg-emerald-50 text-emerald-800 border-emerald-200" };
-    case "rejected":
-      return { bar: "border-l-slate-400", pill: "bg-slate-100 text-slate-600 border-slate-200" };
-    default:
-      return { bar: "border-l-amber-400", pill: "bg-amber-50 text-amber-900 border-amber-200" };
-  }
+function damagePercent(score?: number | null): string | null {
+  if (score === null || score === undefined) return null;
+  return `${Math.round(score <= 1 ? score * 100 : score)}%`;
 }
 
-interface AFIIZone {
-  id: number;
-  name: string;
-  state: string;
-  district: string;
-  num_households: number;
-  livestock_count: number;
-  area_hectares?: number;
-  vci_score: number;
-  ndvi_current?: number;
-  survival_baseline_vci?: number;
-  dm_available_kg_ha?: number;
-  dm_required_kg_ha?: number;
-  vci_breach?: boolean;
-  dm_shortfall_breach?: boolean;
-  days_to_breach?: number | null;
-  vci_status: "normal" | "watch" | "triggered" | string;
-  status_reason?: string;
-  active_payout?: AFIIPayout | null;
+function formatDate(value?: string | null) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export default function OfficerClaimsQueue() {
+function inr(value: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+type SortKey = "id" | "farmer" | "date" | "status" | "score";
+
+export default function OfficerClaimsPage() {
   const router = useRouter();
+  const { showToast } = useToast();
+
   const [claims, setClaims] = useState<Claim[]>([]);
-  const [filtered, setFiltered] = useState<Claim[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<"claims" | "afii">("claims");
+  const [error, setError] = useState<string | null>(null);
+
+  const [tab, setTab] = useState<"claims" | "afii">("claims");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const [sortKey, setSortKey] = useState<SortKey>("id");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  const [panelClaim, setPanelClaim] = useState<Claim | null>(null);
+  const [panelDetail, setPanelDetail] = useState<Claim | null>(null);
+  const [panelLoading, setPanelLoading] = useState(false);
+  const [note, setNote] = useState("");
+  const [pendingAction, setPendingAction] = useState<"approve" | "reject" | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [requesting, setRequesting] = useState(false);
 
   const [afiiZones, setAfiiZones] = useState<AFIIZone[]>([]);
   const [afiiPayouts, setAfiiPayouts] = useState<AFIIPayout[]>([]);
+  const [afiiLoading, setAfiiLoading] = useState(false);
   const [approvingPayoutId, setApprovingPayoutId] = useState<number | null>(null);
   const [disbursingPayoutId, setDisbursingPayoutId] = useState<number | null>(null);
 
-  function exportClaimsCsv() {
-    const rows = [
-      ["Claim ID", "Farmer", "Farm", "Type", "Status", "Submitted"],
-      ...filtered.map((c) => [
-        c.id,
-        c.farmer_name || "",
-        c.farm_name || "",
-        c.claim_type || "",
-        c.status || "",
-        c.submitted_at || "",
-      ]),
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `claims-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    localStorage.removeItem("user_role");
-    localStorage.removeItem("user_name");
-    router.push("/");
-  };
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    const filter = params.get("filter");
+    const tabParam = params.get("tab");
+    if (q) setQuery(q);
+    if (filter) setStatusFilter(filter);
+    if (tabParam === "afii") setTab("afii");
     fetchClaims();
-    fetchAFIIData();
+    fetchAFII();
   }, []);
 
-  async function fetchAFIIData() {
+  useEffect(() => {
+    setPage(1);
+  }, [query, statusFilter, typeFilter, dateFrom, dateTo]);
+
+  useEffect(() => {
+    if (!panelClaim) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setPanelClaim(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelClaim]);
+
+  async function fetchClaims() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch("/officer/claims?limit=100");
+      if (!res.ok) throw new Error("Could not load claims");
+      const data = await res.json();
+      setClaims(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.error("Claims fetch error:", e);
+      setError("We could not load the claims queue. Check the connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function fetchAFII() {
+    setAfiiLoading(true);
     try {
       const [zRes, pRes] = await Promise.all([apiFetch("/afii/zones"), apiFetch("/afii/payouts")]);
-      const zonesData: AFIIZone[] = await zRes.json();
-      // Most urgent zones first: triggered, then watch, then by lowest VCI.
-      zonesData.sort((a, b) => {
-        const aTriggered = a.vci_status === "triggered" || a.vci_score < 35 || (a.dm_shortfall_breach ?? false);
-        const bTriggered = b.vci_status === "triggered" || b.vci_score < 35 || (b.dm_shortfall_breach ?? false);
-        if (aTriggered && !bTriggered) return -1;
-        if (!aTriggered && bTriggered) return 1;
-
-        const aWatch = a.vci_status === "watch";
-        const bWatch = b.vci_status === "watch";
-        if (aWatch && !bWatch) return -1;
-        if (!aWatch && bWatch) return 1;
-
-        return a.vci_score - b.vci_score;
-      });
-      setAfiiZones(zonesData);
-      setAfiiPayouts(await pRes.json());
+      if (zRes.ok) {
+        const zonesData: AFIIZone[] = await zRes.json();
+        zonesData.sort((a, b) => {
+          const aTriggered = a.vci_status === "triggered" || a.vci_score < 35 || (a.dm_shortfall_breach ?? false);
+          const bTriggered = b.vci_status === "triggered" || b.vci_score < 35 || (b.dm_shortfall_breach ?? false);
+          if (aTriggered && !bTriggered) return -1;
+          if (!aTriggered && bTriggered) return 1;
+          const aWatch = a.vci_status === "watch";
+          const bWatch = b.vci_status === "watch";
+          if (aWatch && !bWatch) return -1;
+          if (!aWatch && bWatch) return 1;
+          return a.vci_score - b.vci_score;
+        });
+        setAfiiZones(zonesData);
+      } else {
+        setAfiiZones([]);
+      }
+      if (pRes.ok) {
+        const payoutsData = await pRes.json();
+        setAfiiPayouts(Array.isArray(payoutsData) ? payoutsData : []);
+      }
     } catch (e) {
-      console.warn("Error fetching AFII data for officer:", e);
+      console.warn("AFII fetch error:", e);
+    } finally {
+      setAfiiLoading(false);
+    }
+  }
+
+  async function openPanel(claim: Claim) {
+    setPanelClaim(claim);
+    setPanelDetail(null);
+    setNote("");
+    setPanelLoading(true);
+    try {
+      const res = await apiFetch(`/officer/claims/${claim.id}`);
+      if (res.ok) setPanelDetail(await res.json());
+    } catch {
+      /* fall back to the list row */
+    } finally {
+      setPanelLoading(false);
+    }
+  }
+
+  async function submitDecision(action: "approve" | "reject" | "request_evidence") {
+    if (!panelClaim) return;
+    if (action === "request_evidence") setRequesting(true);
+    else setActionLoading(true);
+
+    const remarks =
+      note.trim() ||
+      (action === "approve"
+        ? "Approved after satellite and evidence review."
+        : action === "reject"
+        ? "Rejected: the evidence does not support a payout."
+        : "Requested fresh geotagged photos from the farmer.");
+
+    try {
+      const res = await apiFetch(`/officer/claims/${panelClaim.id}/decision`, {
+        method: "POST",
+        body: JSON.stringify({ action, remarks }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "The action could not be completed.");
+      }
+      showToast(
+        action === "approve"
+          ? "Claim approved."
+          : action === "reject"
+          ? "Claim rejected."
+          : "Fresh photos requested from the farmer.",
+        "success"
+      );
+      setPanelClaim(null);
+      setPendingAction(null);
+      setNote("");
+      await fetchClaims();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "The action could not be completed.", "error");
+    } finally {
+      setActionLoading(false);
+      setRequesting(false);
     }
   }
 
@@ -197,10 +319,13 @@ export default function OfficerClaimsQueue() {
     try {
       const res = await apiFetch(`/afii/payouts/${payoutId}/approve`, { method: "POST" });
       if (res.ok) {
-        await fetchAFIIData();
+        showToast("Payout approved.", "success");
+        await fetchAFII();
+      } else {
+        showToast("Could not approve this payout.", "error");
       }
-    } catch (e) {
-      console.error("Approve payout error:", e);
+    } catch {
+      showToast("Could not approve this payout.", "error");
     } finally {
       setApprovingPayoutId(null);
     }
@@ -211,40 +336,37 @@ export default function OfficerClaimsQueue() {
     try {
       const res = await apiFetch(`/afii/payouts/${payoutId}/disburse`, { method: "POST" });
       if (res.ok) {
-        await fetchAFIIData();
+        showToast("Payment sent to farmers.", "success");
+        await fetchAFII();
+      } else {
+        showToast("Could not start the payment.", "error");
       }
-    } catch (e) {
-      console.error("Disburse payout error:", e);
+    } catch {
+      showToast("Could not start the payment.", "error");
     } finally {
       setDisbursingPayoutId(null);
     }
   }
 
-  useEffect(() => {
+  const types = useMemo(
+    () => Array.from(new Set(claims.map((c) => c.claim_type).filter(Boolean))).sort(),
+    [claims]
+  );
+
+  const filtered = useMemo(() => {
     let result = [...claims];
 
-    // Sort claims by urgency: field_visit_required and submitted first
-    result.sort((a, b) => {
-      const urgencyScore = (status: string) => {
-        if (status === "field_visit_required" || status === "under_review") return 1;
-        if (status === "submitted") return 2;
-        return 3;
-      };
-      return urgencyScore(a.status) - urgencyScore(b.status);
-    });
-
-    if (filter !== "all") {
-      if (filter === "pending") {
-        result = result.filter((c) =>
-          ["submitted", "under_review", "field_visit_required", "pending_evidence"].includes(c.status)
-        );
-      } else {
-        result = result.filter((c) => c.status === filter);
-      }
+    if (statusFilter !== "all") {
+      if (statusFilter === "pending") result = result.filter((c) => PENDING.includes(c.status));
+      else if (statusFilter === "approved")
+        result = result.filter((c) => ["approved", "payout_processed"].includes(c.status));
+      else result = result.filter((c) => c.status === statusFilter);
     }
 
-    if (search.trim()) {
-      const q = search.toLowerCase();
+    if (typeFilter !== "all") result = result.filter((c) => c.claim_type === typeFilter);
+
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
       result = result.filter(
         (c) =>
           c.farmer_name?.toLowerCase().includes(q) ||
@@ -254,432 +376,997 @@ export default function OfficerClaimsQueue() {
       );
     }
 
-    setFiltered(result);
-  }, [claims, filter, search]);
-
-  async function fetchClaims() {
-    setLoading(true);
-    try {
-      let fetchedData: Claim[] = [];
-      try {
-        const res = await apiFetch("/officer/claims");
-        fetchedData = await res.json();
-      } catch {
-        try {
-          const altRes = await apiFetch("/claims");
-          fetchedData = await altRes.json();
-        } catch (err) {
-          console.warn("Officer claims fetch error:", err);
-        }
-      }
-      setClaims(fetchedData);
-      setFiltered(fetchedData);
-    } catch (e) {
-      console.error("Failed to load claims:", e);
-    } finally {
-      setLoading(false);
+    if (dateFrom) {
+      const from = new Date(`${dateFrom}T00:00:00`).getTime();
+      result = result.filter((c) => c.submitted_at && new Date(c.submitted_at).getTime() >= from);
     }
-  }
+    if (dateTo) {
+      const to = new Date(`${dateTo}T23:59:59`).getTime();
+      result = result.filter((c) => c.submitted_at && new Date(c.submitted_at).getTime() <= to);
+    }
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    result.sort((a, b) => {
+      switch (sortKey) {
+        case "id":
+          return (a.id - b.id) * dir;
+        case "farmer":
+          return (a.farmer_name || "").localeCompare(b.farmer_name || "") * dir;
+        case "date":
+          return (
+            (new Date(a.submitted_at || 0).getTime() - new Date(b.submitted_at || 0).getTime()) * dir
+          );
+        case "status":
+          return (a.status || "").localeCompare(b.status || "") * dir;
+        case "score": {
+          const av = a.ai_damage_score ?? -1;
+          const bv = b.ai_damage_score ?? -1;
+          return (av - bv) * dir;
+        }
+        default:
+          return 0;
+      }
+    });
+
+    return result;
+  }, [claims, statusFilter, typeFilter, query, dateFrom, dateTo, sortKey, sortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const allVisibleSelected = pageRows.length > 0 && pageRows.every((c) => selected.has(c.id));
 
   const stats = {
     total: claims.length,
-    pending: claims.filter((c) =>
-      ["submitted", "under_review", "field_visit_required", "pending_evidence"].includes(c.status)
-    ).length,
+    pending: claims.filter((c) => PENDING.includes(c.status)).length,
     approved: claims.filter((c) => ["approved", "payout_processed"].includes(c.status)).length,
     triggeredAfii: afiiZones.filter((z) => z.vci_score < 35 || z.vci_status === "triggered").length,
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F5F7F2] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#15803d]" />
-      </div>
-    );
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir(key === "farmer" ? "asc" : "desc");
+    }
   }
 
+  function toggleSelect(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) pageRows.forEach((c) => next.delete(c.id));
+      else pageRows.forEach((c) => next.add(c.id));
+      return next;
+    });
+  }
+
+  function exportCsv(rows: Claim[], filename: string) {
+    const csvRows = [
+      ["Claim ID", "Farmer", "Farm", "Damage type", "Status", "Damage score", "Submitted"],
+      ...rows.map((c) => [
+        c.id,
+        c.farmer_name || "",
+        c.farm_name || "",
+        claimTypePlain(c.claim_type),
+        statusPlain(c.status),
+        damagePercent(c.ai_damage_score) ?? "",
+        c.submitted_at || "",
+      ]),
+    ];
+    const csv = csvRows
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function clearFilters() {
+    setQuery("");
+    setStatusFilter("all");
+    setTypeFilter("all");
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) +
+    (typeFilter !== "all" ? 1 : 0) +
+    (dateFrom ? 1 : 0) +
+    (dateTo ? 1 : 0) +
+    (query ? 1 : 0);
+
+  const panel = panelDetail ?? panelClaim;
+
   return (
-    <div className="min-h-screen bg-[#F5F7F2] text-slate-900 font-sans flex flex-col justify-between">
-      {/* Header */}
-      <header className="bg-white border-b border-[#E4E9DF] sticky top-0 z-30">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex justify-between items-center gap-3">
-          <Link href="/" className="flex items-center gap-2 shrink-0">
-            <span className="w-8 h-8 rounded-xl bg-[#15803d] grid place-items-center">
-              <Shield className="w-4 h-4 text-white" />
-            </span>
-            <span className="font-extrabold text-slate-900 text-base tracking-tight">
-              AgriSense <span className="text-[#15803d]">Officer</span>
-            </span>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/dashboard/officer/farmers"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 px-3 py-1.5 text-xs font-bold"
+    <div className="space-y-6">
+      <PageHeader
+        title="Claims"
+        description="Review evidence, check the satellite reading, and decide. The queue is ordered so the oldest urgent claim comes first."
+        breadcrumbs={
+          <span className="text-[13px] text-muted">
+            Officer console <span aria-hidden="true">/</span> <span className="font-medium text-text">Claims</span>
+          </span>
+        }
+        actions={
+          <>
+            <IconButton label="Refresh claims" onClick={fetchClaims}>
+              <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+            </IconButton>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => exportCsv(filtered, `claims-${new Date().toISOString().slice(0, 10)}.csv`)}
+              disabled={filtered.length === 0}
             >
-              + Register farmer
-            </Link>
-            <span className="hidden md:inline text-xs text-slate-500">
-              Officer: <span className="font-semibold text-slate-800">{typeof window !== "undefined" ? localStorage.getItem("user_name") || "On duty" : "On duty"}</span>
-            </span>
-            <button
-              onClick={handleLogout}
-              className="w-8 h-8 rounded-full bg-slate-100 grid place-items-center text-slate-600 hover:bg-slate-200"
-              aria-label="Log out"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </header>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export
+            </Button>
+          </>
+        }
+      />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full space-y-6 pb-14">
-        {/* Title */}
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Claims for review</h1>
-          <p className="mt-1 text-sm text-slate-500">Open a claim, read the summary, then approve or reject.</p>
-        </div>
+      {/* Summary strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryStat label="All claims" value={stats.total} />
+        <SummaryStat label="Needs action" value={stats.pending} tone="warning" />
+        <SummaryStat label="Approved" value={stats.approved} tone="success" />
+        <SummaryStat label="Zones triggered" value={stats.triggeredAfii} tone="danger" />
+      </div>
 
-        {/* Summary tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatTile icon={<FileText className="w-4 h-4" />} label="All claims" value={stats.total} tone="slate" />
-          <StatTile
-            icon={<Clock className="w-4 h-4" />}
-            label="Need your action"
-            value={stats.pending}
-            tone="amber"
-          />
-          <StatTile
-            icon={<CheckCircle2 className="w-4 h-4" />}
-            label="Approved"
-            value={stats.approved}
-            tone="emerald"
-          />
-          <StatTile
-            icon={<PawPrint className="w-4 h-4" />}
-            label="Zones triggered"
-            value={stats.triggeredAfii}
-            tone="red"
-          />
-        </div>
+      {/* Tabs */}
+      <div className="flex items-center gap-6 border-b border-line">
+        <TabButton active={tab === "claims"} onClick={() => setTab("claims")}>
+          Crop claims
+          <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted">
+            {claims.length}
+          </span>
+        </TabButton>
+        <TabButton active={tab === "afii"} onClick={() => setTab("afii")}>
+          Animal zones
+          <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted">
+            {afiiZones.length}
+          </span>
+        </TabButton>
+      </div>
 
-        {/* Tabs */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 text-xs font-bold">
-          <button
-            onClick={() => setActiveTab("claims")}
-            className={`rounded-lg py-2 transition-colors ${
-              activeTab === "claims" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Crop claims ({claims.length})
-          </button>
-          <button
-            onClick={() => setActiveTab("afii")}
-            className={`rounded-lg py-2 transition-colors ${
-              activeTab === "afii" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Animal zones ({afiiZones.length})
-          </button>
-        </div>
-
-        {/* Crop claims */}
-        {activeTab === "claims" && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="flex items-center gap-1 bg-white border border-[#E4E9DF] p-1 rounded-xl text-xs font-semibold">
-                {["all", "pending", "approved", "rejected"].map((key) => (
-                  <button
-                    key={key}
-                    onClick={() => setFilter(key)}
-                    className={`px-3 py-1.5 rounded-lg transition-colors ${
-                      filter === key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    {key === "all" ? "All" : key === "pending" ? "Needs action" : key.charAt(0).toUpperCase() + key.slice(1)}
-                  </button>
-                ))}
+      {tab === "claims" ? (
+        <>
+          {/* Filters */}
+          <section className="card p-3.5 sm:p-4">
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative min-w-0 flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search farmer, farm or claim number"
+                    aria-label="Search claims"
+                    className="has-icon h-11 min-h-11"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 sm:w-[170px]">
+                    <Filter
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                      aria-hidden="true"
+                    />
+                    <Select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      aria-label="Filter by status"
+                      className="has-icon h-11 min-h-11 text-[14px]"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="pending">Needs action</option>
+                      <option value="approved">Approved</option>
+                      <option value="rejected">Rejected</option>
+                    </Select>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={clearFilters} disabled={activeFilterCount === 0}>
+                    Clear
+                  </Button>
+                </div>
               </div>
 
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search farmer, farm or claim number"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-[#E4E9DF] text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  aria-label="Filter by damage type"
+                  className="h-11 min-h-11 text-[14px]"
+                >
+                  <option value="all">All damage types</option>
+                  {types.map((type) => (
+                    <option key={type} value={type}>
+                      {claimTypePlain(type)}
+                    </option>
+                  ))}
+                </Select>
+                <DateRangeFilter
+                  from={dateFrom}
+                  to={dateTo}
+                  onChange={({ from, to }) => {
+                    setDateFrom(from);
+                    setDateTo(to);
+                  }}
                 />
               </div>
 
-              <button
-                onClick={exportClaimsCsv}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-[#E4E9DF] hover:bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Export
-              </button>
+              {activeFilterCount > 0 ? (
+                <p className="flex items-center gap-1.5 text-[12px] text-muted">
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  {filtered.length} of {claims.length} claims match your filters
+                </p>
+              ) : null}
             </div>
+          </section>
 
-            {filtered.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-10 text-center">
-                <p className="text-sm font-semibold text-slate-700">No claims in this list</p>
-                <p className="text-xs text-slate-500 mt-1">Try another filter or clear the search.</p>
+          {/* Bulk bar */}
+          {selected.size > 0 ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-primary-soft px-4 py-3">
+              <p className="text-[13px] font-semibold text-primary">{selected.size} selected</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  exportCsv(
+                    claims.filter((c) => selected.has(c.id)),
+                    `selected-claims-${new Date().toISOString().slice(0, 10)}.csv`
+                  )
+                }
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Export selected
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                Clear selection
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Table */}
+          <section className="card overflow-hidden">
+            {error ? (
+              <div className="flex items-start gap-3 border-b border-problem/20 bg-problem-soft p-4 text-sm text-problem">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p className="flex-1">{error}</p>
+                <button onClick={fetchClaims} className="font-semibold underline underline-offset-2">
+                  Retry
+                </button>
+              </div>
+            ) : null}
+
+            {loading ? (
+              <div className="divide-y divide-line">
+                {Array.from({ length: 7 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-4 px-4 py-4">
+                    <Skeleton className="h-4 w-4 rounded" />
+                    <div className="flex-1">
+                      <Skeleton className="h-3.5 w-44" />
+                      <Skeleton className="mt-2 h-3 w-28" />
+                    </div>
+                    <Skeleton className="hidden h-3 w-24 sm:block" />
+                    <Skeleton className="h-6 w-24 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  icon={Sprout}
+                  title="No claims match these filters"
+                  description="Try clearing the search or widening the date range."
+                  action={
+                    <Button size="sm" variant="secondary" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
               </div>
             ) : (
-              <div className="space-y-3">
-                {filtered.map((claim) => {
-                  const s = statusStyle(claim.status);
-                  const isPending = ["submitted", "under_review", "field_visit_required", "pending_evidence"].includes(
-                    claim.status
-                  );
-                  return (
-                    <Link
-                      key={claim.id}
-                      href={`/dashboard/officer/claims/${claim.id}`}
-                      className={`block premium-card border-l-4 ${s.bar} p-4 hover:shadow-md hover:border-slate-300 transition-all`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-slate-400">Claim #CLM-{claim.id}</span>
-                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${s.pill}`}>
-                          {queueStatusPlain(claim.status)}
-                        </span>
-                      </div>
-
-                      <div className="mt-2 flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 leading-snug">
-                            {claim.farmer_name || "Farmer name not recorded"}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-600">
-                            {claim.farm_name || "Farm not recorded"} · {claimTypePlain(claim.claim_type)}
-                          </p>
-                          <p className="mt-1 text-[11px] text-slate-400">
-                            Filed{" "}
-                            {claim.submitted_at
-                              ? new Date(claim.submitted_at).toLocaleDateString(undefined, {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })
-                              : "date not recorded"}
-                            {damagePercent(claim.ai_score) ? ` · ${damagePercent(claim.ai_score)} damage` : ""}
-                          </p>
-                        </div>
-
-                        <span
-                          className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-bold ${
-                            isPending ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"
-                          }`}
+              <>
+                <div className="max-h-[calc(100vh-330px)] overflow-auto">
+                  <Table>
+                    <THead>
+                      <tr>
+                        <TH className="w-10 px-4">
+                          <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            onChange={toggleSelectAll}
+                            aria-label="Select all claims on this page"
+                            className="h-4 w-4 cursor-pointer rounded border-line-strong accent-[var(--primary)]"
+                          />
+                        </TH>
+                        <SortableTH label="Claim" active={sortKey === "id"} dir={sortDir} onClick={() => toggleSort("id")} />
+                        <SortableTH label="Farmer" active={sortKey === "farmer"} dir={sortDir} onClick={() => toggleSort("farmer")} />
+                        <TH>Damage type</TH>
+                        <SortableTH label="Filed" active={sortKey === "date"} dir={sortDir} onClick={() => toggleSort("date")} />
+                        <SortableTH label="Status" active={sortKey === "status"} dir={sortDir} onClick={() => toggleSort("status")} />
+                        <SortableTH label="Score" active={sortKey === "score"} dir={sortDir} onClick={() => toggleSort("score")} align="right" />
+                        <TH className="text-right">Action</TH>
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {pageRows.map((claim) => (
+                        <TR
+                          key={claim.id}
+                          className={cn(selected.has(claim.id) && "bg-primary-soft/40")}
                         >
-                          {isPending ? "Review claim" : "View claim"}
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+                          <TD className="px-4">
+                            <input
+                              type="checkbox"
+                              checked={selected.has(claim.id)}
+                              onChange={() => toggleSelect(claim.id)}
+                              aria-label={`Select claim ${claim.id}`}
+                              className="h-4 w-4 cursor-pointer rounded border-line-strong accent-[var(--primary)]"
+                            />
+                          </TD>
+                          <TD>
+                            <button
+                              type="button"
+                              onClick={() => openPanel(claim)}
+                              className="text-left font-semibold text-text transition-colors hover:text-primary"
+                            >
+                              CLM-{String(claim.id).padStart(4, "0")}
+                            </button>
+                            <p className="mt-0.5 text-[12px] text-muted">
+                              {claim.farm_name || "Farm not recorded"}
+                            </p>
+                          </TD>
+                          <TD>
+                            <p className="font-medium text-text">{claim.farmer_name || "—"}</p>
+                            {claim.fraud_flags && claim.fraud_flags.length > 0 ? (
+                              <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-warning">
+                                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                {claim.fraud_flags.length} flag{claim.fraud_flags.length > 1 ? "s" : ""}
+                              </span>
+                            ) : null}
+                          </TD>
+                          <TD className="text-[13px] text-muted">{claimTypePlain(claim.claim_type)}</TD>
+                          <TD className="whitespace-nowrap text-[13px] text-muted">{formatDate(claim.submitted_at)}</TD>
+                          <TD>
+                            <Badge tone={statusTone(claim.status)} dot>
+                              {statusPlain(claim.status)}
+                            </Badge>
+                          </TD>
+                          <TD className="text-right text-[13px] tabular-nums text-text">
+                            {damagePercent(claim.ai_damage_score) ?? "—"}
+                          </TD>
+                          <TD className="text-right">
+                            <Button
+                              size="sm"
+                              variant={PENDING.includes(claim.status) ? "primary" : "secondary"}
+                              onClick={() => openPanel(claim)}
+                              className="whitespace-nowrap"
+                            >
+                              {PENDING.includes(claim.status) ? "Review" : "View"}
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                          </TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </div>
 
-        {/* Animal zones */}
-        {activeTab === "afii" && (
-          <div className="premium-card p-5 space-y-4">
-            <div className="flex justify-between items-start gap-3 border-b border-slate-100 pb-3">
+                <div className="flex flex-col gap-3 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-[13px] text-muted">
+                    Showing{" "}
+                    <span className="font-medium text-text">
+                      {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)}
+                    </span>{" "}
+                    of <span className="font-medium text-text">{filtered.length}</span>
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={safePage <= 1}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    {Array.from({ length: totalPages })
+                      .slice(Math.max(0, safePage - 3), Math.max(0, safePage - 3) + 5)
+                      .map((_, i) => {
+                        const pageNumber = Math.max(0, safePage - 3) + i + 1;
+                        return (
+                          <button
+                            key={pageNumber}
+                            type="button"
+                            onClick={() => setPage(pageNumber)}
+                            aria-current={pageNumber === safePage ? "page" : undefined}
+                            className={cn(
+                              "grid h-9 min-w-9 place-items-center rounded-lg px-2 text-[13px] font-semibold transition-colors",
+                              pageNumber === safePage
+                                ? "bg-primary text-on-gold"
+                                : "text-muted hover:bg-surface-2 hover:text-text"
+                            )}
+                          >
+                            {pageNumber}
+                          </button>
+                        );
+                      })}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={safePage >= totalPages}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      ) : (
+        <AFIITable
+          zones={afiiZones}
+          payouts={afiiPayouts}
+          loading={afiiLoading}
+          approvingId={approvingPayoutId}
+          disbursingId={disbursingPayoutId}
+          onApprove={handleApproveAFIIPayout}
+          onDisburse={handleDisburseAFIIPayout}
+          onRefresh={fetchAFII}
+          onOpenClaims={() => setTab("claims")}
+        />
+      )}
+
+      {/* Slide-over review panel */}
+      {panelClaim ? (
+        <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
+          <button
+            aria-label="Close claim panel"
+            className="absolute inset-0 bg-black/35"
+            onClick={() => setPanelClaim(null)}
+          />
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="claim-panel-title"
+            className="relative flex h-full w-full max-w-[520px] flex-col border-l border-line bg-surface shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Animal insurance zones</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  When grazing land gets too dry, farmers with animals are paid automatically.
-                </p>
+                <p className="text-[12px] font-medium text-muted">Claim review</p>
+                <h2 id="claim-panel-title" className="mt-0.5 text-[19px] font-bold text-text">
+                  CLM-{String(panelClaim.id).padStart(4, "0")}
+                </h2>
               </div>
-              <button onClick={fetchAFIIData} className="p-1.5 text-slate-400 hover:text-slate-700" title="Refresh">
-                <RefreshCw className="w-4 h-4" />
+              <div className="flex items-center gap-2">
+                <Badge tone={statusTone(panelClaim.status)} dot>
+                  {statusPlain(panelClaim.status)}
+                </Badge>
+                <IconButton label="Close" onClick={() => setPanelClaim(null)}>
+                  <X className="h-4 w-4" />
+                </IconButton>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              {panelLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-20 rounded-lg" />
+                  <Skeleton className="h-32 rounded-lg" />
+                  <Skeleton className="h-24 rounded-lg" />
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <dl className="grid grid-cols-2 gap-3">
+                    <PanelFact label="Farmer" value={panel?.farmer_name || "—"} />
+                    <PanelFact label="Farm" value={panel?.farm_name || "—"} />
+                    <PanelFact label="Damage type" value={claimTypePlain(panel?.claim_type)} />
+                    <PanelFact label="Filed" value={formatDate(panel?.submitted_at)} />
+                    <PanelFact
+                      label="Damage score"
+                      value={damagePercent(panel?.ai_damage_score) ?? "Not assessed"}
+                    />
+                    <PanelFact
+                      label="Recommended payout"
+                      value={panel?.payout_amount ? inr(panel.payout_amount) : "—"}
+                    />
+                  </dl>
+
+                  {panel?.description ? (
+                    <div>
+                      <h3 className="text-[13px] font-semibold text-text">Farmer&apos;s description</h3>
+                      <p className="mt-1 rounded-lg bg-surface-2 p-3 text-[13px] leading-relaxed text-muted">
+                        {panel.description}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {panel?.fraud_flags && panel.fraud_flags.length > 0 ? (
+                    <div className="rounded-lg border border-warning/25 bg-warning-soft p-3">
+                      <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-warning">
+                        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                        {panel.fraud_flags.length} fraud flag
+                        {panel.fraud_flags.length > 1 ? "s" : ""}
+                      </h3>
+                      <ul className="mt-1.5 space-y-1 text-[12px] text-warning/90">
+                        {panel.fraud_flags.slice(0, 3).map((flag) => (
+                          <li key={flag.id}>• {flag.reason || "Flagged for manual review"}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {panel?.images && panel.images.length > 0 ? (
+                    <div>
+                      <h3 className="mb-2 text-[13px] font-semibold text-text">
+                        Evidence photos ({panel.images.length})
+                      </h3>
+                      <div className="grid grid-cols-3 gap-2">
+                        {panel.images.slice(0, 6).map((image) => (
+                          <a
+                            key={image.id}
+                            href={image.image_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="group relative aspect-square overflow-hidden rounded-lg border border-line bg-surface-2"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={image.image_url}
+                              alt="Claim evidence"
+                              className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
+                            />
+                            {image.verified ? (
+                              <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-ok text-bg">
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                              </span>
+                            ) : null}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="rounded-lg bg-surface-2 p-3 text-[13px] text-muted">
+                      No evidence photos were attached to this claim.
+                    </p>
+                  )}
+
+                  <Field
+                    label="Officer notes"
+                    htmlFor="officer-note"
+                    hint="These notes are stored with the decision."
+                  >
+                    <Textarea
+                      id="officer-note"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="What did you check, and why is this the right decision?"
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-line p-4">
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setPendingAction("approve")}
+                  disabled={actionLoading || requesting || panelClaim.status === "approved"}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Approve
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => submitDecision("request_evidence")}
+                  disabled={actionLoading || requesting}
+                >
+                  {requesting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Request info
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setPendingAction("reject")}
+                  disabled={actionLoading || requesting || panelClaim.status === "rejected"}
+                >
+                  <XCircle className="h-4 w-4" aria-hidden="true" />
+                  Reject
+                </Button>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push(`/dashboard/officer/claims/${panelClaim.id}`)}
+                className="mt-2 w-full text-center text-[12px] font-medium text-muted transition-colors hover:text-text"
+              >
+                Open the full claim file
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-400 text-[11px] uppercase">
-                    <th className="py-2.5 px-3">Grazing zone</th>
-                    <th className="py-2.5 px-3">District / State</th>
-                    <th className="py-2.5 px-3">VCI score</th>
-                    <th className="py-2.5 px-3">DM/ha vs baseline</th>
-                    <th className="py-2.5 px-3">Days to breach</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {afiiZones.map((zone) => {
-                    const isVciBreached = zone.vci_score < 35.0 || (zone.vci_breach ?? false);
-                    const isDmBreached =
-                      (zone.dm_shortfall_breach ?? false) ||
-                      (zone.dm_available_kg_ha ?? 9999) < (zone.dm_required_kg_ha ?? 0);
-                    const isTriggered = isVciBreached || isDmBreached || zone.vci_status === "triggered";
-                    const isWatch = zone.vci_status === "watch";
+      {/* Approve / reject confirmation */}
+      {pendingAction && panelClaim ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl"
+          >
+            <div className="flex items-start gap-3">
+              <span
+                className={cn(
+                  "grid h-10 w-10 shrink-0 place-items-center rounded-full",
+                  pendingAction === "approve" ? "bg-ok-soft text-ok" : "bg-problem-soft text-problem"
+                )}
+              >
+                {pendingAction === "approve" ? (
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <XCircle className="h-5 w-5" aria-hidden="true" />
+                )}
+              </span>
+              <div>
+                <h2 id="confirm-title" className="text-[17px] font-bold text-text">
+                  {pendingAction === "approve" ? "Approve this claim?" : "Reject this claim?"}
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">
+                  {pendingAction === "approve"
+                    ? "The farmer will be told the claim is approved. You can process the payout next."
+                    : "The farmer will be told the claim was not approved and can appeal with new evidence."}
+                </p>
+              </div>
+            </div>
 
-                    const payout = zone.active_payout;
-                    const payoutStatus = payout ? payout.status : isTriggered ? "triggered" : isWatch ? "watch" : "normal";
-
-                    return (
-                      <tr
-                        key={zone.id}
-                        className={
-                          isTriggered ? "bg-red-50/40 hover:bg-red-50/70" : isWatch ? "bg-amber-50/40 hover:bg-amber-50/70" : "hover:bg-slate-50"
-                        }
-                      >
-                        <td className="py-3 px-3">
-                          <div className="font-semibold text-slate-900">{zone.name}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {zone.num_households} households · {zone.livestock_count} animals · {zone.area_hectares ?? 100} ha
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-slate-600">
-                          {zone.district}, {zone.state}
-                        </td>
-
-                        <td className="py-3 px-3">
-                          {isVciBreached ? (
-                            <span className="font-bold text-red-700 bg-red-100 px-1.5 py-0.5 rounded border border-red-200">
-                              {zone.vci_score.toFixed(1)}% <span className="text-[11px] font-normal">(limit 35.0%)</span>
-                            </span>
-                          ) : (
-                            <span className="font-semibold text-slate-800">
-                              {zone.vci_score.toFixed(1)}% <span className="text-[11px] font-normal text-slate-400">(limit 35.0%)</span>
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-3">
-                          {isDmBreached ? (
-                            <span className="font-bold text-red-700 bg-red-100 px-1.5 py-0.5 rounded border border-red-200 block">
-                              {(zone.dm_available_kg_ha ?? 0).toFixed(0)} kg DM/ha{" "}
-                              <span className="text-[11px] font-normal">(need {(zone.dm_required_kg_ha ?? 0).toFixed(0)})</span>
-                            </span>
-                          ) : (
-                            <span className="font-semibold text-slate-800 block">
-                              {(zone.dm_available_kg_ha ?? 0).toFixed(0)} kg DM/ha{" "}
-                              <span className="text-[11px] font-normal text-slate-400">(need {(zone.dm_required_kg_ha ?? 0).toFixed(0)})</span>
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-3">
-                          {isTriggered ? (
-                            <span className="text-[11px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded border border-red-200">
-                              Already breached
-                            </span>
-                          ) : zone.days_to_breach !== null && zone.days_to_breach !== undefined ? (
-                            <span
-                              className={`text-[11px] font-semibold ${
-                                zone.days_to_breach <= 30
-                                  ? "text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200 font-bold"
-                                  : "text-slate-700"
-                              }`}
-                            >
-                              {zone.days_to_breach.toFixed(0)} days
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">Stable (over 60 days)</span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-3">
-                          {payoutStatus === "paid" ? (
-                            <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] px-2 py-0.5 rounded uppercase font-bold">
-                              Paid
-                            </span>
-                          ) : payoutStatus === "approved" ? (
-                            <span className="bg-blue-100 text-blue-800 border border-blue-300 text-[11px] px-2 py-0.5 rounded uppercase font-bold">
-                              Approved, not paid
-                            </span>
-                          ) : payoutStatus === "triggered" ? (
-                            <span className="bg-red-100 text-red-800 border border-red-300 text-[11px] px-2 py-0.5 rounded uppercase font-bold">
-                              Payment due
-                            </span>
-                          ) : isWatch ? (
-                            <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[11px] px-2 py-0.5 rounded uppercase font-bold">
-                              Watch
-                            </span>
-                          ) : (
-                            <span className="bg-slate-100 text-slate-700 border border-slate-200 text-[11px] px-2 py-0.5 rounded uppercase font-medium">
-                              Normal
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-3 text-right">
-                          {payout && payout.status === "triggered" ? (
-                            <button
-                              onClick={() => handleApproveAFIIPayout(payout.id)}
-                              disabled={approvingPayoutId === payout.id}
-                              className="bg-[#15803d] hover:bg-[#166534] text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
-                            >
-                              {approvingPayoutId === payout.id ? "Approving…" : "Approve payment"}
-                            </button>
-                          ) : payout && payout.status === "approved" ? (
-                            <button
-                              onClick={() => handleDisburseAFIIPayout(payout.id)}
-                              disabled={disbursingPayoutId === payout.id}
-                              className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
-                            >
-                              {disbursingPayoutId === payout.id ? "Paying…" : "Pay farmers"}
-                            </button>
-                          ) : payout && payout.status === "paid" ? (
-                            <span className="text-[11px] text-emerald-700 font-semibold">Paid (#{payout.reference_id})</span>
-                          ) : isWatch ? (
-                            <span className="text-[11px] text-amber-800">SMS warning sent</span>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">No action</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setPendingAction(null)} disabled={actionLoading}>
+                Cancel
+              </Button>
+              <Button
+                variant={pendingAction === "approve" ? "primary" : "danger"}
+                size="sm"
+                onClick={() => submitDecision(pendingAction)}
+                loading={actionLoading}
+              >
+                {pendingAction === "approve" ? "Yes, approve" : "Yes, reject"}
+              </Button>
             </div>
           </div>
-        )}
-
-        <div className="flex items-center gap-2 text-[11px] text-slate-400">
-          <Users className="w-3.5 h-3.5" />
-          Amber claims are waiting for your decision.
         </div>
-      </main>
-
-      <GovFooter label="Agriculture Officer Verification Console" />
+      ) : null}
     </div>
   );
 }
 
-function StatTile({
-  icon,
+function SummaryStat({
   label,
   value,
-  tone,
+  tone = "default",
 }: {
-  icon: React.ReactNode;
   label: string;
   value: number;
-  tone: "slate" | "amber" | "emerald" | "red";
+  tone?: "default" | "warning" | "success" | "danger";
 }) {
-  const tones = {
-    slate: "bg-white text-slate-900 border-[#E4E9DF]",
-    amber: "bg-amber-50 text-amber-900 border-amber-200",
-    emerald: "bg-emerald-50 text-emerald-900 border-emerald-200",
-    red: "bg-red-50 text-red-900 border-red-200",
-  };
+  const color =
+    tone === "warning"
+      ? "text-warning"
+      : tone === "success"
+      ? "text-ok"
+      : tone === "danger"
+      ? "text-problem"
+      : "text-text";
   return (
-    <div className={`rounded-2xl border p-3.5 ${tones[tone]}`}>
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold opacity-70">
-        {icon}
+    <div className="rounded-xl border border-line bg-surface px-4 py-3">
+      <p className="text-[12px] font-medium text-muted">{label}</p>
+      <p className={cn("mt-0.5 text-[22px] font-bold tabular-nums", color)}>{value}</p>
+    </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "-mb-px inline-flex items-center border-b-2 pb-3 text-[14px] font-medium transition-colors",
+        active
+          ? "border-primary text-text"
+          : "border-transparent text-muted hover:border-line-strong hover:text-text"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SortableTH({
+  label,
+  active,
+  dir,
+  onClick,
+  align = "left",
+}: {
+  label: string;
+  active: boolean;
+  dir: "asc" | "desc";
+  onClick: () => void;
+  align?: "left" | "right";
+}) {
+  return (
+    <TH className={align === "right" ? "text-right" : undefined}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "inline-flex items-center gap-1 rounded transition-colors hover:text-text",
+          align === "right" && "flex-row-reverse",
+          active && "text-text"
+        )}
+        aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      >
         {label}
-      </div>
-      <p className="mt-1.5 text-2xl font-extrabold tabular-nums leading-none">{value}</p>
+        {active ? (
+          dir === "asc" ? (
+            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+          )
+        ) : (
+          <span className="h-3 w-3" aria-hidden="true" />
+        )}
+      </button>
+    </TH>
+  );
+}
+
+function PanelFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5 truncate text-[13.5px] font-semibold text-text">{value}</dd>
+    </div>
+  );
+}
+
+function AFIITable({
+  zones,
+  payouts,
+  loading,
+  approvingId,
+  disbursingId,
+  onApprove,
+  onDisburse,
+  onRefresh,
+  onOpenClaims,
+}: {
+  zones: AFIIZone[];
+  payouts: AFIIPayout[];
+  loading: boolean;
+  approvingId: number | null;
+  disbursingId: number | null;
+  onApprove: (id: number) => void;
+  onDisburse: (id: number) => void;
+  onRefresh: () => void;
+  onOpenClaims: () => void;
+}) {
+  const totalPayout = payouts.reduce((sum, p) => sum + (Number(p.total_payout) || 0), 0);
+
+  return (
+    <div className="space-y-4">
+      <section className="card p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[16px] font-semibold text-text">Animal insurance (AFII)</h2>
+            <p className="mt-0.5 max-w-[65ch] text-[13px] text-muted">
+              Parametric cover for grazing zones. When vegetation or dry matter falls below the trigger,
+              payment is released automatically.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="rounded-lg bg-surface-2 px-3 py-2 text-right">
+              <p className="text-[11px] text-muted">Season payouts</p>
+              <p className="text-[15px] font-bold tabular-nums text-text">{inr(totalPayout)}</p>
+            </div>
+            <IconButton label="Refresh animal zones" onClick={onRefresh}>
+              <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+            </IconButton>
+          </div>
+        </div>
+      </section>
+
+      <section className="card overflow-hidden">
+        {loading ? (
+          <div className="space-y-3 p-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 rounded-lg" />
+            ))}
+          </div>
+        ) : zones.length === 0 ? (
+          <div className="p-5">
+            <EmptyState
+              icon={Sprout}
+              title="No grazing zones yet"
+              description="Zones appear once animal policies are registered for your block."
+              action={
+                <Button size="sm" variant="secondary" onClick={onOpenClaims}>
+                  Back to crop claims
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="max-h-[calc(100vh-330px)] overflow-auto">
+            <Table>
+              <THead>
+                <tr>
+                  <TH>Grazing zone</TH>
+                  <TH>District / State</TH>
+                  <TH>VCI score</TH>
+                  <TH>Dry matter</TH>
+                  <TH>Days to trigger</TH>
+                  <TH>Status</TH>
+                  <TH className="text-right">Action</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {zones.map((zone) => {
+                  const isVciBreached = zone.vci_score < 35 || (zone.vci_breach ?? false);
+                  const isDmBreached =
+                    (zone.dm_shortfall_breach ?? false) ||
+                    (zone.dm_available_kg_ha ?? 9999) < (zone.dm_required_kg_ha ?? 0);
+                  const isTriggered = isVciBreached || isDmBreached || zone.vci_status === "triggered";
+                  const isWatch = zone.vci_status === "watch";
+                  const payout = zone.active_payout;
+                  const payoutStatus = payout
+                    ? payout.status
+                    : isTriggered
+                    ? "triggered"
+                    : isWatch
+                    ? "watch"
+                    : "normal";
+
+                  return (
+                    <TR key={zone.id}>
+                      <TD>
+                        <p className="font-medium text-text">{zone.name}</p>
+                        <p className="mt-0.5 text-[12px] text-muted">
+                          {zone.num_households} households · {zone.livestock_count} animals ·{" "}
+                          {zone.area_hectares ?? 100} ha
+                        </p>
+                      </TD>
+                      <TD className="text-[13px] text-muted">
+                        {zone.district}, {zone.state}
+                      </TD>
+                      <TD>
+                        <span
+                          className={cn(
+                            "text-[13px] font-semibold tabular-nums",
+                            isVciBreached ? "text-problem" : "text-text"
+                          )}
+                        >
+                          {zone.vci_score.toFixed(1)}%
+                        </span>
+                        <span className="ml-1 text-[11px] text-muted">/ 35%</span>
+                      </TD>
+                      <TD>
+                        <span
+                          className={cn(
+                            "text-[13px] font-semibold tabular-nums",
+                            isDmBreached ? "text-problem" : "text-text"
+                          )}
+                        >
+                          {(zone.dm_available_kg_ha ?? 0).toFixed(0)}
+                        </span>
+                        <span className="ml-1 text-[11px] text-muted">
+                          kg/ha · need {(zone.dm_required_kg_ha ?? 0).toFixed(0)}
+                        </span>
+                      </TD>
+                      <TD className="text-[13px]">
+                        {isTriggered ? (
+                          <Badge tone="danger">Breached</Badge>
+                        ) : zone.days_to_breach !== null && zone.days_to_breach !== undefined ? (
+                          <span
+                            className={cn(
+                              "font-semibold tabular-nums",
+                              zone.days_to_breach <= 30 ? "text-warning" : "text-text"
+                            )}
+                          >
+                            {zone.days_to_breach.toFixed(0)} days
+                          </span>
+                        ) : (
+                          <span className="text-muted">Stable</span>
+                        )}
+                      </TD>
+                      <TD>
+                        {payoutStatus === "paid" ? (
+                          <Badge tone="success">Paid</Badge>
+                        ) : payoutStatus === "approved" ? (
+                          <Badge tone="info">Approved</Badge>
+                        ) : payoutStatus === "triggered" ? (
+                          <Badge tone="danger" dot>
+                            Payment due
+                          </Badge>
+                        ) : isWatch ? (
+                          <Badge tone="warning" dot>
+                            Watch
+                          </Badge>
+                        ) : (
+                          <Badge tone="neutral">Normal</Badge>
+                        )}
+                      </TD>
+                      <TD className="text-right">
+                        {payout && payout.status === "triggered" ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => onApprove(payout.id)}
+                            loading={approvingId === payout.id}
+                            className="whitespace-nowrap"
+                          >
+                            Approve payment
+                          </Button>
+                        ) : payout && payout.status === "approved" ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => onDisburse(payout.id)}
+                            loading={disbursingId === payout.id}
+                            className="whitespace-nowrap"
+                          >
+                            Pay farmers
+                          </Button>
+                        ) : (
+                          <span className="text-[12px] text-muted">No action</span>
+                        )}
+                      </TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

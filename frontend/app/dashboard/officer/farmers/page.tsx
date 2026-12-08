@@ -1,21 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Shield,
-  Loader2,
-  LogOut,
-  Search,
-  CheckCircle2,
   AlertCircle,
-  UserPlus,
-  ArrowLeft,
-  Upload,
+  CheckCircle2,
   FileText,
+  LayoutGrid,
+  List,
+  Loader2,
+  MapPin,
+  Phone,
+  Search,
+  Upload,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
-import GovFooter from "@/components/GovFooter";
+import { PageHeader } from "@/components/ds/page-header";
+import { Button } from "@/components/ds/button";
+import { Badge } from "@/components/ds/badge";
+import { EmptyState } from "@/components/ds/empty-state";
+import { Skeleton } from "@/components/ds/skeleton";
+import { Table, THead, TBody, TR, TH, TD } from "@/components/ds/table";
+import { Field, Input } from "@/components/ds/input";
+import { StatTile } from "@/components/ds/stat-tile";
+import { cn } from "@/lib/utils";
 
 interface Farmer {
   id: number;
@@ -37,6 +46,15 @@ const EMPTY_FORM = {
   state: "",
 };
 
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+}
+
 export default function OfficerFarmersPage() {
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [farmers, setFarmers] = useState<Farmer[]>([]);
@@ -45,14 +63,24 @@ export default function OfficerFarmersPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [view, setView] = useState<"table" | "cards">("table");
   const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<any>(null);
+  const [importResult, setImportResult] = useState<{
+    created: number;
+    skipped: number;
+    failed: number;
+    total: number;
+    rows?: { row: number; full_name?: string; phone?: string; status: string; message?: string }[];
+  } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const nameRef = useRef<HTMLInputElement | null>(null);
 
   const loadFarmers = useCallback(async () => {
     try {
       const res = await apiFetch("/officer/farmers?limit=100");
-      setFarmers(await res.json());
+      const data = await res.json();
+      setFarmers(Array.isArray(data) ? data : []);
     } catch (e) {
       console.error("Failed to load farmers:", e);
       setError(e instanceof ApiError ? e.message : "Could not load the registered farmer list.");
@@ -63,6 +91,9 @@ export default function OfficerFarmersPage() {
 
   useEffect(() => {
     loadFarmers();
+    if (new URLSearchParams(window.location.search).get("new") === "1") {
+      nameRef.current?.focus();
+    }
   }, [loadFarmers]);
 
   const visibleFarmers = useMemo(() => {
@@ -75,17 +106,9 @@ export default function OfficerFarmersPage() {
     );
   }, [farmers, search]);
 
-  function handleLogout() {
-    if (typeof window === "undefined") return;
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    localStorage.removeItem("user_role");
-    localStorage.removeItem("user_name");
-    localStorage.removeItem("user_phone");
-    document.cookie = "access_token=; path=/; max-age=0";
-    document.cookie = "user_role=; path=/; max-age=0";
-    window.location.href = "/login";
-  }
+  const activeCount = farmers.filter((f) => f.is_active).length;
+  const villages = new Set(farmers.map((f) => f.village).filter(Boolean)).size;
+  const districts = new Set(farmers.map((f) => f.district).filter(Boolean)).size;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -125,9 +148,10 @@ export default function OfficerFarmersPage() {
       const created: Farmer = await res.json();
       setFarmers((prev) => [created, ...prev]);
       setSuccess(
-        `${created.full_name} is registered as a farmer. They can now sign in with +91 ${created.phone} and an SMS OTP.`
+        `${created.full_name} is registered. They can now sign in with +91 ${created.phone} and an SMS OTP.`
       );
       setForm({ ...EMPTY_FORM });
+      nameRef.current?.focus();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not register this farmer.");
     } finally {
@@ -140,8 +164,7 @@ export default function OfficerFarmersPage() {
     setImportResult(null);
     setImporting(true);
     try {
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
       const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
       const formData = new FormData();
       formData.append("file", file);
@@ -155,124 +178,130 @@ export default function OfficerFarmersPage() {
         throw new Error(data?.detail || `Import failed (${res.status})`);
       }
       setImportResult(data);
-      // Refresh list
       await loadFarmers();
-    } catch (e: any) {
-      setImportError(e?.message || "Could not import CSV.");
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : "Could not import this CSV.");
     } finally {
       setImporting(false);
     }
   }
 
-  const inputClass =
-    "w-full rounded border border-slate-300 px-2.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600";
-
   return (
-    <div className="min-h-screen bg-[#F7F9F5] text-slate-900 font-sans flex flex-col justify-between">
-      <header className="bg-white border-b border-slate-200 py-3.5 px-4 sm:px-6 md:px-12">
-        <div className="max-w-6xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-[#15803d]" />
-              <span className="font-extrabold text-slate-900 text-lg tracking-tight">
-                AgriSense <span className="text-slate-900">Officer Portal</span>
-              </span>
-            </Link>
-            <span className="text-slate-300">|</span>
-            <Link
-              href="/dashboard/officer/claims"
-              className="type-xs font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3 h-3" /> Back to claims
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-4 type-sm">
-            <span className="text-slate-700">
-              Officer:{" "}
-              <span className="font-semibold">
-                {typeof window !== "undefined" ? localStorage.getItem("user_name") || "On duty" : "On duty"}
-              </span>
-            </span>
-            <button onClick={handleLogout} className="p-1 text-slate-400 hover:text-slate-700" title="Logout">
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 md:px-12 py-8 flex-1 w-full space-y-6">
-        <div>
-          <h1 className="type-3xl text-slate-900">Register a farmer</h1>
-          <p className="type-xs text-slate-500 mt-0.5">
-            A registered mobile number is all a farmer needs to sign in — the OTP is sent to that number by SMS.
-          </p>
-        </div>
-
-        {success && (
-          <div className="flex items-start gap-2 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-3 py-2.5 type-sm">
-            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{success}</span>
-          </div>
-        )}
-        {error && (
-          <div className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-900 rounded-lg px-3 py-2.5 type-sm">
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Registration form */}
-          <form
-            onSubmit={handleSubmit}
-            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4 self-start"
+    <div className="space-y-6">
+      <PageHeader
+        title="Farmers"
+        description="Register a farmer once, then they can sign in with an SMS OTP. This register feeds every claim and payout in your block."
+        breadcrumbs={
+          <span className="text-[13px] text-muted">
+            Officer console <span aria-hidden="true">/</span>{" "}
+            <span className="font-medium text-text">Farmers</span>
+          </span>
+        }
+        actions={
+          <label
+            className={cn(
+              "inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-text transition-colors hover:border-muted hover:bg-surface-2",
+              importing && "pointer-events-none opacity-60"
+            )}
           >
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-              <UserPlus className="w-4 h-4 text-emerald-700" />
-              <h2 className="font-bold text-slate-900 text-sm">Farmer details</h2>
-            </div>
+            {importing ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload className="h-4 w-4" aria-hidden="true" />
+            )}
+            {importing ? "Importing…" : "Import CSV"}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              disabled={importing}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleImport(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        }
+      />
 
-            <div className="space-y-1">
-              <label className="type-xs font-semibold text-slate-700" htmlFor="full_name">
-                Full name <span className="text-red-600">*</span>
-              </label>
-              <input
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Registered farmers" value={farmers.length} icon={Users} tone="primary" />
+        <StatTile
+          label="Active accounts"
+          value={activeCount}
+          hint={farmers.length ? `${Math.round((activeCount / farmers.length) * 100)}% of the register` : undefined}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatTile label="Villages covered" value={villages} icon={MapPin} tone="info" />
+        <StatTile label="Districts" value={districts} icon={MapPin} tone="default" />
+      </div>
+
+      {success ? (
+        <div className="flex items-start gap-2 rounded-xl border border-ok/25 bg-ok-soft px-4 py-3 text-sm text-ok">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{success}</span>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="flex items-start gap-2 rounded-xl border border-problem/25 bg-problem-soft px-4 py-3 text-sm text-problem">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        {/* Registration form */}
+        <form onSubmit={handleSubmit} className="card h-fit p-5 sm:p-6 xl:col-span-4">
+          <div className="border-b border-line pb-4">
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold text-text">
+              <UserPlus className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
+              Register a farmer
+            </h2>
+            <p className="mt-1 text-[13px] text-muted">
+              The mobile number becomes their login. No password is needed.
+            </p>
+          </div>
+
+          <div className="mt-5 space-y-4">
+            <Field label="Full name" htmlFor="full_name" required>
+              <Input
                 id="full_name"
-                className={inputClass}
+                ref={nameRef}
                 value={form.full_name}
                 onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                 placeholder="As per Aadhaar / PMFBY record"
                 autoComplete="off"
               />
-            </div>
+            </Field>
 
-            <div className="space-y-1">
-              <label className="type-xs font-semibold text-slate-700" htmlFor="phone">
-                Mobile number <span className="text-red-600">*</span>
-              </label>
+            <Field
+              label="Mobile number"
+              htmlFor="phone"
+              required
+              hint="This number becomes the farmer's login ID."
+            >
               <div className="flex items-center gap-2">
-                <span className="text-sm text-slate-500 font-mono">+91</span>
-                <input
+                <span className="grid h-11 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 px-3 text-[14px] font-medium text-muted">
+                  +91
+                </span>
+                <Input
                   id="phone"
-                  className={inputClass}
                   value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })}
+                  onChange={(e) =>
+                    setForm({ ...form, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })
+                  }
                   placeholder="10-digit mobile number"
                   inputMode="numeric"
                   autoComplete="off"
                 />
               </div>
-              <p className="type-xs text-slate-400">This number becomes the farmer&apos;s login ID.</p>
-            </div>
+            </Field>
 
-            <div className="space-y-1">
-              <label className="type-xs font-semibold text-slate-700" htmlFor="aadhaar_number">
-                Aadhaar number <span className="text-slate-400 font-normal">(optional)</span>
-              </label>
-              <input
+            <Field label="Aadhaar number (optional)" htmlFor="aadhaar_number" hint="12 digits, if available.">
+              <Input
                 id="aadhaar_number"
-                className={inputClass}
                 value={form.aadhaar_number}
                 onChange={(e) =>
                   setForm({ ...form, aadhaar_number: e.target.value.replace(/\D/g, "").slice(0, 12) })
@@ -281,199 +310,257 @@ export default function OfficerFarmersPage() {
                 inputMode="numeric"
                 autoComplete="off"
               />
-            </div>
+            </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="type-xs font-semibold text-slate-700" htmlFor="village">
-                  Village
-                </label>
-                <input
+              <Field label="Village" htmlFor="village">
+                <Input
                   id="village"
-                  className={inputClass}
                   value={form.village}
                   onChange={(e) => setForm({ ...form, village: e.target.value })}
                   placeholder="Village"
                   autoComplete="off"
                 />
-              </div>
-              <div className="space-y-1">
-                <label className="type-xs font-semibold text-slate-700" htmlFor="district">
-                  District
-                </label>
-                <input
+              </Field>
+              <Field label="District" htmlFor="district">
+                <Input
                   id="district"
-                  className={inputClass}
                   value={form.district}
                   onChange={(e) => setForm({ ...form, district: e.target.value })}
                   placeholder="District"
                   autoComplete="off"
                 />
-              </div>
+              </Field>
             </div>
 
-            <div className="space-y-1">
-              <label className="type-xs font-semibold text-slate-700" htmlFor="state">
-                State
-              </label>
-              <input
+            <Field label="State" htmlFor="state">
+              <Input
                 id="state"
-                className={inputClass}
                 value={form.state}
                 onChange={(e) => setForm({ ...form, state: e.target.value })}
                 placeholder="State"
                 autoComplete="off"
               />
-            </div>
+            </Field>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full bg-[#15803d] hover:bg-[#166534] disabled:opacity-60 text-white font-semibold text-sm rounded-lg px-4 py-2.5 flex items-center justify-center gap-2"
-            >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+            <Button type="submit" variant="primary" className="w-full" loading={saving}>
               {saving ? "Registering…" : "Register farmer"}
-            </button>
-          </form>
+            </Button>
+          </div>
+        </form>
 
-          {/* Registered farmers */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4 self-start">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 className="font-bold text-slate-900 text-sm">
+        {/* Directory */}
+        <section className="card self-start xl:col-span-8">
+          <div className="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-[16px] font-semibold text-text">
                 Registered farmers{" "}
-                <span className="font-mono font-normal text-slate-500">({farmers.length})</span>
+                <span className="text-[13px] font-normal text-muted">({farmers.length})</span>
               </h2>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
-                  {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  {importing ? "Importing…" : "Import CSV"}
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    className="hidden"
-                    disabled={importing}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) handleImport(f);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                <div className="relative w-full sm:w-60">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    className="w-full rounded border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
-                    placeholder="Search name, mobile, village"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-              </div>
+              <p className="mt-0.5 text-[12px] text-muted">Search by name, mobile, village or district.</p>
             </div>
 
-            {loading ? (
-              <div className="py-10 flex items-center justify-center">
-                <Loader2 className="w-5 h-5 animate-spin text-slate-500" />
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1 sm:w-56">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search the register"
+                  aria-label="Search farmers"
+                  className="pl-9 text-[14px]"
+                />
               </div>
-            ) : visibleFarmers.length === 0 ? (
-              <p className="type-sm text-slate-500 py-8 text-center">
-                No farmers match this search yet.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left type-xs">
-                  <thead className="text-slate-500 border-b border-slate-200">
-                    <tr>
-                      <th className="py-2 pr-3 font-semibold">Farmer</th>
-                      <th className="py-2 pr-3 font-semibold">Mobile</th>
-                      <th className="py-2 pr-3 font-semibold">Location</th>
-                      <th className="py-2 font-semibold">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleFarmers.map((farmer) => (
-                      <tr key={farmer.id} className="border-b border-slate-100 last:border-0">
-                        <td className="py-2.5 pr-3 font-semibold text-slate-900">{farmer.full_name}</td>
-                        <td className="py-2.5 pr-3 font-mono text-slate-700">+91 {farmer.phone}</td>
-                        <td className="py-2.5 pr-3 text-slate-600">
-                          {[farmer.village, farmer.district, farmer.state].filter(Boolean).join(", ") || "—"}
-                        </td>
-                        <td className="py-2.5">
-                          <span
-                            className={`px-2 py-0.5 rounded font-semibold ${
-                              farmer.is_active
-                                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                                : "bg-slate-100 text-slate-600 border border-slate-200"
-                            }`}
-                          >
-                            {farmer.is_active ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="View mode">
+                <button
+                  type="button"
+                  onClick={() => setView("table")}
+                  aria-pressed={view === "table"}
+                  aria-label="Table view"
+                  className={cn(
+                    "grid h-8 w-8 place-items-center rounded-md transition-colors",
+                    view === "table" ? "bg-surface-2 text-text" : "text-muted hover:text-text"
+                  )}
+                >
+                  <List className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView("cards")}
+                  aria-pressed={view === "cards"}
+                  aria-label="Card view"
+                  className={cn(
+                    "grid h-8 w-8 place-items-center rounded-md transition-colors",
+                    view === "cards" ? "bg-surface-2 text-text" : "text-muted hover:text-text"
+                  )}
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                </button>
               </div>
-            )}
+            </div>
           </div>
-        </div>
-        {(importError || importResult) && (
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-12 pb-6 w-full">
-            {importError && (
-              <div className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-900 rounded-lg px-3 py-2.5 type-sm mb-3">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{importError}</span>
-              </div>
-            )}
-            {importResult && (
-              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <FileText className="w-4 h-4 text-emerald-700" />
-                  Import finished: {importResult.created} created, {importResult.skipped} skipped, {importResult.failed} failed (of {importResult.total})
-                </div>
-                <div className="max-h-64 overflow-y-auto">
-                  <table className="w-full text-left type-xs">
-                    <thead className="text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="py-1.5 pr-2 font-semibold">Row</th>
-                        <th className="py-1.5 pr-2 font-semibold">Name</th>
-                        <th className="py-1.5 pr-2 font-semibold">Phone</th>
-                        <th className="py-1.5 pr-2 font-semibold">Status</th>
-                        <th className="py-1.5 font-semibold">Message</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(importResult.rows || []).map((r: any, i: number) => (
-                        <tr key={i} className="border-b border-slate-100 last:border-0">
-                          <td className="py-1.5 pr-2 font-mono text-slate-500">{r.row}</td>
-                          <td className="py-1.5 pr-2 text-slate-900">{r.full_name || "—"}</td>
-                          <td className="py-1.5 pr-2 font-mono text-slate-700">{r.phone ? `+91 ${r.phone}` : "—"}</td>
-                          <td className="py-1.5 pr-2">
-                            <span
-                              className={`px-1.5 py-0.5 rounded font-semibold ${
-                                r.status === "created"
-                                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                                  : r.status === "skipped"
-                                  ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                  : "bg-red-50 text-red-800 border border-red-200"
-                              }`}
-                            >
-                              {r.status}
-                            </span>
-                          </td>
-                          <td className="py-1.5 text-slate-600">{r.message}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </main>
 
-      <GovFooter />
+          {loading ? (
+            <div className="divide-y divide-line">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 px-5 py-4">
+                  <Skeleton className="h-9 w-9 rounded-full" />
+                  <div className="flex-1">
+                    <Skeleton className="h-3.5 w-40" />
+                    <Skeleton className="mt-2 h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-6 w-16 rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : visibleFarmers.length === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={Users}
+                title={farmers.length === 0 ? "No farmers registered yet" : "No farmers match this search"}
+                description={
+                  farmers.length === 0
+                    ? "Use the form to register the first farmer in your block, or import a CSV."
+                    : "Try another name, mobile number or village."
+                }
+              />
+            </div>
+          ) : view === "table" ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <THead>
+                  <tr>
+                    <TH>Farmer</TH>
+                    <TH>Mobile</TH>
+                    <TH>Location</TH>
+                    <TH>Status</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {visibleFarmers.map((farmer) => (
+                    <TR key={farmer.id}>
+                      <TD>
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-[12px] font-bold text-primary">
+                            {initials(farmer.full_name) || "F"}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-text">{farmer.full_name}</p>
+                            <p className="text-[11px] text-muted">ID {farmer.id}</p>
+                          </div>
+                        </div>
+                      </TD>
+                      <TD className="whitespace-nowrap text-[13px] tabular-nums text-muted">
+                        +91 {farmer.phone}
+                      </TD>
+                      <TD className="text-[13px] text-muted">
+                        {[farmer.village, farmer.district, farmer.state].filter(Boolean).join(", ") || "—"}
+                      </TD>
+                      <TD>
+                        <Badge tone={farmer.is_active ? "success" : "neutral"} dot>
+                          {farmer.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          ) : (
+            <ul className="grid gap-3 p-4 sm:grid-cols-2">
+              {visibleFarmers.map((farmer) => (
+                <li
+                  key={farmer.id}
+                  className="rounded-xl border border-line bg-surface p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-md"
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary-soft text-[13px] font-bold text-primary">
+                      {initials(farmer.full_name) || "F"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-semibold text-text">{farmer.full_name}</p>
+                      <p className="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
+                        <Phone className="h-3 w-3" aria-hidden="true" />
+                        +91 {farmer.phone}
+                      </p>
+                    </div>
+                    <Badge tone={farmer.is_active ? "success" : "neutral"} dot>
+                      {farmer.is_active ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                  <p className="mt-3 flex items-start gap-1 text-[12px] text-muted">
+                    <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                    {[farmer.village, farmer.district, farmer.state].filter(Boolean).join(", ") ||
+                      "Location not recorded"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {importError ? (
+        <div className="flex items-start gap-2 rounded-xl border border-problem/25 bg-problem-soft px-4 py-3 text-sm text-problem">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{importError}</span>
+        </div>
+      ) : null}
+
+      {importResult ? (
+        <section className="card p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 className="text-[15px] font-semibold text-text">Import finished</h2>
+            <div className="flex flex-wrap gap-2">
+              <Badge tone="success">{importResult.created} created</Badge>
+              <Badge tone="warning">{importResult.skipped} skipped</Badge>
+              <Badge tone="danger">{importResult.failed} failed</Badge>
+              <Badge tone="neutral">of {importResult.total} rows</Badge>
+            </div>
+          </div>
+
+          {importResult.rows && importResult.rows.length > 0 ? (
+            <div className="mt-4 max-h-64 overflow-auto rounded-lg border border-line">
+              <Table>
+                <THead>
+                  <tr>
+                    <TH>Row</TH>
+                    <TH>Name</TH>
+                    <TH>Phone</TH>
+                    <TH>Status</TH>
+                    <TH>Message</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {importResult.rows.map((r, i) => (
+                    <TR key={i}>
+                      <TD className="text-[12px] tabular-nums text-muted">{r.row}</TD>
+                      <TD className="text-[13px]">{r.full_name || "—"}</TD>
+                      <TD className="whitespace-nowrap text-[12px] tabular-nums text-muted">
+                        {r.phone ? `+91 ${r.phone}` : "—"}
+                      </TD>
+                      <TD>
+                        <Badge
+                          tone={
+                            r.status === "created" ? "success" : r.status === "skipped" ? "warning" : "danger"
+                          }
+                        >
+                          {r.status}
+                        </Badge>
+                      </TD>
+                      <TD className="text-[12px] text-muted">{r.message || "—"}</TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

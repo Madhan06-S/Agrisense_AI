@@ -35,7 +35,7 @@ function TimelineNode({
       </mesh>
       <Html position={[0, -0.6, 0]} center>
         <div className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider whitespace-nowrap pointer-events-none ${
-          active ? "bg-emerald-500 text-black shadow" : "bg-slate-900/80 text-slate-400 border border-white/5"
+          active ? "bg-emerald-500 text-cream shadow" : "bg-slate-900/80 text-muted border border-white/5"
         }`}>
           {label}
         </div>
@@ -172,7 +172,7 @@ export default function TrafficLight3D({ decisionColor, payoutAmount = 0, timeli
   }, [decisionColor, payoutAmount]);
 
   return (
-    <div className="relative w-full rounded-2xl border border-[#E5EBE3] bg-white overflow-hidden flex flex-col font-sans">
+    <div className="relative w-full rounded-2xl border border-[#E5EBE3] bg-surface overflow-hidden flex flex-col font-sans">
 
       {/* Header */}
       <div className="p-4 border-b border-[#E5EBE3] bg-[#F7F9F5] flex justify-between items-center z-10">

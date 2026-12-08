@@ -407,37 +407,38 @@ function CopilotDashboardContent() {
     : { action: "Reading live field data...", reason: `Loading NDVI, soil moisture and weather for ${selectedFarm.name}.` };
 
   return (
-    <div className="min-h-screen bg-[#F7F9F5] text-slate-900 font-sans pb-12">
+    <div className="min-h-screen text-cream font-sans pb-12">
       {/* Top Header */}
-      <header className="bg-white border-b border-[#E5EBE3] sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
-          <div className="flex items-center gap-3">
-            <Link 
-              href="/dashboard/farmer" 
-              className="p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#1B5E20] border border-[#2E7D32]/20 transition"
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
+        <div className="mx-auto flex min-h-16 max-w-[1100px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 md:py-0">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/dashboard/farmer"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
+              aria-label="Back to overview"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="h-4 w-4" />
             </Link>
-            <div>
-              <h1 className="text-base font-bold text-[#1B5E20]">AI Agronomy Copilot</h1>
-              <p className="text-xs text-slate-500 font-medium">
-                {connectionState === "ONLINE_LLM" 
-                  ? (selectedFarm ? "AI assistant online • Based on live farm data" : "AI assistant online • General questions")
-                  : connectionState === "NETWORK_ERROR"
-                  ? "Offline mode • Rule-based advice"
-                  : connectionState === "BACKEND_ERROR"
-                  ? "Server error (500) • Rule-based advice"
-                  : "Rule-based advice • Based on archive data"}
-              </p>
-            </div>
+            <span aria-hidden="true" className="h-4 w-px bg-line" />
+            <Link href="/dashboard/farmer" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
+              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
+                <span className="h-2 w-2 rounded-full bg-gold" />
+              </span>
+              <span className="font-serif text-lg leading-none tracking-tight">
+                AgriSense <em className="text-gold">AI</em>
+              </span>
+            </Link>
+            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
+              Copilot
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             {/* Farm Selector */}
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-[#E5EBE3] px-3 py-1.5 rounded-lg text-xs font-semibold">
-              <Tractor className="w-4 h-4 text-[#1B5E20]" />
-              <select 
-                className="bg-transparent font-bold text-[#1B5E20] focus:outline-none cursor-pointer"
+            <div className="farmer-surface-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-cream">
+              <Tractor className="h-3.5 w-3.5 text-gold" />
+              <select
+                className="cursor-pointer bg-transparent text-cream focus:outline-none [&>option]:bg-surface [&>option]:text-cream"
                 value={selectedFarm?.id ?? 0}
                 onChange={(e) => {
                   const f = farms.find(f => f.id === Number(e.target.value));
@@ -454,12 +455,12 @@ function CopilotDashboardContent() {
             </div>
 
             {/* Language Selector */}
-            <div className="flex items-center gap-1.5 bg-emerald-50 border border-[#2E7D32]/30 px-3 py-1.5 rounded-lg text-xs font-bold text-[#1B5E20]">
-              <Globe className="w-4 h-4 text-[#1B5E20]" />
-              <select 
-                value={selectedLang} 
+            <div className="farmer-surface-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-cream">
+              <Globe className="h-3.5 w-3.5 text-gold" />
+              <select
+                value={selectedLang}
                 onChange={(e) => setSelectedLang(e.target.value as any)}
-                className="bg-transparent font-bold text-[#1B5E20] focus:outline-none cursor-pointer"
+                className="cursor-pointer bg-transparent text-cream focus:outline-none [&>option]:bg-surface [&>option]:text-cream"
               >
                 <option value="en-IN">English (EN)</option>
                 <option value="hi-IN">हिंदी (Hindi)</option>
@@ -471,17 +472,40 @@ function CopilotDashboardContent() {
       </header>
 
       {/* Main Content Area */}
-      <main className="max-w-4xl mx-auto px-4 mt-6 space-y-6">
+      <main className="mx-auto w-full max-w-[1100px] px-4 pb-16 sm:px-6">
+
+        <section className="border-b border-line py-10 sm:py-12">
+          <p className="ds-label">AI agronomy copilot</p>
+          <h1 className="mt-3 max-w-[20ch] font-serif text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.06] tracking-[-0.015em] text-balance">
+            Ask about your <em className="text-gold">farm</em>, in your language.
+          </h1>
+          <p className="mt-3 max-w-[54ch] text-[17px] leading-relaxed text-muted">
+            Speak or type. The copilot reads your live farm data and answers in plain words.
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            {connectionState === "ONLINE_LLM"
+              ? selectedFarm
+                ? "AI assistant online · based on live farm data"
+                : "AI assistant online · general questions"
+              : connectionState === "NETWORK_ERROR"
+              ? "Offline mode · rule-based advice"
+              : connectionState === "BACKEND_ERROR"
+              ? "Server error (500) · rule-based advice"
+              : "Rule-based advice · based on archive data"}
+          </p>
+        </section>
+
+        <div className="mt-8 space-y-6">
 
         {/* SECTION (a): HERO VOICE CONTROL + PRIORITY ACTION */}
-        <section className="bg-emerald-900 rounded-2xl p-6 text-white shadow-lg space-y-5 border border-emerald-800">
-          <div className="flex flex-col items-center justify-center py-2 space-y-3 text-center">
+        <section className="space-y-5 rounded-xl border border-line bg-surface p-6 text-cream">
+          <div className="flex flex-col items-center justify-center space-y-3 py-2 text-center">
             <button
               onClick={toggleVoiceInput}
               className={`w-24 h-24 rounded-full flex flex-col items-center justify-center transition-all shadow-xl cursor-pointer ${
                 isListening
-                  ? "bg-red-600 text-white animate-bounce ring-8 ring-red-400/40"
-                  : "bg-emerald-500 hover:bg-emerald-400 text-white ring-4 ring-emerald-300/30 hover:scale-105"
+                  ? "bg-problem text-bg animate-bounce ring-8 ring-problem/30"
+                  : "bg-gold hover:bg-cream text-bg"
               }`}
               title="Click to speak"
             >
@@ -494,7 +518,7 @@ function CopilotDashboardContent() {
                 {isListening ? "Listening..." : "Tap to Speak"}
               </span>
             </button>
-            <p className="text-xs text-emerald-200 font-medium">
+            <p className="text-xs text-muted">
               {isListening
                 ? "Listening now... Speak your question in " + (selectedLang === "hi-IN" ? "Hindi" : selectedLang === "ta-IN" ? "Tamil" : "English")
                 : "Tap the microphone to ask questions about your farm"}
@@ -502,23 +526,23 @@ function CopilotDashboardContent() {
           </div>
 
           {/* Priority Action Card (Single Advice Source) */}
-          <div className="bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 space-y-3">
+          <div className="rounded-lg border border-line bg-surface-2 p-4 space-y-3">
             <div className="flex justify-between items-start gap-4">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-950 px-2.5 py-0.5 rounded border border-emerald-700/50">
+                <span className="text-[10px] uppercase tracking-[0.14em] text-gold">
                   Priority Action
                 </span>
-                <h3 className="text-lg font-bold text-white mt-1.5 leading-snug">
+                <h3 className="mt-2 font-serif text-xl leading-snug text-cream">
                   {priorityActionText.action}
                 </h3>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                  <strong className="text-emerald-400">Why:</strong> {priorityActionText.reason}
+                <p className="text-xs text-muted mt-1 leading-relaxed">
+                  <strong className="text-muted">Why:</strong> {priorityActionText.reason}
                 </p>
               </div>
 
               <button
                 onClick={() => speakText(`${priorityActionText.action} ${priorityActionText.reason}`)}
-                className="p-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-1.5 text-xs font-bold shrink-0 transition cursor-pointer shadow-xs"
+                className="p-2.5 bg-gold hover:bg-cream text-bg rounded-lg flex items-center gap-1.5 text-xs font-bold shrink-0 transition cursor-pointer shadow-xs"
               >
                 <Volume2 className="w-4 h-4" />
                 <span>Listen</span>
@@ -529,21 +553,21 @@ function CopilotDashboardContent() {
 
         {/* Voice Error Notification Banner */}
         {voiceError && (
-          <div className="bg-amber-50 border border-amber-300 p-3 rounded-xl flex items-center justify-between text-xs text-amber-900 font-semibold shadow-2xs">
+          <div className="bg-goldsoft border border-gold/30 p-3 rounded-xl flex items-center justify-between text-xs text-gold font-semibold shadow-2xs">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-gold flex-shrink-0" />
               <span>{voiceError}</span>
             </div>
-            <button onClick={() => setVoiceError(null)} className="text-amber-700 hover:text-amber-900 text-xs underline">Dismiss</button>
+            <button onClick={() => setVoiceError(null)} className="text-gold hover:text-gold text-xs underline">Dismiss</button>
           </div>
         )}
 
         {/* SECTION (b): CHAT ASSISTANT STREAM */}
-        <section className="bg-white border border-[#E5EBE3] rounded-2xl shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-[#E5EBE3] bg-emerald-50/40 flex justify-between items-center">
+        <section className="bg-surface border border-line rounded-2xl shadow-2xs overflow-hidden">
+          <div className="p-4 border-b border-line bg-surface/40 flex justify-between items-center">
             <div>
-              <h2 className="text-sm font-bold text-[#1B5E20]">Farm Chat Assistant</h2>
-              <p className="text-xs text-slate-500 font-medium">
+              <h2 className="font-serif text-xl text-cream">Farm Chat Assistant</h2>
+              <p className="text-xs text-muted font-medium">
                 {connectionState === "ONLINE_LLM" 
                   ? "AI assistant active" 
                   : connectionState === "NETWORK_ERROR"
@@ -553,12 +577,12 @@ function CopilotDashboardContent() {
                   : "Rule-based advice active"}
               </p>
             </div>
-            <span className="text-xs text-emerald-800 font-bold bg-white px-2.5 py-1 rounded-lg border border-[#E5EBE3]">
+            <span className="text-xs text-cream font-bold bg-surface px-2.5 py-1 rounded-lg border border-line">
               {messages.length} messages
             </span>
           </div>
 
-          <div className="p-4 h-[380px] overflow-y-auto space-y-3 bg-slate-50/30">
+          <div className="p-4 h-[380px] overflow-y-auto space-y-3 bg-surface/30">
             {messages.map((msg) => (
               <div 
                 key={msg.id} 
@@ -567,20 +591,20 @@ function CopilotDashboardContent() {
                 <div 
                   className={`max-w-[85%] rounded-2xl p-3.5 shadow-2xs space-y-2 text-sm leading-relaxed ${
                     msg.sender === "user"
-                      ? "bg-[#1B5E20] text-white rounded-br-none font-medium"
-                      : "bg-white text-slate-800 border border-[#E5EBE3] rounded-bl-none"
+                      ? "bg-gold text-bg rounded-br-none font-medium"
+                      : "bg-surface text-cream border border-line rounded-bl-none"
                   }`}
                 >
                   <p className="whitespace-pre-line">{msg.text}</p>
                   
                   <div className={`text-[10px] flex items-center justify-between gap-2 border-t pt-1.5 ${
-                    msg.sender === "user" ? "text-emerald-200 border-emerald-700/50" : "text-slate-400 border-slate-100"
+                    msg.sender === "user" ? "text-bg/70 border-bg/20" : "text-muted border-line"
                   }`}>
                     <span>{msg.timestamp}</span>
                     {msg.sender === "assistant" && (
                       <button 
                         onClick={() => speakText(msg.text)}
-                        className="text-emerald-700 hover:text-emerald-900 font-bold flex items-center gap-1 cursor-pointer"
+                        className="flex items-center gap-1 font-medium text-muted transition-colors hover:text-gold"
                       >
                         <Volume2 className="w-3 h-3" /> Listen
                       </button>
@@ -592,8 +616,8 @@ function CopilotDashboardContent() {
 
             {isSending && (
               <div className="flex items-start gap-2">
-                <div className="bg-white border border-[#E5EBE3] p-3 rounded-xl text-xs text-slate-500 font-semibold flex items-center gap-2 shadow-2xs animate-pulse">
-                  <Sparkles className="w-4 h-4 text-amber-500 animate-spin" />
+                <div className="bg-surface border border-line p-3 rounded-xl text-xs text-muted font-semibold flex items-center gap-2 shadow-2xs animate-pulse">
+                  <Sparkles className="w-4 h-4 text-gold animate-spin" />
                   <span>Processing farm prompt...</span>
                 </div>
               </div>
@@ -602,8 +626,8 @@ function CopilotDashboardContent() {
           </div>
 
           {/* Quick-Ask Text Chips in Selected Language */}
-          <div className="p-3 bg-white border-t border-[#E5EBE3] flex items-center gap-2 overflow-x-auto">
-            <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">Quick ask:</span>
+          <div className="p-3 bg-surface border-t border-line flex items-center gap-2 overflow-x-auto">
+            <span className="text-[11px] font-bold text-muted whitespace-nowrap">Quick ask:</span>
             {(selectedLang === "ta-IN" ? [
               { label: "பயிர் வளர்ச்சி", query: "பயிர் வளர்ச்சி எவ்வாறு உள்ளது?" },
               { label: "பூச்சி ஆபத்து", query: "பூச்சி ஆபத்து எவ்வளவு உள்ளது?" },
@@ -629,7 +653,7 @@ function CopilotDashboardContent() {
                   key={idx}
                   onClick={() => handleSendMessage(chip.query)}
                   disabled={isSending}
-                  className="bg-emerald-50 hover:bg-emerald-100 text-[#1B5E20] border border-[#2E7D32]/20 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5"
+                  className="bg-surface hover:bg-surface-2 text-gold border border-gold/20 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5"
                 >
                   <ChipIcon className="w-3.5 h-3.5 shrink-0" />
                   {chip.label}
@@ -639,13 +663,13 @@ function CopilotDashboardContent() {
           </div>
 
           {/* Chat Input Bar */}
-          <div className="p-3 bg-white border-t border-[#E5EBE3] flex items-center gap-2">
+          <div className="p-3 bg-surface border-t border-line flex items-center gap-2">
             <button
               onClick={toggleVoiceInput}
               className={`p-2.5 rounded-xl flex items-center justify-center transition shrink-0 ${
                 isListening
-                  ? "bg-red-600 text-white animate-pulse"
-                  : "bg-emerald-100 text-[#1B5E20] hover:bg-emerald-200"
+                  ? "bg-problem text-bg animate-pulse"
+                  : "bg-surface-2 text-gold hover:bg-surface-2"
               }`}
               title={isListening ? "Stop voice input" : "Speak question"}
             >
@@ -659,13 +683,13 @@ function CopilotDashboardContent() {
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
               disabled={isSending}
-              className="flex-1 bg-slate-50 border border-[#E5EBE3] rounded-xl px-4 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1B5E20]/30 font-medium"
+              className="flex-1 bg-surface border border-line rounded-xl px-4 py-2 text-sm text-cream focus:outline-none focus:ring-2 focus:ring-gold/30 font-medium"
             />
 
             <button
               onClick={() => handleSendMessage()}
               disabled={isSending || !inputText.trim()}
-              className="bg-[#1B5E20] text-white p-2.5 rounded-xl hover:bg-[#2E7D32] transition disabled:opacity-50 shrink-0 shadow-xs cursor-pointer"
+              className="bg-gold text-bg p-2.5 rounded-xl hover:bg-cream transition disabled:opacity-50 shrink-0 shadow-xs cursor-pointer"
             >
               <Send className="w-5 h-5" />
             </button>
@@ -673,48 +697,48 @@ function CopilotDashboardContent() {
         </section>
 
         {/* SECTION (c): COLLAPSED FARM DETAILS (Plain Rows reading from single advice object) */}
-        <section className="bg-white border border-[#E5EBE3] rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-surface border border-line rounded-2xl shadow-2xs overflow-hidden">
           <button
             onClick={() => setShowFarmDetails(!showFarmDetails)}
-            className="w-full p-4 bg-slate-50 hover:bg-slate-100 transition flex justify-between items-center text-left cursor-pointer"
+            className="w-full p-4 bg-surface hover:bg-surface-2 transition flex justify-between items-center text-left cursor-pointer"
           >
             <div>
-              <h3 className="text-sm font-bold text-[#1B5E20]">Farm details</h3>
-              <p className="text-xs text-slate-500 font-medium">Yield, pest risk, irrigation schedule and market summary</p>
+              <h3 className="font-serif text-xl text-cream">Farm details</h3>
+              <p className="text-xs text-muted font-medium">Yield, pest risk, irrigation schedule and market summary</p>
             </div>
-            <div className="flex items-center gap-1 text-xs font-semibold text-[#1B5E20]">
+            <div className="flex items-center gap-1 text-xs font-semibold text-gold">
               <span>{showFarmDetails ? "Collapse" : "Expand"}</span>
               {showFarmDetails ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </div>
           </button>
 
           {showFarmDetails && (
-            <div className="p-4 border-t border-[#E5EBE3] space-y-3 text-xs">
+            <div className="p-4 border-t border-line space-y-3 text-xs">
               {/* Row 1: Yield */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
                 <div className="flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-[#1B5E20]" />
-                  <span className="font-bold text-slate-800">Yield estimation</span>
+                  <TrendingUp className="w-4 h-4 text-gold" />
+                  <span className="font-bold text-cream">Yield estimation</span>
                 </div>
-                <span className="font-semibold text-slate-700">Not available</span>
+                <span className="font-semibold text-cream">Not available</span>
               </div>
 
               {/* Row 2: Pest Risk */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
                 <div className="flex items-center gap-2">
-                  <Bug className="w-4 h-4 text-amber-600" />
-                  <span className="font-bold text-slate-800">Pest risk</span>
+                  <Bug className="w-4 h-4 text-gold" />
+                  <span className="font-bold text-cream">Pest risk</span>
                 </div>
-                <span className="font-semibold text-amber-800">{farmAdvice.pest_risk}</span>
+                <span className="font-semibold text-gold">{farmAdvice.pest_risk}</span>
               </div>
 
               {/* Row 3: Irrigation */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
                 <div className="flex items-center gap-2">
-                  <Droplets className="w-4 h-4 text-blue-600" />
-                  <span className="font-bold text-slate-800">Irrigation schedule</span>
+                  <Droplets className="w-4 h-4 text-cream" />
+                  <span className="font-bold text-cream">Irrigation schedule</span>
                 </div>
-                <span className="font-semibold text-blue-900">
+                <span className="font-medium text-cream">
                   {farmAdvice.irrigation === "unknown"
                     ? "Reading unavailable"
                     : farmAdvice.irrigation === "postpone"
@@ -727,39 +751,39 @@ function CopilotDashboardContent() {
               </div>
 
               {/* Row 4: Market */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
                 <div className="flex items-center gap-2">
-                  <DollarSign className="w-4 h-4 text-emerald-600" />
-                  <span className="font-bold text-slate-800">Market & MSP</span>
+                  <DollarSign className="w-4 h-4 text-muted" />
+                  <span className="font-bold text-cream">Market & MSP</span>
                 </div>
-                <span className="font-semibold text-slate-800">{farmAdvice.price}</span>
+                <span className="font-semibold text-cream">{farmAdvice.price}</span>
               </div>
 
               {/* Leaf scanner */}
-              <div className="pt-3 border-t border-slate-200">
+              <div className="pt-3 border-t border-line">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 text-[#1B5E20]" />
-                    <span className="font-bold text-slate-800">Leaf disease scanner</span>
+                    <ImageIcon className="w-4 h-4 text-gold" />
+                    <span className="font-bold text-cream">Leaf disease scanner</span>
                   </div>
-                  <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-300">
+                  <span className="text-[10px] font-bold bg-goldsoft text-gold px-2 py-0.5 rounded border border-gold/30">
                     Preview
                   </span>
                 </div>
 
-                <label className="border-2 border-dashed border-emerald-200 hover:border-[#1B5E20] p-3 rounded-xl flex flex-col items-center justify-center cursor-pointer transition bg-emerald-50/30">
+                <label className="border-2 border-dashed border-ok/30 hover:border-gold/60 p-3 rounded-xl flex flex-col items-center justify-center cursor-pointer transition bg-surface/30">
                   <input type="file" accept="image/*" className="hidden" onChange={handleLeafUpload} />
-                  <UploadCloud className="w-6 h-6 text-[#1B5E20] mb-1" />
-                  <span className="text-xs font-bold text-[#1B5E20]">Upload leaf photo</span>
+                  <UploadCloud className="w-6 h-6 text-gold mb-1" />
+                  <span className="text-xs font-bold text-gold">Upload leaf photo</span>
                 </label>
 
                 {leafDiagnosis && (
-                  <div className="mt-2 p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-xs space-y-1">
+                  <div className="mt-2 p-3 bg-surface rounded-lg border border-ok/30 text-xs space-y-1">
                     <div className="flex justify-between font-bold">
-                      <span className="text-[#1B5E20]">{leafDiagnosis.disease_name}</span>
-                      <span className="text-slate-600">{Math.round((leafDiagnosis.confidence || 0.88) * 100)}% match</span>
+                      <span className="text-gold">{leafDiagnosis.disease_name}</span>
+                      <span className="text-muted">{Math.round((leafDiagnosis.confidence || 0.88) * 100)}% match</span>
                     </div>
-                    <p className="text-[11px] text-slate-700"><strong>Treatment:</strong> {leafDiagnosis.treatment_english}</p>
+                    <p className="text-[11px] text-cream"><strong>Treatment:</strong> {leafDiagnosis.treatment_english}</p>
                   </div>
                 )}
               </div>
@@ -768,31 +792,31 @@ function CopilotDashboardContent() {
         </section>
 
         {/* SECTION (d): FEATURE PHONE SIMULATOR (Under Toggle) */}
-        <section className="bg-white border border-[#E5EBE3] rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-surface border border-line rounded-2xl shadow-2xs overflow-hidden">
           <button
             onClick={() => setShowFeaturePhone(!showFeaturePhone)}
-            className="w-full p-4 bg-slate-50 hover:bg-slate-100 transition flex justify-between items-center text-left cursor-pointer"
+            className="w-full p-4 bg-surface hover:bg-surface-2 transition flex justify-between items-center text-left cursor-pointer"
           >
             <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-[#1B5E20]" />
+              <Phone className="w-4 h-4 text-gold" />
               <div>
-                <h3 className="text-sm font-bold text-[#1B5E20]">Feature phone preview (*99*4#)</h3>
-                <p className="text-xs text-slate-500 font-medium">Simulate SMS and USSD protocol for non-smartphones</p>
+                <h3 className="font-serif text-lg text-cream">Feature phone preview (*99*4#)</h3>
+                <p className="text-xs text-muted font-medium">Simulate SMS and USSD protocol for non-smartphones</p>
               </div>
             </div>
-            <div className="flex items-center gap-1 text-xs font-semibold text-[#1B5E20]">
+            <div className="flex items-center gap-1 text-xs font-semibold text-gold">
               <span>{showFeaturePhone ? "Hide" : "Show"}</span>
               {showFeaturePhone ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </div>
           </button>
 
           {showFeaturePhone && (
-            <div className="p-4 border-t border-[#E5EBE3]">
-              <USSDFeaturePhoneSimulator farmId={selectedFarm?.id} />
+            <div className="p-4 border-t border-line">
+              {/* HIDDEN (not deleted): USSDFeaturePhoneSimulator */}
             </div>
           )}
         </section>
-
+        </div>
       </main>
     </div>
   );
