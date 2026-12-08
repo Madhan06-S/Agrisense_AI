@@ -1,0 +1,32 @@
+{
+  "frameCount": 120,
+  "pattern": "frame_{index4}.jpg",
+  "width": 1600,
+  "height": 900,
+  "chapters": [
+    {
+      "id": "01",
+      "title": "Register the plot",
+      "start": 1,
+      "end": 30
+    },
+    {
+      "id": "02",
+      "title": "Watch the season",
+      "start": 31,
+      "end": 60
+    },
+    {
+      "id": "03",
+      "title": "Check the loss",
+      "start": 61,
+      "end": 90
+    },
+    {
+      "id": "04",
+      "title": "Pay in 48 hours",
+      "start": 91,
+      "end": 120
+    }
+  ]
+}
