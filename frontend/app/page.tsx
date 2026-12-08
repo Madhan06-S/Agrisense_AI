@@ -571,26 +571,27 @@ export default function LandingPage() {
             meadow={{ grass: 7, flowers: 6, trees: 6, butterflies: 5 }}
             look={{ focus: 4, glow: 5, rays: 5, grain: 2, vignette: 3 }}
             wind={4}
+            pointer={{ brush: 6, spring: 5, swarm: true }}
             style={{ width: "100%", height: "100%", aspectRatio: "unset" }}
           />
         </div>
-        {/* Stronger centered gradient scrim for WCAG AA text contrast over bright meadow frames */}
+        {/* Light scrim keeps the meadow visible while keeping hero text readable */}
         <div
-          className="absolute inset-0 bg-[#08130d]/55"
+          className="pointer-events-none absolute inset-0 bg-[#08130d]/30"
           aria-hidden="true"
         />
         <div
-          className="absolute inset-0"
+          className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(75% 65% at 50% 48%, rgba(8,19,13,0.72) 0%, rgba(8,19,13,0.45) 60%, rgba(13,23,16,0.88) 100%)",
+              "radial-gradient(75% 65% at 50% 48%, rgba(8,19,13,0.55) 0%, rgba(8,19,13,0.28) 60%, rgba(13,23,16,0.78) 100%)",
           }}
           aria-hidden="true"
         />
 
         <div className="relative z-10 mx-auto w-full max-w-6xl px-6 text-center">
           <p className="mx-auto mb-5 max-w-[560px] text-sm font-medium text-[#f7f5ef]/85">
-            Parametric crop cover · Pilot programme
+            Satellite-verified crop cover for small farms
           </p>
           <h1
             className="mx-auto mb-6 max-w-[800px] font-serif font-medium leading-[1.08] tracking-[-0.015em] text-[#ffffff]"
@@ -616,6 +617,9 @@ export default function LandingPage() {
               See how it works
             </a>
           </div>
+          <p className="mt-6 text-xs text-[#f7f5ef]/60">
+            Move your pointer or touch the meadow to part the grass and lift butterflies.
+          </p>
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0d1710] to-transparent" />
@@ -627,19 +631,19 @@ export default function LandingPage() {
           <div className="grid grid-cols-2 gap-8 text-center md:grid-cols-4">
             <div>
               <p className="font-serif text-2xl font-medium text-[#f7f5ef] sm:text-3xl">48 hours</p>
-              <p className="mt-1 text-sm text-[#f7f5ef]/70">Typical payout by DBT</p>
+              <p className="mt-1 text-sm text-[#f7f5ef]/70">Payout reaches your bank account</p>
             </div>
             <div>
               <p className="font-serif text-2xl font-medium text-[#f7f5ef] sm:text-3xl">10 metres</p>
-              <p className="mt-1 text-sm text-[#f7f5ef]/70">Sentinel-2 NDVI resolution</p>
+              <p className="mt-1 text-sm text-[#f7f5ef]/70">Satellite checks every field pixel</p>
             </div>
             <div>
               <p className="font-serif text-2xl font-medium text-[#f7f5ef] sm:text-3xl">IMD &amp; Open-Meteo</p>
-              <p className="mt-1 text-sm text-[#f7f5ef]/70">District rainfall verification</p>
+              <p className="mt-1 text-sm text-[#f7f5ef]/70">Rainfall verified by district records</p>
             </div>
             <div>
-              <p className="font-serif text-2xl font-medium text-[#f7f5ef] sm:text-3xl">PMFBY</p>
-              <p className="mt-1 text-sm text-[#f7f5ef]/70">Aligned crop cover workflow</p>
+              <p className="font-serif text-2xl font-medium text-[#f7f5ef] sm:text-3xl">PMFBY-aligned</p>
+              <p className="mt-1 text-sm text-[#f7f5ef]/70">Works with existing crop cover</p>
             </div>
           </div>
         </div>
