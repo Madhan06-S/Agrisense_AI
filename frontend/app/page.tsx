@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Camera, ChevronDown, CloudRain, Globe, Menu, Radio, Satellite, X } from "lucide-react";
 import { LANGUAGES, useLanguage } from "@/components/i18n-provider";
+import { Brand } from "@/components/brand";
 import ScrollFrames from "@/components/ScrollFrames";
 
 const LifelikeMeadow = dynamic(() => import("@/components/LifelikeMeadow"), {
@@ -62,32 +63,20 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#0d1710] font-sans text-[#f7f5ef] overflow-x-clip">
-      {/* NAV */}
+      {/* NAV — pinned across the full page top */}
       <header
-        className={`fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${scrolled
-          ? "border-b border-white/10 bg-[rgba(13,23,16,0.82)] backdrop-blur-md"
-          : "bg-gradient-to-b from-[#0a160f]/75 to-transparent"
-          }`}
+        className={`fixed inset-x-0 top-0 z-50 w-full transition-colors duration-300 ${
+          scrolled
+            ? "border-b border-[#f7f5ef]/10 bg-[rgba(13,23,16,0.86)] backdrop-blur-md"
+            : "bg-gradient-to-b from-[#08130d]/85 via-[#08130d]/40 to-transparent"
+        }`}
       >
-        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 px-6 md:grid-cols-[1fr_auto_1fr]">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2.5 justify-self-start font-serif text-xl tracking-tight text-[#f7f5ef]"
-          >
-            <span
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#c9a961]/60"
-              aria-hidden="true"
-            >
-              <span className="h-2 w-2 rounded-full bg-[#c9a961]" />
-            </span>
-            <span>
-              AgriSense <span className="text-[#c9a961]">AI</span>
-            </span>
-          </Link>
+        <div className="grid h-16 w-full grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 md:grid-cols-[1fr_auto_1fr] lg:px-12">
+          <Brand href="/" subtitle="Crop Cover" className="justify-self-start" />
 
           <nav
             aria-label="Primary"
-            className="hidden items-center justify-center gap-7 text-sm font-medium text-[#f7f5ef]/85 md:flex"
+            className="hidden items-center justify-center gap-8 text-sm font-medium text-[#f7f5ef]/85 md:flex"
           >
             <a href="#how-it-works" className="whitespace-nowrap transition-colors hover:text-white">
               {t("landing_nav_how")}
@@ -100,9 +89,6 @@ export default function LandingPage() {
               className="whitespace-nowrap transition-colors hover:text-white"
             >
               {t("landing_nav_officers")}
-            </a>
-            <a href="#faq" className="whitespace-nowrap transition-colors hover:text-white">
-              {t("landing_nav_faq")}
             </a>
           </nav>
 
@@ -151,7 +137,7 @@ export default function LandingPage() {
 
         {menuOpen && (
           <div className="border-t border-white/10 bg-[#0d1710]/95 px-6 py-5 backdrop-blur-md md:hidden">
-            <div className="mx-auto flex max-w-6xl flex-col gap-3 text-center">
+            <div className="flex w-full flex-col gap-3 text-center">
               <a
                 href="#how-it-works"
                 className="py-1.5 text-sm text-[#f7f5ef]/85"
@@ -172,13 +158,6 @@ export default function LandingPage() {
                 onClick={() => setMenuOpen(false)}
               >
                 {t("landing_nav_officers")}
-              </a>
-              <a
-                href="#faq"
-                className="py-1.5 text-sm text-[#f7f5ef]/85"
-                onClick={() => setMenuOpen(false)}
-              >
-                {t("landing_nav_faq")}
               </a>
               <div className="flex justify-center pt-1">
                 <select
@@ -438,21 +417,8 @@ export default function LandingPage() {
       <footer className="border-t border-[#f7f5ef]/10 bg-[#0d1710] py-12">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-6 text-center text-sm text-[#f7f5ef]/65 md:flex-row md:text-left">
           <div>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 font-serif text-lg tracking-tight text-[#f7f5ef]"
-            >
-              <span
-                className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-[#c9a961]/60"
-                aria-hidden="true"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#c9a961]" />
-              </span>
-              <span>
-                AgriSense <span className="text-[#c9a961]">AI</span>
-              </span>
-            </Link>
-            <p className="mt-2 text-xs text-[#f7f5ef]/60">
+            <Brand href="/" />
+            <p className="mt-2.5 text-xs text-[#f7f5ef]/60">
               Parametric crop-insurance verification and direct benefit transfer payouts.
             </p>
           </div>

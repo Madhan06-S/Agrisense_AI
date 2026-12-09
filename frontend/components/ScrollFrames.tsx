@@ -31,15 +31,25 @@ const STEPS: VideoStep[] = [
   },
 ];
 
+// Normalized scroll positions inside the section for steps 0..3
+const STEP_ANCHORS = [0.06, 0.34, 0.62, 0.9];
+
 export default function ScrollFrames() {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const textTimerRef = useRef<number | null>(null);
 
+  // Refs for clean one-scroll-per-step stepping (Mac trackpad inertia safe)
+  const activeStepRef = useRef(0);
+  const inViewRef = useRef(false);
+  const lockUntilRef = useRef(0);
+  const lastWheelTimeRef = useRef(0);
+  const lastWheelAbsRef = useRef(0);
+  const gestureConsumedRef = useRef(false);
+
   const [inView, setInView] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
-  // Staggers the active caption fade-in slightly behind the incoming video fade
   const [visibleTextStep, setVisibleTextStep] = useState<number | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -51,7 +61,13 @@ export default function ScrollFrames() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Track viewport visibility and active scene index 0..3 from scroll position
+  // Scroll smoothly to a normalized target inside `#how-it-works` or just past it
+  const scrollToSectionTarget = (targetY: number, lockMs = 700) => {
+    lockUntilRef.current = performance.now() + lockMs;
+    window.scrollTo({ top: targetY, behavior: "smooth" });
+  };
+
+  // Track entrance visual reveal, active step 0..3, and clean full-screen visibility
   useEffect(() => {
     if (reducedMotion) return;
     let rafId = 0;
@@ -64,7 +80,7 @@ export default function ScrollFrames() {
       const rect = wrapper.getBoundingClientRect();
       const vh = window.innerHeight || 1;
 
-      // Smoothly expand & brighten the video stage while scrolling down from the Hero
+      // Hero -> Video smooth scale/expand transition
       const enterProgress = Math.min(1, Math.max(0, 1 - rect.top / vh));
       const eased = 1 - Math.pow(1 - enterProgress, 2.2);
       if (stageRef.current) {
@@ -77,14 +93,16 @@ export default function ScrollFrames() {
         stageRef.current.style.opacity = String(opacity);
       }
 
-      // Start playback only once the stage locks at full screen, never half-visible
+      // Start video playback only once the stage fills the viewport cleanly
       const visible = rect.top <= vh * 0.08 && rect.bottom >= vh * 0.45;
+      inViewRef.current = visible;
       setInView((prev) => (prev === visible ? prev : visible));
 
       const scrollable = wrapper.offsetHeight - vh;
       const progress = scrollable > 0 ? Math.min(Math.max(-rect.top, 0), scrollable) / scrollable : 0;
 
       const nextStep = Math.min(STEPS.length - 1, Math.max(0, Math.floor(progress * STEPS.length)));
+      activeStepRef.current = nextStep;
       setActiveStep((prev) => (prev === nextStep ? prev : nextStep));
     };
 
@@ -105,7 +123,136 @@ export default function ScrollFrames() {
     };
   }, [reducedMotion]);
 
-  // Play active video from 0s on enter/change, pause inactive clips, hold final frame when ended
+  // Enforce strictly ONE step per wheel/trackpad/keypad gesture so Step 1 is never skipped
+  useEffect(() => {
+    if (reducedMotion) return;
+
+    const handleStepMove = (direction: 1 | -1): boolean => {
+      const wrapper = wrapperRef.current;
+      if (!wrapper) return false;
+
+      const rect = wrapper.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      const wrapperTop = rect.top + window.scrollY;
+      const scrollable = Math.max(0, wrapper.offsetHeight - vh);
+      if (scrollable <= 0) return false;
+
+      // Case A: Approaching Step 1 from the Hero -> snap cleanly onto Step 1 first
+      if (direction === 1 && rect.top > 8 && rect.top < vh * 0.85) {
+        scrollToSectionTarget(wrapperTop + STEP_ANCHORS[0] * scrollable, 750);
+        return true;
+      }
+
+      // Case B: Returning up from Section 3 -> land cleanly on Step 4 first
+      if (direction === -1 && rect.bottom < vh - 8 && rect.bottom > vh * 0.15) {
+        scrollToSectionTarget(wrapperTop + STEP_ANCHORS[STEPS.length - 1] * scrollable, 750);
+        return true;
+      }
+
+      // Case C: Inside the pinned video stage -> step cleanly one scene at a time
+      const isPinned = rect.top <= 12 && rect.bottom >= vh - 12;
+      if (!isPinned && !inViewRef.current) return false;
+
+      const cur = activeStepRef.current;
+      if (direction === 1) {
+        if (cur < STEPS.length - 1) {
+          scrollToSectionTarget(wrapperTop + STEP_ANCHORS[cur + 1] * scrollable, 700);
+          return true;
+        }
+        // Step 4 -> exit smoothly down to the next section
+        scrollToSectionTarget(wrapperTop + wrapper.offsetHeight, 650);
+        return true;
+      }
+
+      // direction === -1
+      if (cur > 0) {
+        scrollToSectionTarget(wrapperTop + STEP_ANCHORS[cur - 1] * scrollable, 700);
+        return true;
+      }
+      // Step 1 -> exit smoothly back up to the Hero
+      scrollToSectionTarget(0, 700);
+      return true;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const wrapper = wrapperRef.current;
+      if (!wrapper) return;
+
+      const absY = Math.abs(e.deltaY);
+      if (absY < 2) return;
+
+      const now = performance.now();
+      const timeGap = now - lastWheelTimeRef.current;
+      lastWheelTimeRef.current = now;
+
+      // Detect whether a new physical swipe started (pause >= 140ms, or clear force spike)
+      const isNewGesture =
+        timeGap >= 140 || (absY > lastWheelAbsRef.current * 1.75 && absY > 24 && now >= lockUntilRef.current);
+      lastWheelAbsRef.current = absY;
+
+      if (isNewGesture) {
+        gestureConsumedRef.current = false;
+      }
+
+      // Absorb trailing trackpad inertia while transitioning or after the swipe already stepped
+      const rect = wrapper.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      const nearOrInside = rect.top < vh * 0.85 && rect.bottom > vh * 0.15;
+      if (!nearOrInside) return;
+
+      if (now < lockUntilRef.current || gestureConsumedRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
+      if (handleStepMove(dir)) {
+        gestureConsumedRef.current = true;
+        e.preventDefault();
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key !== "ArrowDown" &&
+        e.key !== "ArrowUp" &&
+        e.key !== "PageDown" &&
+        e.key !== "PageUp" &&
+        e.key !== " "
+      ) {
+        return;
+      }
+
+      const now = performance.now();
+      if (now < lockUntilRef.current) {
+        const wrapper = wrapperRef.current;
+        if (wrapper) {
+          const rect = wrapper.getBoundingClientRect();
+          const vh = window.innerHeight || 1;
+          if (rect.top < vh * 0.85 && rect.bottom > vh * 0.15) {
+            e.preventDefault();
+          }
+        }
+        return;
+      }
+
+      const dir: 1 | -1 =
+        e.key === "ArrowUp" || e.key === "PageUp" || (e.key === " " && e.shiftKey) ? -1 : 1;
+      if (handleStepMove(dir)) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [reducedMotion]);
+
+  // Play active video from 0s on enter/change, pause inactive or out-of-view clips
   useEffect(() => {
     if (reducedMotion) return;
 
@@ -166,7 +313,7 @@ export default function ScrollFrames() {
       <section id="how-it-works" className="bg-[#0d1710] py-24 md:py-32">
         <div className="mx-auto max-w-6xl px-6">
           <ol className="grid grid-cols-1 gap-10 md:grid-cols-2">
-            {STEPS.map((step) => (
+            {STEPS.map((step, index) => (
               <li key={step.title} className="overflow-hidden rounded-2xl bg-[#132018]">
                 <video
                   src={step.src}
@@ -176,6 +323,9 @@ export default function ScrollFrames() {
                   className="aspect-video w-full object-cover"
                 />
                 <div className="p-7 text-center">
+                  <p className="mb-2 text-xs font-medium text-[#c9a961] tabular-nums">
+                    Step {index + 1} of {STEPS.length}
+                  </p>
                   <h2 className="font-serif text-2xl font-medium tracking-[-0.015em] text-[#ffffff]">
                     {step.title}
                   </h2>
@@ -192,7 +342,7 @@ export default function ScrollFrames() {
   }
 
   return (
-    <section id="how-it-works" ref={wrapperRef} className="relative h-[180vh] bg-[#0d1710]">
+    <section id="how-it-works" ref={wrapperRef} className="relative h-[300vh] bg-[#0d1710]">
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0d1710]">
         <div
           ref={stageRef}
