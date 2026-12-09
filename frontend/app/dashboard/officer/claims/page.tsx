@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -10,13 +11,18 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CloudRain,
   Download,
+  Droplets,
+  ExternalLink,
   Filter,
   Loader2,
+  Radar,
   RefreshCw,
   Search,
   SlidersHorizontal,
   Sprout,
+  Thermometer,
   X,
   XCircle,
 } from "lucide-react";
@@ -32,6 +38,46 @@ import { Field, Input, Select, Textarea } from "@/components/ds/input";
 import { DateRangeFilter } from "@/components/ds/date-range";
 import { cn } from "@/lib/utils";
 
+interface DamageAssessment {
+  satellite_score?: number | null;
+  image_score?: number | null;
+  weather_score?: number | null;
+  combined_score?: number | null;
+  confidence?: number | null;
+}
+
+interface SignalDetail {
+  name: string;
+  signal_key?: string;
+  value: number | null;
+  unit: string;
+  confidence: number;
+  provenance: string;
+  indicates_damage: boolean;
+  agree: boolean;
+  reason: string;
+}
+
+interface DecisionEvaluation {
+  light: "green" | "yellow" | "red";
+  score: number;
+  confidence: number;
+  message: string;
+  p_no_damage?: number;
+  p_moderate?: number;
+  p_severe?: number;
+  ai_evidence?: {
+    verdict?: string;
+    verdict_reason?: string;
+    provenance_overall?: string;
+    signals?: Record<string, SignalDetail>;
+    fraud_checks?: {
+      has_fraud_flag: boolean;
+      flags: string[];
+    };
+  };
+}
+
 interface Claim {
   id: number;
   farm_id: number;
@@ -45,6 +91,7 @@ interface Claim {
   ai_damage_score?: number | null;
   payout_amount?: number | null;
   officer_remarks?: string | null;
+  damage_assessment?: DamageAssessment | null;
   images?: { id: number; image_url: string; verified?: boolean }[];
   fraud_flags?: { id: number; reason?: string }[];
 }
@@ -126,9 +173,62 @@ function claimTypePlain(type?: string): string {
   return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
-function damagePercent(score?: number | null): string | null {
+function scoreToPct(score?: number | null): number | null {
   if (score === null || score === undefined) return null;
-  return `${Math.round(score <= 1 ? score * 100 : score)}%`;
+  return Math.round(score <= 1 ? score * 100 : score);
+}
+
+function damagePercent(score?: number | null): string | null {
+  const pct = scoreToPct(score);
+  return pct === null ? null : `${pct}%`;
+}
+
+function trafficMetaFromLight(light?: "green" | "yellow" | "red" | null, score?: number | null) {
+  const resolvedLight =
+    light ||
+    (score == null ? null : scoreToPct(score)! >= 80 ? "red" : scoreToPct(score)! >= 35 ? "yellow" : "green");
+  if (resolvedLight === "red") {
+    return {
+      light: "red" as const,
+      shortLabel: "Red",
+      meaning: "Severe loss",
+      title: "Red — Severe crop loss detected",
+      actionHint: "Satellite and AI scores indicate heavy damage. Verify field photo before approving.",
+      dotCls: "bg-problem",
+      pillCls: "border-problem/30 bg-problem-soft text-problem",
+    };
+  }
+  if (resolvedLight === "yellow") {
+    return {
+      light: "yellow" as const,
+      shortLabel: "Yellow",
+      meaning: "Manual check",
+      title: "Yellow — Manual review required",
+      actionHint: "Signals are mixed or moderate. Review field photos and weather records before deciding.",
+      dotCls: "bg-warning",
+      pillCls: "border-warning/30 bg-warning-soft text-warning",
+    };
+  }
+  if (resolvedLight === "green") {
+    return {
+      light: "green" as const,
+      shortLabel: "Green",
+      meaning: "Normal crop",
+      title: "Green — Normal crop condition",
+      actionHint: "Recent satellite passes show healthy vegetation. Verify evidence carefully before payout.",
+      dotCls: "bg-ok",
+      pillCls: "border-ok/30 bg-ok-soft text-ok",
+    };
+  }
+  return {
+    light: null,
+    shortLabel: "Pending",
+    meaning: "Not assessed",
+    title: "AI check not run yet",
+    actionHint: "No AI damage score has been computed for this claim yet.",
+    dotCls: "bg-muted/40",
+    pillCls: "border-line bg-surface-2 text-muted",
+  };
 }
 
 function formatDate(value?: string | null) {
@@ -170,6 +270,8 @@ export default function OfficerClaimsPage() {
 
   const [panelClaim, setPanelClaim] = useState<Claim | null>(null);
   const [panelDetail, setPanelDetail] = useState<Claim | null>(null);
+  const [panelDecision, setPanelDecision] = useState<DecisionEvaluation | null>(null);
+  const [panelAssessment, setPanelAssessment] = useState<DamageAssessment | null>(null);
   const [panelLoading, setPanelLoading] = useState(false);
   const [note, setNote] = useState("");
   const [pendingAction, setPendingAction] = useState<"approve" | "reject" | null>(null);
@@ -260,11 +362,25 @@ export default function OfficerClaimsPage() {
   async function openPanel(claim: Claim) {
     setPanelClaim(claim);
     setPanelDetail(null);
+    setPanelDecision(null);
+    setPanelAssessment(null);
     setNote("");
     setPanelLoading(true);
     try {
-      const res = await apiFetch(`/officer/claims/${claim.id}`);
-      if (res.ok) setPanelDetail(await res.json());
+      const [detailRes, decisionRes, mlRes] = await Promise.allSettled([
+        apiFetch(`/officer/claims/${claim.id}`),
+        apiFetch(`/decision/evaluate/${claim.id}`, { method: "POST" }),
+        apiFetch(`/ml/analyze/${claim.id}/result`),
+      ]);
+      if (detailRes.status === "fulfilled" && detailRes.value.ok) {
+        setPanelDetail(await detailRes.value.json());
+      }
+      if (decisionRes.status === "fulfilled" && decisionRes.value.ok) {
+        setPanelDecision(await decisionRes.value.json());
+      }
+      if (mlRes.status === "fulfilled" && mlRes.value.ok) {
+        setPanelAssessment(await mlRes.value.json());
+      }
     } catch {
       /* fall back to the list row */
     } finally {
@@ -702,7 +818,7 @@ export default function OfficerClaimsPage() {
                         <TH>Damage type</TH>
                         <SortableTH label="Filed" active={sortKey === "date"} dir={sortDir} onClick={() => toggleSort("date")} />
                         <SortableTH label="Status" active={sortKey === "status"} dir={sortDir} onClick={() => toggleSort("status")} />
-                        <SortableTH label="Score" active={sortKey === "score"} dir={sortDir} onClick={() => toggleSort("score")} align="right" />
+                        <SortableTH label="AI Signal" active={sortKey === "score"} dir={sortDir} onClick={() => toggleSort("score")} align="right" />
                         <TH className="text-right">Action</TH>
                       </tr>
                     </THead>
@@ -749,8 +865,24 @@ export default function OfficerClaimsPage() {
                               {statusPlain(claim.status)}
                             </Badge>
                           </TD>
-                          <TD className="text-right text-[13px] tabular-nums text-text">
-                            {damagePercent(claim.ai_damage_score) ?? "—"}
+                          <TD className="text-right">
+                            {(() => {
+                              const pct = damagePercent(claim.ai_damage_score);
+                              if (!pct) return <span className="text-[12px] text-muted">Not assessed</span>;
+                              const meta = trafficMetaFromLight(null, claim.ai_damage_score);
+                              return (
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums",
+                                    meta.pillCls
+                                  )}
+                                  title={`${meta.shortLabel} signal (${meta.meaning}) · AI damage score ${pct}`}
+                                >
+                                  <span className={cn("h-2 w-2 rounded-full", meta.dotCls)} aria-hidden="true" />
+                                  {meta.shortLabel} · {pct}
+                                </span>
+                              );
+                            })()}
                           </TD>
                           <TD className="text-right">
                             <Button
@@ -850,16 +982,23 @@ export default function OfficerClaimsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="claim-panel-title"
-            className="relative flex h-full w-full max-w-[520px] flex-col border-l border-line bg-surface shadow-2xl"
+            className="relative flex h-full w-full max-w-[600px] flex-col border-l border-line bg-surface shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
               <div>
-                <p className="text-[12px] font-medium text-muted">Claim review</p>
+                <p className="text-[12px] font-medium text-muted">Claim review &amp; AI traffic analysis</p>
                 <h2 id="claim-panel-title" className="mt-0.5 text-[19px] font-bold text-text">
                   CLM-{String(panelClaim.id).padStart(4, "0")}
                 </h2>
               </div>
               <div className="flex items-center gap-2">
+                <Link
+                  href={`/dashboard/officer/claims/${panelClaim.id}`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 text-[12px] font-medium text-text transition-colors hover:border-line-strong hover:text-primary"
+                >
+                  Full file
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
                 <Badge tone={statusTone(panelClaim.status)} dot>
                   {statusPlain(panelClaim.status)}
                 </Badge>
@@ -872,12 +1011,18 @@ export default function OfficerClaimsPage() {
             <div className="flex-1 overflow-y-auto p-5">
               {panelLoading ? (
                 <div className="space-y-3">
-                  <Skeleton className="h-20 rounded-lg" />
-                  <Skeleton className="h-32 rounded-lg" />
-                  <Skeleton className="h-24 rounded-lg" />
+                  <Skeleton className="h-36 rounded-xl" />
+                  <Skeleton className="h-32 rounded-xl" />
+                  <Skeleton className="h-24 rounded-xl" />
                 </div>
               ) : (
                 <div className="space-y-5">
+                  <OfficerTrafficAnalysis
+                    claim={panel}
+                    decision={panelDecision}
+                    assessment={panelAssessment ?? panel?.damage_assessment ?? null}
+                  />
+
                   <dl className="grid grid-cols-2 gap-3">
                     <PanelFact label="Farmer" value={panel?.farmer_name || "—"} />
                     <PanelFact label="Farm" value={panel?.farm_name || "—"} />
@@ -1164,6 +1309,243 @@ function PanelFact({ label, value }: { label: string; value: string }) {
     <div className="min-w-0">
       <dt className="text-[11px] font-medium text-muted">{label}</dt>
       <dd className="mt-0.5 truncate text-[13.5px] font-semibold text-text">{value}</dd>
+    </div>
+  );
+}
+
+const OFFICER_SIGNAL_INFO: Record<string, { label: string; unit: string; icon: React.ReactNode }> = {
+  optical: { label: "Crop greenness", unit: "", icon: <Sprout className="h-3.5 w-3.5" aria-hidden="true" /> },
+  flood_sar: { label: "Flood radar", unit: "", icon: <Radar className="h-3.5 w-3.5" aria-hidden="true" /> },
+  thermal_lst: { label: "Ground heat", unit: " °C", icon: <Thermometer className="h-3.5 w-3.5" aria-hidden="true" /> },
+  soil_moisture: { label: "Water in soil", unit: "%", icon: <Droplets className="h-3.5 w-3.5" aria-hidden="true" /> },
+  weather: { label: "Rain and weather", unit: " mm", icon: <CloudRain className="h-3.5 w-3.5" aria-hidden="true" /> },
+};
+
+function OfficerTrafficAnalysis({
+  claim,
+  decision,
+  assessment,
+}: {
+  claim: Claim | null;
+  decision: DecisionEvaluation | null;
+  assessment: DamageAssessment | null;
+}) {
+  const aiScore = decision?.score ?? scoreToPct(assessment?.combined_score ?? claim?.ai_damage_score);
+  const confidencePct =
+    decision?.confidence != null
+      ? Math.round(decision.confidence * 100)
+      : assessment?.confidence != null
+      ? Math.round((assessment.confidence <= 1 ? assessment.confidence * 100 : assessment.confidence))
+      : null;
+
+  const meta = trafficMetaFromLight(decision?.light ?? null, aiScore);
+  const signalsRaw = decision?.ai_evidence?.signals ? Object.entries(decision.ai_evidence.signals) : [];
+  const signals = signalsRaw.filter(([key, sig]) => {
+    const k = sig.signal_key || key;
+    const noData = sig.value === null || sig.value === undefined || sig.provenance === "unavailable";
+    return !(k === "ground_sensor" && noData);
+  });
+  const liveCount = signals.filter(([, s]) => s.provenance === "live").length;
+  const damageVotes = signals.filter(
+    ([, s]) => s.value !== null && s.value !== undefined && s.provenance !== "unavailable" && s.indicates_damage
+  ).length;
+  const measuredCount = signals.filter(
+    ([, s]) => s.value !== null && s.value !== undefined && s.provenance !== "unavailable"
+  ).length;
+
+  const subScores = [
+    { label: "Satellite crop & radar", value: scoreToPct(assessment?.satellite_score) },
+    { label: "Weather & rainfall", value: scoreToPct(assessment?.weather_score) },
+    { label: "Field photo check", value: scoreToPct(assessment?.image_score) },
+    { label: "Combined AI score", value: aiScore },
+  ];
+
+  const lamps: { key: "red" | "yellow" | "green"; label: string; activeCls: string }[] = [
+    { key: "red", label: "Red", activeCls: "bg-problem ring-2 ring-problem/25" },
+    { key: "yellow", label: "Yellow", activeCls: "bg-warning ring-2 ring-warning/25" },
+    { key: "green", label: "Green", activeCls: "bg-ok ring-2 ring-ok/25" },
+  ];
+
+  return (
+    <div className="space-y-3">
+      {/* 1. Traffic Light Decision Card */}
+      <div className="rounded-xl border border-line bg-surface-2 p-4">
+        <div className="flex items-start gap-3.5">
+          <div
+            className="flex shrink-0 flex-col items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-2.5"
+            aria-label={`Traffic light: ${meta.shortLabel}`}
+          >
+            {lamps.map((lamp) => (
+              <span
+                key={lamp.key}
+                title={lamp.label}
+                className={cn(
+                  "h-3.5 w-3.5 rounded-full transition-all",
+                  meta.light === lamp.key ? lamp.activeCls : "bg-line-strong/60"
+                )}
+              />
+            ))}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Traffic light analysis
+              </span>
+              {decision?.ai_evidence?.provenance_overall ? (
+                <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-text">
+                  {decision.ai_evidence.provenance_overall === "live"
+                    ? "All live readings"
+                    : "Includes latest archive"}
+                </span>
+              ) : null}
+            </div>
+
+            <h3 className="mt-1 text-[15px] font-bold leading-snug text-text">{meta.title}</h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
+              {decision?.message || decision?.ai_evidence?.verdict_reason || meta.actionHint}
+            </p>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="rounded-lg border border-line bg-surface px-2.5 py-2">
+                <span className="block text-[10.5px] text-muted">AI damage score</span>
+                <span className="mt-0.5 block text-[15px] font-bold tabular-nums text-text">
+                  {aiScore != null ? `${aiScore} / 100` : "Not scored"}
+                </span>
+              </div>
+              <div className="rounded-lg border border-line bg-surface px-2.5 py-2">
+                <span className="block text-[10.5px] text-muted">AI confidence</span>
+                <span className="mt-0.5 block text-[15px] font-bold tabular-nums text-text">
+                  {confidencePct != null ? `${confidencePct}%` : "—"}
+                </span>
+              </div>
+              <div className="rounded-lg border border-line bg-surface px-2.5 py-2">
+                <span className="block text-[10.5px] text-muted">Signals flagged</span>
+                <span className="mt-0.5 block text-[15px] font-bold tabular-nums text-text">
+                  {measuredCount > 0 ? `${damageVotes} of ${measuredCount}` : "—"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {decision?.p_no_damage != null && decision?.p_moderate != null && decision?.p_severe != null ? (
+          <div className="mt-3 border-t border-line pt-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted">
+              <span>Loss likelihood breakdown</span>
+              <span className="tabular-nums">
+                No loss {Math.round(decision.p_no_damage * 100)}% · Moderate{" "}
+                {Math.round(decision.p_moderate * 100)}% · Severe {Math.round(decision.p_severe * 100)}%
+              </span>
+            </div>
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface">
+              <div
+                className="bg-ok"
+                style={{ width: `${Math.max(0, Math.round(decision.p_no_damage * 100))}%` }}
+                title={`No damage: ${Math.round(decision.p_no_damage * 100)}%`}
+              />
+              <div
+                className="bg-warning"
+                style={{ width: `${Math.max(0, Math.round(decision.p_moderate * 100))}%` }}
+                title={`Moderate loss: ${Math.round(decision.p_moderate * 100)}%`}
+              />
+              <div
+                className="bg-problem"
+                style={{ width: `${Math.max(0, Math.round(decision.p_severe * 100))}%` }}
+                title={`Severe loss: ${Math.round(decision.p_severe * 100)}%`}
+              />
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* 2. Sub-score breakdown */}
+      <div className="rounded-xl border border-line bg-surface-2 p-4">
+        <div className="mb-2.5 flex items-center justify-between">
+          <h3 className="text-[13px] font-semibold text-text">How the AI score was built</h3>
+          <span className="text-[11px] text-muted">0 (healthy) to 100 (severe)</span>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {subScores.map((item) => (
+            <div key={item.label} className="rounded-lg border border-line bg-surface px-3 py-2">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-muted">{item.label}</span>
+                <span className="font-bold tabular-nums text-text">
+                  {item.value != null ? `${item.value}%` : "Not scored"}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                {item.value != null ? (
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all",
+                      item.value >= 75 ? "bg-problem" : item.value >= 35 ? "bg-warning" : "bg-ok"
+                    )}
+                    style={{ width: `${Math.min(100, Math.max(0, item.value))}%` }}
+                  />
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 3. Measured satellite & weather signals */}
+      {signals.length > 0 ? (
+        <div className="rounded-xl border border-line bg-surface-2 p-4">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-text">Readings checked for this plot</h3>
+            <span className="text-[11px] text-muted">
+              {liveCount} of {signals.length} live today
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {signals.map(([key, sig]) => {
+              const k = sig.signal_key || key;
+              const info = OFFICER_SIGNAL_INFO[k] || {
+                label: sig.name,
+                unit: "",
+                icon: <Sprout className="h-3.5 w-3.5" aria-hidden="true" />,
+              };
+              const noReading =
+                sig.value === null || sig.value === undefined || sig.provenance === "unavailable";
+              return (
+                <div key={key} className="rounded-lg border border-line bg-surface p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-text">
+                      <span className="text-muted">{info.icon}</span>
+                      {info.label}
+                    </span>
+                    <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted">
+                      {sig.provenance === "live" ? "Live" : sig.provenance === "archive" ? "Archive" : "No data"}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                    <span className="text-[16px] font-bold tabular-nums text-text">
+                      {noReading ? "—" : `${sig.value}${info.unit}`}
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                        noReading
+                          ? "bg-surface-2 text-muted"
+                          : sig.indicates_damage
+                          ? "bg-warning-soft text-warning"
+                          : "bg-ok-soft text-ok"
+                      )}
+                    >
+                      {noReading ? "No reading" : sig.indicates_damage ? "Damage signal" : "Normal"}
+                    </span>
+                  </div>
+                  {sig.reason ? (
+                    <p className="mt-1 text-[11.5px] leading-snug text-muted">{sig.reason}</p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

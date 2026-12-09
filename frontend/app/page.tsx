@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Camera, ChevronDown, CloudRain, Globe, Menu, Radio, Satellite, X } from "lucide-react";
+import { Camera, ChevronDown, CloudRain, Globe, Layers, Menu, Satellite, X } from "lucide-react";
 import { LANGUAGES, useLanguage } from "@/components/i18n-provider";
 import { Brand } from "@/components/brand";
+import { TextLoop } from "@/components/core/text-loop";
 import ScrollFrames from "@/components/ScrollFrames";
 
 const LifelikeMeadow = dynamic(() => import("@/components/LifelikeMeadow"), {
@@ -23,20 +24,20 @@ const READINGS = [
     Icon: Satellite,
   },
   {
-    id: "rainfall",
-    name: "District rainfall",
+    id: "weather",
+    name: "Weather & peril records",
     source: "IMD & Open-Meteo",
     summary:
-      "Rainfall records across 48-hour windows and dry spells confirm regional weather stress before any claim is evaluated.",
+      "District weather, storm, drought and temperature records confirm field stress across floods, cyclones, hail and dry spells.",
     Icon: CloudRain,
   },
   {
-    id: "sensor",
-    name: "Field sensor reading",
-    source: "Ground telemetry",
+    id: "soil_radar",
+    name: "Radar, heat & soil moisture",
+    source: "Sentinel-1 SAR · MODIS · SMAP",
     summary:
-      "Soil moisture and local ambient readings corroborate satellite signals so cloud cover never stalls or decides a claim alone.",
-    Icon: Radio,
+      "Radar sees floodwater even through thick clouds, while thermal heat and satellite soil moisture confirm drought or standing-water stress.",
+    Icon: Layers,
   },
   {
     id: "photo",
@@ -216,13 +217,47 @@ export default function LandingPage() {
             Satellite-verified crop cover for small farms
           </p>
           <h1
-            className="mx-auto mb-6 max-w-[800px] font-serif font-medium leading-[1.08] tracking-[-0.015em] text-[#ffffff]"
-            style={{ fontSize: "clamp(2.35rem, 5vw, 4rem)" }}
+            className="mx-auto mb-6 max-w-[820px] font-serif font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff]"
+            style={{ fontSize: "clamp(2rem, 4.8vw, 3.85rem)" }}
           >
-            Crop loss, verified from space. Paid in 48 hours.
+            Crop loss, verified from space.{" "}
+            <TextLoop
+              className="overflow-y-clip"
+              transition={{
+                type: "spring",
+                stiffness: 900,
+                damping: 80,
+                mass: 10,
+              }}
+              variants={{
+                initial: {
+                  y: 20,
+                  rotateX: 90,
+                  opacity: 0,
+                  filter: "blur(4px)",
+                },
+                animate: {
+                  y: 0,
+                  rotateX: 0,
+                  opacity: 1,
+                  filter: "blur(0px)",
+                },
+                exit: {
+                  y: -20,
+                  rotateX: -90,
+                  opacity: 0,
+                  filter: "blur(4px)",
+                },
+              }}
+            >
+              <span>Paid in 48 hours.</span>
+              <span>Settled online fast.</span>
+              <span>Direct to your bank.</span>
+              <span>Zero paperwork.</span>
+            </TextLoop>
           </h1>
           <p className="mx-auto mb-9 max-w-[560px] text-base leading-relaxed text-[#f7f5ef]/90 sm:text-lg">
-            AgriSense AI checks your registered plot with satellite imagery, rainfall records and one field photo. Claims are settled without paperwork or a field visit.
+            AgriSense AI verifies flood, drought, storm, pest or fire crop loss using satellite imagery, local weather records and one field photo. Claims are settled without paperwork or a field visit.
           </p>
 
           <div className="mx-auto flex w-full max-w-md flex-col items-center justify-center gap-3 sm:max-w-none sm:flex-row">
@@ -263,95 +298,175 @@ export default function LandingPage() {
               "radial-gradient(65% 55% at 72% 45%, rgba(28,50,36,0.34) 0%, rgba(13,23,16,0) 72%)",
           }}
         />
-        <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-start gap-12 px-6 lg:grid-cols-12 lg:gap-14">
-          {/* Left editorial column */}
-          <div className="lg:col-span-5">
+        <div className="relative mx-auto max-w-6xl px-6">
+          <div className="max-w-4xl">
             <p className="text-sm font-medium text-[#c9a961]">Claim verification</p>
             <h2
-              className="mt-3 font-serif font-medium leading-[1.08] tracking-[-0.015em] text-[#ffffff]"
-              style={{ fontSize: "clamp(2rem, 3.8vw, 3.15rem)" }}
+              className="mt-3 font-serif font-medium leading-[1.1] tracking-[-0.015em] text-[#ffffff] sm:whitespace-nowrap"
+              style={{ fontSize: "clamp(1.8rem, 3.6vw, 3.1rem)" }}
             >
-              Four readings, one clear decision.
+              Four checks, one AI damage score
             </h2>
-            <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
-              Every claim is built from satellite greenness, rainfall records, an in-field sensor
-              and a geotagged photo. One cloudy pass never decides a claim.
-            </p>
-
-            {/* Anchored factual metrics integrated seamlessly without card clutter */}
-            <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-[#f7f5ef]/12 pt-7">
-              <div>
-                <dt className="text-xs text-[#f7f5ef]/60">Typical payout</dt>
-                <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
-                  48 hours
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[#f7f5ef]/60">Verification</dt>
-                <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
-                  Sentinel-2
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[#f7f5ef]/60">Scheme</dt>
-                <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
-                  PMFBY
-                </dd>
-              </div>
-            </dl>
           </div>
 
-          {/* Right interactive 4-reading inspection ledger */}
-          <div className="lg:col-span-7">
-            <div className="rounded-3xl border border-[#f7f5ef]/10 bg-[#121f17] p-4 sm:p-6">
-              <div className="divide-y divide-[#f7f5ef]/10">
-                {READINGS.map((item, idx) => {
-                  const isOpen = activeReading === idx;
-                  const Icon = item.Icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveReading(idx)}
-                      aria-expanded={isOpen}
-                      className={`w-full rounded-2xl px-4 py-5 text-left transition-colors sm:px-5 ${
-                        isOpen ? "bg-[#18291f]" : "hover:bg-[#16251c]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3.5">
-                          <span
-                            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border transition-colors ${
-                              isOpen
-                                ? "border-[#c9a961]/70 bg-[#c9a961]/15 text-[#c9a961]"
-                                : "border-[#f7f5ef]/15 bg-[#0d1710]/60 text-[#f7f5ef]/70"
-                            }`}
-                          >
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <div>
-                            <h3 className="font-serif text-xl font-medium text-[#ffffff]">
-                              {item.name}
-                            </h3>
-                            <p className="text-xs text-[#f7f5ef]/60">{item.source}</p>
+          <div className="mt-10 grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-14">
+            {/* Left editorial column */}
+            <div className="lg:col-span-5">
+              <p className="max-w-[46ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
+                Whether crop loss comes from flood, drought, storm, hail, pests or fire, AgriSense
+                AI weighs satellite greenness, radar and soil moisture, local weather records and
+                your geotagged photo together into a 0 to 100 score. One cloudy pass never decides a
+                claim.
+              </p>
+
+              {/* Anchored factual metrics integrated seamlessly without card clutter */}
+              <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-[#f7f5ef]/12 pt-7">
+                <div>
+                  <dt className="text-xs text-[#f7f5ef]/60">Typical payout</dt>
+                  <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
+                    48 hours
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#f7f5ef]/60">Verification</dt>
+                  <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
+                    Sentinel-2
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#f7f5ef]/60">Scheme</dt>
+                  <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
+                    PMFBY
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Right interactive 4-reading inspection ledger */}
+            <div className="lg:col-span-7">
+              <div className="rounded-3xl border border-[#f7f5ef]/10 bg-[#121f17] p-4 sm:p-6">
+                <div className="divide-y divide-[#f7f5ef]/10">
+                  {READINGS.map((item, idx) => {
+                    const isOpen = activeReading === idx;
+                    const Icon = item.Icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveReading(idx)}
+                        aria-expanded={isOpen}
+                        className={`w-full rounded-2xl px-4 py-5 text-left transition-colors sm:px-5 ${
+                          isOpen ? "bg-[#18291f]" : "hover:bg-[#16251c]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-3.5">
+                            <span
+                              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border transition-colors ${
+                                isOpen
+                                  ? "border-[#c9a961]/70 bg-[#c9a961]/15 text-[#c9a961]"
+                                  : "border-[#f7f5ef]/15 bg-[#0d1710]/60 text-[#f7f5ef]/70"
+                              }`}
+                            >
+                              <Icon className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <div>
+                              <h3 className="font-serif text-xl font-medium text-[#ffffff] sm:whitespace-nowrap">
+                                {item.name}
+                              </h3>
+                              <p className="text-xs text-[#f7f5ef]/60">{item.source}</p>
+                            </div>
                           </div>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#c9a961] transition-transform duration-200 ${
+                              isOpen ? "rotate-180" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
                         </div>
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-[#c9a961] transition-transform duration-200 ${
-                            isOpen ? "rotate-180" : ""
-                          }`}
-                          aria-hidden="true"
-                        />
-                      </div>
-                      {isOpen && (
-                        <p className="mt-3.5 pl-[54px] text-sm leading-relaxed text-[#f7f5ef]/85">
-                          {item.summary}
-                        </p>
-                      )}
-                    </button>
-                  );
-                })}
+                        {isOpen && (
+                          <p className="mt-3.5 pl-[54px] text-sm leading-relaxed text-[#f7f5ef]/85">
+                            {item.summary}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Traffic light AI score verdict explainer */}
+        <div className="relative mx-auto mt-20 max-w-6xl px-6 md:mt-28">
+          <div className="max-w-4xl">
+            <p className="text-sm font-medium text-[#c9a961]">Traffic light verdict</p>
+            <h3
+              className="mt-2.5 font-serif font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff] sm:whitespace-nowrap"
+              style={{ fontSize: "clamp(1.7rem, 3.3vw, 2.75rem)" }}
+            >
+              Green, Yellow or Red decision
+            </h3>
+            <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-[#f7f5ef]/80">
+              After weighing satellite greenness, radar, soil moisture, local weather and photo
+              checks, every claim gets a simple colour verdict.
+            </p>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {/* GREEN */}
+            <div className="rounded-3xl border border-[#86c79a]/25 bg-[#121f17] p-7">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-[#86c79a]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#86c79a]" aria-hidden="true" />
+                  Green signal
+                </span>
+                <span className="text-xs tabular-nums text-[#f7f5ef]/60">Score ~15 / 100</span>
+              </div>
+              <h4 className="mt-4 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl lg:whitespace-nowrap">
+                Crop looks healthy
+              </h4>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#f7f5ef]/80">
+                Satellite greenness and local weather show normal crop growth. The claim closes
+                automatically with no payout or inspection needed.
+              </p>
+            </div>
+
+            {/* YELLOW */}
+            <div className="rounded-3xl border border-[#e3b56b]/30 bg-[#121f17] p-7">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-[#e3b56b]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#e3b56b]" aria-hidden="true" />
+                  Yellow signal
+                </span>
+                <span className="text-xs tabular-nums text-[#f7f5ef]/60">Score ~55–75 / 100</span>
+              </div>
+              <h4 className="mt-4 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl lg:whitespace-nowrap">
+                Officer field check
+              </h4>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#f7f5ef]/80">
+                Satellite and weather signals disagree, data was partial, or a photo check needs a
+                closer look. An agriculture officer is sent with GPS to inspect the plot.
+              </p>
+            </div>
+
+            {/* RED */}
+            <div className="rounded-3xl border border-[#e8907f]/30 bg-[#121f17] p-7">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-[#e8907f]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#e8907f]" aria-hidden="true" />
+                  Red signal
+                </span>
+                <span className="text-xs tabular-nums text-[#f7f5ef]/60">Score ~88 / 100</span>
+              </div>
+              <h4 className="mt-4 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl lg:whitespace-nowrap">
+                Confirmed crop loss
+              </h4>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#f7f5ef]/80">
+                Satellite, weather and photo checks all confirm severe crop loss. Payout is
+                auto-approved and sent to your bank within ~48 hours.
+              </p>
             </div>
           </div>
         </div>
@@ -368,12 +483,12 @@ export default function LandingPage() {
             <div className="flex flex-col justify-between rounded-3xl border border-[#c9a961]/30 bg-gradient-to-br from-[#17281e] to-[#101c15] p-8 sm:p-10">
               <div>
                 <p className="text-sm font-medium text-[#c9a961]">For farmers</p>
-                <h2 className="mt-3 font-serif text-3xl font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff]">
+                <h2 className="mt-3 font-serif text-2xl font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff] sm:text-3xl lg:whitespace-nowrap">
                   Your season, on one page.
                 </h2>
                 <ul className="mt-5 space-y-2.5 text-sm leading-relaxed text-[#f7f5ef]/85">
                   <li>Draw your plot boundary once from home or at the field.</li>
-                  <li>Follow crop greenness and rainfall in English, Hindi, or Tamil.</li>
+                  <li>Follow crop greenness and local weather in English, Hindi, or Tamil.</li>
                   <li>File crop damage with one photo for direct bank transfer payout.</li>
                 </ul>
               </div>
@@ -391,11 +506,11 @@ export default function LandingPage() {
             <div className="flex flex-col justify-between rounded-3xl border border-[#f7f5ef]/12 bg-[#121f17] p-8 sm:p-10">
               <div>
                 <p className="text-sm font-medium text-[#f7f5ef]/75">For agriculture officers</p>
-                <h2 className="mt-3 font-serif text-3xl font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff]">
+                <h2 className="mt-3 font-serif text-2xl font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff] sm:text-3xl lg:whitespace-nowrap">
                   Every check side by side.
                 </h2>
                 <ul className="mt-5 space-y-2.5 text-sm leading-relaxed text-[#f7f5ef]/85">
-                  <li>Review pending claims ranked by satellite, weather, and ground evidence.</li>
+                  <li>Review pending claims ranked by satellite, weather, and photo evidence.</li>
                   <li>Verify EXIF GPS boundary match, photo freshness, and duplicate checks.</li>
                   <li>Approve payouts or field visits with an immutable audit trail.</li>
                 </ul>

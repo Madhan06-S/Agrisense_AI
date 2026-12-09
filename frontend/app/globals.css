@@ -569,3 +569,61 @@ select.ds-input option {
 .hero-veil {
   background: radial-gradient(120% 80% at 50% 0, #0a160f26 0%, #0a160fb8 78%), linear-gradient(#0a160f8c 0%, #0a160f59 45%, #0a160fe6 100%);
 }
+
+/* Institutional daylight workbench tokens scoped strictly to the Officer Portal */
+.officer-theme {
+  --bg: #f4f5f2;
+  --surface: #ffffff;
+  --surface-2: #f0f2ee;
+  --surface-3: #e5e9e2;
+  --border: #dce1da;
+  --border-strong: #c2cbc0;
+  --text: #111814;
+  --text-muted: #526058;
+  --primary: #14532d;
+  --primary-strong: #166534;
+  --primary-soft: #14532d14;
+  --on-primary: #ffffff;
+  --accent: #14532d;
+  --accent-soft: #14532d12;
+  --gold: #14532d;
+  --cream: #111814;
+  --ok: #15803d;
+  --ok-soft: #ecfdf5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --amber: #b45309;
+  --problem: #b91c1c;
+  --problem-soft: #fef2f2;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --shadow-sm: 0 1px 2px rgba(17, 24, 20, 0.04);
+  --shadow-md: 0 6px 18px -8px rgba(17, 24, 20, 0.12);
+  --shadow-lg: 0 18px 40px -16px rgba(17, 24, 20, 0.16);
+  color-scheme: light;
+}
+
+.officer-theme .ds-input {
+  background: #ffffff;
+  border: 1px solid #cbd3c9;
+  color: var(--text);
+}
+.officer-theme .ds-input:hover {
+  border-color: #9ba899;
+}
+.officer-theme .ds-input:focus {
+  background: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(20, 83, 45, 0.14);
+}
+.officer-theme .ds-input::placeholder {
+  color: #7c8a82;
+}
+.officer-theme .card,
+.officer-theme .premium-card {
+  box-shadow: 0 1px 2px rgba(17, 24, 20, 0.04);
+}
+.officer-theme .card:hover,
+.officer-theme .premium-card:hover {
+  box-shadow: 0 4px 12px -4px rgba(17, 24, 20, 0.08);
+}

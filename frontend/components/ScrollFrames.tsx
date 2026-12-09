@@ -11,22 +11,26 @@ interface VideoStep {
 const STEPS: VideoStep[] = [
   {
     title: "Register your plot",
-    description: "Draw your field boundary once and add one photo.",
+    description:
+      "Draw your field boundary once and upload one geotagged photo of flood, drought, storm, pest or fire damage.",
     src: "/videos/vid1.config.mp4",
   },
   {
-    title: "We watch the season",
-    description: "Satellite passes track how green your plot is.",
+    title: "We scan from space",
+    description:
+      "Satellites check crop greenness, flood radar, heat and soil moisture alongside local weather records.",
     src: "/videos/vid2.mp4",
   },
   {
-    title: "The loss is checked",
-    description: "Rainfall records and a field sensor confirm it.",
+    title: "AI scores your claim",
+    description:
+      "All readings form a 0 to 100 AI score: Green closes healthy plots, Yellow sends an officer with GPS, Red confirms loss.",
     src: "/videos/vid3.mp4",
   },
   {
     title: "Paid in 48 hours",
-    description: "The payout goes straight to your bank by direct benefit transfer.",
+    description:
+      "Once a Red signal confirms severe damage, payout goes straight to your bank by direct benefit transfer.",
     src: "/videos/vid4.mp4",
   },
 ];
@@ -395,7 +399,7 @@ export default function ScrollFrames() {
 
           {/* Centered lower-third editorial captions matching the Meadow Hero typography */}
           <div className="relative z-10 mx-auto flex h-full max-w-6xl items-end justify-center px-6 pb-14 text-center sm:pb-20">
-            <div className="relative min-h-[150px] w-full max-w-2xl sm:min-h-[168px]">
+            <div className="relative min-h-[150px] w-full max-w-4xl sm:min-h-[168px]">
               {STEPS.map((step, index) => {
                 const isShowing = visibleTextStep === index;
                 return (
@@ -412,12 +416,12 @@ export default function ScrollFrames() {
                       Step {index + 1} of {STEPS.length}
                     </p>
                     <h2
-                      className="mx-auto max-w-[780px] font-serif font-medium leading-[1.08] tracking-[-0.015em] text-[#ffffff]"
-                      style={{ fontSize: "clamp(2.1rem, 4.4vw, 3.5rem)" }}
+                      className="mx-auto font-serif font-medium leading-[1.1] tracking-[-0.015em] text-[#ffffff] sm:whitespace-nowrap"
+                      style={{ fontSize: "clamp(1.75rem, 3.8vw, 3.25rem)" }}
                     >
                       {step.title}
                     </h2>
-                    <p className="mx-auto mt-3.5 max-w-[50ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
+                    <p className="mx-auto mt-3.5 max-w-[56ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
                       {step.description}
                     </p>
                   </div>

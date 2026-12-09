@@ -127,7 +127,7 @@ function findingText(key: string, sig: SignalDetail) {
 
 function provenanceChip(sig: SignalDetail) {
   if (sig.provenance === "live") {
-    return { text: "LIVE", cls: "bg-surface text-cream border-emerald-200" };
+    return { text: "LIVE", cls: "bg-ok-soft text-ok border-ok/30" };
   }
   if (sig.provenance === "archive") {
     return { text: "OLD", cls: "bg-surface-2 text-muted border-line" };
@@ -147,7 +147,11 @@ export default function EvidencePanel({ evidence }: Props) {
     );
   }
 
-  const signalEntries = Object.entries(evidence.signals);
+  const signalEntries = Object.entries(evidence.signals).filter(([key, sig]) => {
+    const k = signalKey(key, sig);
+    const unavailable = sig.value === null || sig.value === undefined || sig.provenance === "unavailable";
+    return !(k === "ground_sensor" && unavailable);
+  });
   const liveCount = signalEntries.filter(([, s]) => s.provenance === "live").length;
   const hasMissingData = signalEntries.some(
     ([, s]) => s.provenance === "unavailable" || s.value === null || s.value === undefined
@@ -168,7 +172,9 @@ export default function EvidencePanel({ evidence }: Props) {
         </div>
         <span
           className={`px-2.5 py-1 text-[11px] font-bold rounded-full border ${
-            allLive ? "bg-surface text-cream border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"
+            allLive
+              ? "bg-ok-soft text-ok border-ok/30"
+              : "bg-warning-soft text-warning border-warning/30"
           }`}
         >
           {allLive ? "All data available" : "Some data missing"}
@@ -176,12 +182,12 @@ export default function EvidencePanel({ evidence }: Props) {
       </div>
 
       {evidence.fraud_checks?.has_fraud_flag && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-xl text-xs space-y-1">
-          <div className="font-bold flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
+        <div className="bg-warning-soft border border-warning/30 text-cream p-3 rounded-xl text-xs space-y-1">
+          <div className="font-bold flex items-center gap-1.5 text-warning">
+            <AlertTriangle className="w-4 h-4 text-warning" />
             <span>Something needs a manual check</span>
           </div>
-          <ul className="list-disc pl-5 space-y-0.5 text-cream">
+          <ul className="list-disc pl-5 space-y-0.5 text-cream/90">
             {evidence.fraud_checks.flags.map((f, i) => (
               <li key={i}>{f}</li>
             ))}
@@ -204,8 +210,8 @@ export default function EvidencePanel({ evidence }: Props) {
                 noReading
                   ? "bg-surface border-line"
                   : sig.indicates_damage
-                  ? "bg-amber-50/50 border-amber-200"
-                  : "bg-surface/40 border-emerald-200"
+                  ? "bg-warning-soft/50 border-warning/30"
+                  : "bg-ok-soft/40 border-ok/30"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -227,8 +233,8 @@ export default function EvidencePanel({ evidence }: Props) {
                   noReading
                     ? "bg-surface-2 text-muted"
                     : sig.indicates_damage
-                    ? "bg-amber-100 text-amber-900"
-                    : "bg-surface-2 text-cream"
+                    ? "bg-warning-soft text-warning"
+                    : "bg-ok-soft text-ok"
                 }`}
               >
                 {noReading ? (

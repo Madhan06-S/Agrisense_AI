@@ -76,12 +76,15 @@ export function BrandMark({ className }: { className?: string }) {
 export function Brand({
   href = "/",
   subtitle,
+  tone = "dark",
   className,
 }: {
   href?: string;
   subtitle?: string;
+  tone?: "dark" | "light";
   className?: string;
 }) {
+  const isLight = tone === "light";
   return (
     <Link
       href={href}
@@ -90,14 +93,31 @@ export function Brand({
     >
       <BrandMark />
       <span className="flex min-w-0 flex-col leading-none">
-        <span className="flex items-center gap-1.5 font-serif text-[21px] font-semibold tracking-[-0.02em] text-[#ffffff]">
+        <span
+          className={cn(
+            "flex items-center gap-1.5 font-serif text-[21px] font-semibold tracking-[-0.02em]",
+            isLight ? "text-[#111814]" : "text-[#ffffff]"
+          )}
+        >
           <span>AgriSense</span>
-          <span className="rounded-md border border-[#c9a961]/45 bg-[#c9a961]/15 px-1.5 py-0.5 font-sans text-[10.5px] font-semibold tracking-[0.08em] text-[#c9a961]">
+          <span
+            className={cn(
+              "rounded-md border px-1.5 py-0.5 font-sans text-[10.5px] font-semibold tracking-[0.08em]",
+              isLight
+                ? "border-[#14532d]/25 bg-[#14532d]/10 text-[#14532d]"
+                : "border-[#c9a961]/45 bg-[#c9a961]/15 text-[#c9a961]"
+            )}
+          >
             AI
           </span>
         </span>
         {subtitle ? (
-          <span className="mt-1 truncate text-[11px] font-normal tracking-wide text-[#f7f5ef]/70">
+          <span
+            className={cn(
+              "mt-1 truncate text-[11px] font-normal tracking-wide",
+              isLight ? "text-[#526058]" : "text-[#f7f5ef]/70"
+            )}
+          >
             {subtitle}
           </span>
         ) : null}

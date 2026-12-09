@@ -33,9 +33,11 @@ interface FarmItem {
 
 interface ClaimItem {
   id: number;
+  farm_id?: number;
   status: string;
   claim_type?: string;
   submitted_at?: string;
+  ai_score?: number | null;
 }
 
 interface SatelliteData {
@@ -255,6 +257,67 @@ export default function FarmerDashboard() {
       ? weatherData.rainfall_48h
       : null;
 
+  // Poll briefly if a newly registered farm's background satellite check is still finishing
+  useEffect(() => {
+    if (loading || !selectedFarmId || ndviVal !== null) return;
+    let cancelled = false;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      if (cancelled || attempts > 3) {
+        window.clearInterval(timer);
+        return;
+      }
+      try {
+        const res = await apiFetch(`/farms/${selectedFarmId}/telemetry`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const sat = data?.satellite;
+        const weather = data?.weather;
+        if (typeof sat?.ndvi === "number") {
+          setSatelliteData({
+            ndvi: sat.ndvi,
+            acquisition_date: sat?.acquisition_date ?? undefined,
+            source: sat?.source ?? undefined,
+          });
+          window.clearInterval(timer);
+        }
+        if (typeof weather?.rainfall_48h === "number") {
+          setWeatherData({
+            rainfall_48h: weather.rainfall_48h,
+            temperature: weather?.temperature ?? undefined,
+          });
+        }
+      } catch {
+        /* ignore background poll failure */
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [loading, selectedFarmId, ndviVal]);
+
+  const selectedFarmClaim = claims.find(
+    (c) => c.farm_id === selectedFarmObj.id && typeof c.ai_score === "number"
+  );
+
+  // Traffic light colour derived strictly from real-time satellite / claim AI score
+  const trafficColor: "green" | "yellow" | "red" | null =
+    ndviVal !== null
+      ? ndviVal >= 0.35
+        ? "green"
+        : ndviVal >= 0.25
+        ? "yellow"
+        : "red"
+      : typeof selectedFarmClaim?.ai_score === "number"
+      ? selectedFarmClaim.ai_score >= 80
+        ? "red"
+        : selectedFarmClaim.ai_score >= 35
+        ? "yellow"
+        : "green"
+      : null;
+
   const health =
     ndviVal === null
       ? {
@@ -400,16 +463,59 @@ export default function FarmerDashboard() {
               className="pointer-events-none absolute -right-8 -top-6 h-52 w-52 text-white/[0.05]"
             />
             <div className="relative">
-              <p className="text-[13px] text-muted">{t("tile_crop_health")}</p>
-              <h2 className={cn("serif mt-1 text-[42px] leading-none sm:text-[54px]", healthColor)}>
-                {t(health.labelKey)}
-              </h2>
-              <p className="mt-3 max-w-[46ch] text-[15px] leading-relaxed text-cream/85">
-                {t(health.bodyKey)}
-              </p>
-              <p className="mt-2 text-[12.5px] text-muted">
-                {lastReading ? `${t("last_checked")} ${lastReading}` : t("not_checked_yet")}
-              </p>
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[13px] text-muted">{t("tile_crop_health")}</p>
+                  <h2 className={cn("serif mt-1 text-[42px] leading-none sm:text-[54px]", healthColor)}>
+                    {t(health.labelKey)}
+                  </h2>
+                  <p className="mt-3 max-w-[46ch] text-[15px] leading-relaxed text-cream/85">
+                    {t(health.bodyKey)}
+                  </p>
+                  <p className="mt-2 text-[12.5px] text-muted">
+                    {lastReading ? `${t("last_checked")} ${lastReading}` : t("not_checked_yet")}
+                  </p>
+                </div>
+
+                {/* Traffic light colour indicator (colour only, no numeric clutter) */}
+                <div
+                  className="flex shrink-0 flex-col items-center gap-2 rounded-full border border-white/15 bg-[#0a140e]/85 px-2.5 py-3 shadow-inner backdrop-blur-sm"
+                  aria-label={
+                    trafficColor === "green"
+                      ? "Traffic signal: Green"
+                      : trafficColor === "yellow"
+                      ? "Traffic signal: Yellow"
+                      : trafficColor === "red"
+                      ? "Traffic signal: Red"
+                      : "Traffic signal: Pending"
+                  }
+                >
+                  <span
+                    className={cn(
+                      "h-4 w-4 rounded-full transition-all duration-300 sm:h-[18px] sm:w-[18px]",
+                      trafficColor === "red"
+                        ? "bg-[#ef4444] shadow-[0_0_14px_rgba(239,68,68,0.85)] ring-2 ring-[#ef4444]/40"
+                        : "bg-[#ef4444]/15 ring-1 ring-white/10"
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "h-4 w-4 rounded-full transition-all duration-300 sm:h-[18px] sm:w-[18px]",
+                      trafficColor === "yellow"
+                        ? "bg-[#facc15] shadow-[0_0_14px_rgba(250,204,21,0.85)] ring-2 ring-[#facc15]/40"
+                        : "bg-[#facc15]/15 ring-1 ring-white/10"
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "h-4 w-4 rounded-full transition-all duration-300 sm:h-[18px] sm:w-[18px]",
+                      trafficColor === "green"
+                        ? "bg-[#22c55e] shadow-[0_0_14px_rgba(34,197,94,0.85)] ring-2 ring-[#22c55e]/40"
+                        : "bg-[#22c55e]/15 ring-1 ring-white/10"
+                    )}
+                  />
+                </div>
+              </div>
 
               <div className="mt-6">
                 <ButtonLink
@@ -640,7 +746,22 @@ export default function FarmerDashboard() {
                           {formatDate(claim.submitted_at, locale) ?? t("date_not_recorded")}
                         </p>
                       </div>
-                      <span className="text-[12px] text-muted">{t(statusKey)}</span>
+                      <span className="inline-flex items-center gap-2 text-[12px] text-muted">
+                        {typeof claim.ai_score === "number" ? (
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "h-2.5 w-2.5 shrink-0 rounded-full",
+                              claim.ai_score >= 80
+                                ? "bg-[#ef4444]"
+                                : claim.ai_score >= 35
+                                ? "bg-[#facc15]"
+                                : "bg-[#22c55e]"
+                            )}
+                          />
+                        ) : null}
+                        {t(statusKey)}
+                      </span>
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                     </Link>
                   </li>

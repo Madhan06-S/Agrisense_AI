@@ -66,6 +66,14 @@ def initialize_gee_sync() -> bool:
 
         EE_SCOPES = ["https://www.googleapis.com/auth/earthengine"]
 
+        # Resolve GEE_KEY_FILE against cwd or backend/ so running from repo root finds backend/keys/...
+        key_path = settings.GEE_KEY_FILE
+        if key_path and not os.path.isabs(key_path) and not os.path.exists(key_path):
+            backend_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            candidate = os.path.join(backend_dir, key_path)
+            if os.path.exists(candidate):
+                key_path = candidate
+
         # 1. Service Account JSON key content (env variable)
         if settings.GEE_KEY_CONTENT:
             try:
@@ -77,12 +85,12 @@ def initialize_gee_sync() -> bool:
                 raise InvalidCredentialsError("Invalid service account JSON key content in settings.")
         
         # 2. Service Account JSON key file path
-        elif settings.GEE_KEY_FILE and os.path.exists(settings.GEE_KEY_FILE):
+        elif key_path and os.path.exists(key_path):
             try:
-                credentials = service_account.Credentials.from_service_account_file(settings.GEE_KEY_FILE, scopes=EE_SCOPES)
-                logger.info(f"Loaded GEE service account credentials from file: {settings.GEE_KEY_FILE}")
+                credentials = service_account.Credentials.from_service_account_file(key_path, scopes=EE_SCOPES)
+                logger.info(f"Loaded GEE service account credentials from file: {key_path}")
             except Exception as e:
-                logger.error(f"Failed to load credentials from file {settings.GEE_KEY_FILE}: {e}")
+                logger.error(f"Failed to load credentials from file {key_path}: {e}")
                 raise InvalidCredentialsError(f"Failed to load service account file: {e}")
         
         # 3. Fallback to Application Default Credentials (ADC)
