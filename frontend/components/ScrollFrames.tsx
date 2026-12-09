@@ -2,137 +2,45 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// Original movie frames
-const FRAME_COUNT = 40;
-const BATCH_SIZE = 6;
-const LERP_FACTOR = 0.12;
-const AUTOPLAY_DURATION_MS = 5000;
-const SCROLL_PAUSE_MS = 1800;
-
-interface ScrollStep {
-  number: string;
+interface VideoStep {
   title: string;
   description: string;
+  src: string;
 }
 
-const STEPS: ScrollStep[] = [
+const STEPS: VideoStep[] = [
   {
-    number: "01",
     title: "Register your plot",
     description: "Draw your field boundary once and add one photo.",
+    src: "/videos/vid1.config.mp4",
   },
   {
-    number: "02",
     title: "We watch the season",
     description: "Satellite passes track how green your plot is.",
+    src: "/videos/vid2.mp4",
   },
   {
-    number: "03",
     title: "The loss is checked",
     description: "Rainfall records and a field sensor confirm it.",
+    src: "/videos/vid3.mp4",
   },
   {
-    number: "04",
     title: "Paid in 48 hours",
     description: "The payout goes straight to your bank by direct benefit transfer.",
+    src: "/videos/vid4.mp4",
   },
 ];
 
-function getFramePath(index: number): string {
-  const num = String(index + 1).padStart(3, "0");
-  return `/My_Movie_frames/frame_${num}.png`;
-}
-
-function getStepOpacity(progress: number, index: number, total: number): number {
-  const slot = 1 / total;
-  const start = index * slot;
-  const end = (index + 1) * slot;
-  const fade = 0.06;
-
-  if (index === 0 && progress <= start) return 1;
-  if (index === total - 1 && progress >= end) return 1;
-  if (progress < start - fade || progress > end + fade) return 0;
-
-  let fadeIn = 1;
-  if (index > 0) {
-    fadeIn = (progress - (start - fade)) / (fade * 2);
-  }
-  let fadeOut = 1;
-  if (index < total - 1) {
-    fadeOut = (end + fade - progress) / (fade * 2);
-  }
-  return Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
-}
-
-function drawCoverImage(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  canvasWidth: number,
-  canvasHeight: number,
-  alpha = 1
-) {
-  const imgRatio = img.naturalWidth / img.naturalHeight;
-  const canvasRatio = canvasWidth / canvasHeight;
-
-  let drawW = canvasWidth;
-  let drawH = canvasHeight;
-  let offsetX = 0;
-  let offsetY = 0;
-
-  if (imgRatio > canvasRatio) {
-    drawH = canvasHeight;
-    drawW = canvasHeight * imgRatio;
-    offsetX = (canvasWidth - drawW) / 2;
-  } else {
-    drawW = canvasWidth;
-    drawH = canvasWidth / imgRatio;
-    offsetY = (canvasHeight - drawH) / 2;
-  }
-
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-  ctx.globalAlpha = 1;
-}
-
-function findLoadedFrame(
-  frames: (HTMLImageElement | undefined)[],
-  index: number
-): HTMLImageElement | null {
-  const img = frames[index];
-  if (img && img.complete && img.naturalWidth > 0) return img;
-  for (let offset = 1; offset < FRAME_COUNT; offset++) {
-    const back = index - offset;
-    if (back >= 0) {
-      const b = frames[back];
-      if (b && b.complete && b.naturalWidth > 0) return b;
-    }
-    const fwd = index + offset;
-    if (fwd < FRAME_COUNT) {
-      const f = frames[fwd];
-      if (f && f.complete && f.naturalWidth > 0) return f;
-    }
-  }
-  return null;
-}
-
 export default function ScrollFrames() {
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const framesRef = useRef<(HTMLImageElement | undefined)[]>(new Array(FRAME_COUNT));
+  const stageRef = useRef<HTMLDivElement>(null);
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+  const textTimerRef = useRef<number | null>(null);
 
-  const targetProgressRef = useRef(0);
-  const currentProgressRef = useRef(0);
-  const lastUiProgressRef = useRef(-1);
-  const lastDrawnKeyRef = useRef("");
-  const needsRedrawRef = useRef(false);
-  const rafIdRef = useRef(0);
-  const lastTimeRef = useRef(0);
-  const autoplayProgressRef = useRef(0);
-  const lastScrollTimeRef = useRef(0);
-
-  const [progress, setProgress] = useState(0);
-  const [loadedCount, setLoadedCount] = useState(0);
-  const [hasCanvasFrame, setHasCanvasFrame] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
+  // Staggers the active caption fade-in slightly behind the incoming video fade
+  const [visibleTextStep, setVisibleTextStep] = useState<number | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
@@ -143,210 +51,138 @@ export default function ScrollFrames() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  // Track viewport visibility and active scene index 0..3 from scroll position
   useEffect(() => {
     if (reducedMotion) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) return;
+    let rafId = 0;
 
-    const resizeCanvas = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (!width || !height) return;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      needsRedrawRef.current = true;
-    };
-
-    const updateTargetFromScroll = () => {
+    const updateStepFromScroll = () => {
+      rafId = 0;
       const wrapper = wrapperRef.current;
       if (!wrapper) return;
+
       const rect = wrapper.getBoundingClientRect();
-      const scrollable = wrapper.offsetHeight - window.innerHeight;
-      const raw = scrollable > 0 ? (-rect.top) / scrollable : 0;
-      targetProgressRef.current = Math.max(0, Math.min(1, raw));
-      lastScrollTimeRef.current = performance.now();
+      const vh = window.innerHeight || 1;
+
+      // Smoothly expand & brighten the video stage while scrolling down from the Hero
+      const enterProgress = Math.min(1, Math.max(0, 1 - rect.top / vh));
+      const eased = 1 - Math.pow(1 - enterProgress, 2.2);
+      if (stageRef.current) {
+        const scale = 0.9 + eased * 0.1;
+        const radius = Math.round((1 - eased) * 28);
+        const yOffset = Math.round((1 - eased) * 28);
+        const opacity = 0.32 + eased * 0.68;
+        stageRef.current.style.transform = `translate3d(0, ${yOffset}px, 0) scale(${scale})`;
+        stageRef.current.style.borderRadius = `${radius}px`;
+        stageRef.current.style.opacity = String(opacity);
+      }
+
+      // Start playback only once the stage locks at full screen, never half-visible
+      const visible = rect.top <= vh * 0.08 && rect.bottom >= vh * 0.45;
+      setInView((prev) => (prev === visible ? prev : visible));
+
+      const scrollable = wrapper.offsetHeight - vh;
+      const progress = scrollable > 0 ? Math.min(Math.max(-rect.top, 0), scrollable) / scrollable : 0;
+
+      const nextStep = Math.min(STEPS.length - 1, Math.max(0, Math.floor(progress * STEPS.length)));
+      setActiveStep((prev) => (prev === nextStep ? prev : nextStep));
     };
 
-    const drawLoop = (now: number) => {
-      rafIdRef.current = 0;
-      if (!lastTimeRef.current) lastTimeRef.current = now;
-      const dt = Math.min(48, now - lastTimeRef.current);
-      lastTimeRef.current = now;
-
-      const recentlyScrolled = now - lastScrollTimeRef.current < SCROLL_PAUSE_MS;
-      if (!recentlyScrolled) {
-        autoplayProgressRef.current =
-          (autoplayProgressRef.current + dt / AUTOPLAY_DURATION_MS) % 1;
-        targetProgressRef.current = autoplayProgressRef.current;
-      } else {
-        autoplayProgressRef.current = targetProgressRef.current;
-      }
-
-      const target = targetProgressRef.current;
-      const current = currentProgressRef.current;
-      const diff = target - current;
-      const next = Math.abs(diff) < 0.0003 ? target : current + diff * LERP_FACTOR;
-      currentProgressRef.current = next;
-
-      if (Math.abs(next - lastUiProgressRef.current) > 0.0015 || next === target) {
-        lastUiProgressRef.current = next;
-        setProgress(next);
-      }
-
-      const canvasEl = canvasRef.current;
-      const context = canvasEl?.getContext("2d");
-      if (canvasEl && context && canvasEl.clientWidth > 0 && canvasEl.clientHeight > 0) {
-        const idxFloat = Math.min(FRAME_COUNT - 1, Math.max(0, next * (FRAME_COUNT - 1)));
-        const i0 = Math.floor(idxFloat);
-        const i1 = Math.min(FRAME_COUNT - 1, i0 + 1);
-        const frac = idxFloat - i0;
-
-        const snap = frac < 0.04 || frac > 0.96;
-        const blendFrac = snap ? 0 : frac;
-        const blendI1 = snap ? i0 : i1;
-
-        const img0 = findLoadedFrame(framesRef.current, i0);
-        const img1 =
-          blendFrac > 0.001 && blendI1 !== i0
-            ? findLoadedFrame(framesRef.current, blendI1)
-            : null;
-
-        const key = `${i0}-${blendI1}-${blendFrac.toFixed(3)}`;
-        if (img0 && (key !== lastDrawnKeyRef.current || needsRedrawRef.current)) {
-          context.clearRect(0, 0, canvasEl.clientWidth, canvasEl.clientHeight);
-          drawCoverImage(context, img0, canvasEl.clientWidth, canvasEl.clientHeight, 1);
-          if (img1 && img1 !== img0) {
-            drawCoverImage(context, img1, canvasEl.clientWidth, canvasEl.clientHeight, blendFrac);
-          }
-          lastDrawnKeyRef.current = key;
-          needsRedrawRef.current = false;
-          setHasCanvasFrame(true);
-        }
-      }
-
-      rafIdRef.current = window.requestAnimationFrame(drawLoop);
-    };
-
-    const scheduleFrame = () => {
-      if (!rafIdRef.current) {
-        lastTimeRef.current = 0;
-        rafIdRef.current = window.requestAnimationFrame(drawLoop);
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateStepFromScroll);
       }
     };
 
-    const handleResize = () => {
-      resizeCanvas();
-      updateTargetFromScroll();
-    };
-
-    resizeCanvas();
-    updateTargetFromScroll();
-
-    window.addEventListener("scroll", updateTargetFromScroll, { passive: true });
-    window.addEventListener("resize", handleResize);
-
-    const handleFrameLoaded = () => {
-      needsRedrawRef.current = true;
-      scheduleFrame();
-    };
-    window.addEventListener("agrisense:frame-ready", handleFrameLoaded);
-
-    rafIdRef.current = window.requestAnimationFrame(drawLoop);
+    updateStepFromScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
 
     return () => {
-      if (rafIdRef.current) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = 0;
-      }
-      window.removeEventListener("scroll", updateTargetFromScroll);
-      window.removeEventListener("resize", handleResize);
-      window.removeEventListener("agrisense:frame-ready", handleFrameLoaded);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
     };
   }, [reducedMotion]);
 
+  // Play active video from 0s on enter/change, pause inactive clips, hold final frame when ended
   useEffect(() => {
     if (reducedMotion) return;
-    let cancelled = false;
-    const loadedIndices = new Set<number>();
 
-    const loadSingleFrame = (index: number) =>
-      new Promise<void>((resolve) => {
-        if (cancelled) {
-          resolve();
-          return;
-        }
-        const img = new Image();
-        img.decoding = "async";
-        img.src = getFramePath(index);
+    if (textTimerRef.current !== null) {
+      window.clearTimeout(textTimerRef.current);
+      textTimerRef.current = null;
+    }
 
-        img.onload = () => {
-          if (cancelled) {
-            resolve();
-            return;
-          }
-          framesRef.current[index] = img;
-          if (!loadedIndices.has(index)) {
-            loadedIndices.add(index);
-            setLoadedCount(loadedIndices.size);
-          }
-          window.dispatchEvent(new CustomEvent("agrisense:frame-ready"));
-          resolve();
-        };
+    videoRefs.current.forEach((video, idx) => {
+      if (!video) return;
+      video.muted = true;
+      video.defaultMuted = true;
+      if ((!inView || idx !== activeStep) && !video.paused) {
+        video.pause();
+      }
+    });
 
-        img.onerror = () => resolve();
-      });
+    if (!inView) {
+      setVisibleTextStep(null);
+      return;
+    }
 
-    const loadAllFrames = async () => {
-      await loadSingleFrame(0);
-      for (let start = 1; start < FRAME_COUNT; start += BATCH_SIZE) {
-        if (cancelled) break;
-        const batch: Promise<void>[] = [];
-        for (let idx = start; idx < Math.min(start + BATCH_SIZE, FRAME_COUNT); idx++) {
-          batch.push(loadSingleFrame(idx));
-        }
-        await Promise.all(batch);
+    setVisibleTextStep(null);
+
+    const currentVideo = videoRefs.current[activeStep];
+    if (currentVideo) {
+      currentVideo.muted = true;
+      currentVideo.defaultMuted = true;
+      try {
+        currentVideo.currentTime = 0;
+      } catch {
+        // Metadata may still be loading; onLoadedData handles first playback cleanly
+      }
+      const playPromise = currentVideo.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          setVisibleTextStep(activeStep);
+        });
+      }
+    }
+
+    textTimerRef.current = window.setTimeout(() => {
+      setVisibleTextStep(activeStep);
+      textTimerRef.current = null;
+    }, 200);
+
+    return () => {
+      if (textTimerRef.current !== null) {
+        window.clearTimeout(textTimerRef.current);
+        textTimerRef.current = null;
       }
     };
+  }, [activeStep, inView, reducedMotion]);
 
-    loadAllFrames();
-    return () => {
-      cancelled = true;
-    };
-  }, [reducedMotion]);
-
-  const loadPercent = Math.min(100, Math.round((loadedCount / FRAME_COUNT) * 100));
-  const showLoadingBar = loadPercent < 25;
-  const activeStep = Math.min(STEPS.length - 1, Math.max(0, Math.floor(progress * STEPS.length)));
-
+  // Reduced-motion fallback: static frames and clean plain-text steps
   if (reducedMotion) {
     return (
-      <section id="how-it-works" className="bg-[#0d1710] py-20 md:py-28">
+      <section id="how-it-works" className="bg-[#0d1710] py-24 md:py-32">
         <div className="mx-auto max-w-6xl px-6">
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#132018]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={getFramePath(0)}
-              alt="Satellite crop verification overview"
-              className="aspect-video w-full object-cover"
-              loading="lazy"
-            />
-          </div>
-          <ol className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
+          <ol className="grid grid-cols-1 gap-10 md:grid-cols-2">
             {STEPS.map((step) => (
-              <li key={step.number} className="border-t border-white/15 pt-4">
-                <p className="text-xs font-medium text-[#c9a961]">{step.number}</p>
-                <h2 className="mt-2 font-serif text-2xl font-medium text-[#f7f5ef]">
-                  {step.title}
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-[#f7f5ef]/80">
-                  {step.description}
-                </p>
+              <li key={step.title} className="overflow-hidden rounded-2xl bg-[#132018]">
+                <video
+                  src={step.src}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="aspect-video w-full object-cover"
+                />
+                <div className="p-7 text-center">
+                  <h2 className="font-serif text-2xl font-medium tracking-[-0.015em] text-[#ffffff]">
+                    {step.title}
+                  </h2>
+                  <p className="mx-auto mt-2.5 max-w-[40ch] text-sm leading-relaxed text-[#f7f5ef]/85">
+                    {step.description}
+                  </p>
+                </div>
               </li>
             ))}
           </ol>
@@ -356,103 +192,89 @@ export default function ScrollFrames() {
   }
 
   return (
-    <section id="how-it-works" ref={wrapperRef} className="relative h-[500vh] bg-[#0d1710]">
+    <section id="how-it-works" ref={wrapperRef} className="relative h-[180vh] bg-[#0d1710]">
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#0d1710]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={getFramePath(0)}
-          alt=""
-          aria-hidden="true"
-          loading="eager"
-          decoding="async"
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
-            hasCanvasFrame ? "opacity-0" : "opacity-100"
-          }`}
-        />
-
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full"
-          style={{ imageRendering: "auto" }}
-        />
-
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0d1710]/85 via-[#0d1710]/30 to-[#0d1710]/25"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(65% 55% at 15% 88%, rgba(13,23,16,0.72) 0%, rgba(13,23,16,0) 75%)",
-          }}
-        />
-
-        <div
-          aria-live="polite"
-          className={`pointer-events-none absolute inset-x-0 top-16 z-20 mx-auto max-w-6xl px-6 transition-opacity duration-500 ${
-            showLoadingBar ? "opacity-100" : "opacity-0"
-          }`}
+          ref={stageRef}
+          className="relative h-full w-full overflow-hidden will-change-transform"
         >
-          <div className="flex items-center justify-between text-xs text-[#f7f5ef]/75">
-            <span>Loading frames</span>
-            <span>{loadPercent}%</span>
-          </div>
-          <div className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full bg-white/15">
-            <div
-              className="h-full bg-[#c9a961] transition-all duration-200"
-              style={{ width: `${loadPercent}%` }}
-            />
-          </div>
-        </div>
+          {/* Stacked scene videos: active scene fades in, plays cleanly, then holds until next scroll */}
+          {STEPS.map((step, index) => {
+            const isActive = index === activeStep;
+            return (
+              <video
+                key={step.title}
+                ref={(el) => {
+                  videoRefs.current[index] = el;
+                }}
+                src={step.src}
+                muted
+                playsInline
+                preload="auto"
+                aria-hidden={!isActive}
+                onLoadedData={(e) => {
+                  if (isActive && inView && e.currentTarget.paused) {
+                    e.currentTarget.muted = true;
+                    e.currentTarget.play().catch(() => {});
+                  }
+                }}
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-in-out ${
+                  isActive ? "z-[1] opacity-100" : "z-0 opacity-0"
+                }`}
+              />
+            );
+          })}
 
-        <div className="relative z-10 mx-auto flex h-full max-w-6xl items-end px-6 pb-12 sm:pb-16">
-          <div className="relative min-h-[150px] w-full max-w-xl pr-8 sm:min-h-[170px] sm:pr-0">
-            {STEPS.map((step, index) => {
-              const opacity = getStepOpacity(progress, index, STEPS.length);
-              const isVisible = opacity > 0.05;
-              const translateY = (1 - opacity) * 12;
-              return (
-                <div
-                  key={step.number}
-                  aria-hidden={!isVisible}
-                  className="absolute inset-x-0 bottom-0 transition-[opacity,transform] duration-200 ease-out"
-                  style={{
-                    opacity,
-                    transform: `translateY(${translateY}px)`,
-                    pointerEvents: isVisible ? "auto" : "none",
-                  }}
-                >
-                  <p className="text-sm font-medium text-[#c9a961]">{step.number}</p>
-                  <h2
-                    className="mt-2 font-serif font-medium leading-[1.12] text-[#f7f5ef]"
-                    style={{ fontSize: "clamp(1.85rem, 4vw, 3.25rem)" }}
+          {/* Smooth forest-green fades so Hero and following sections blend without seams */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-32 bg-gradient-to-b from-[#0d1710] via-[#0d1710]/45 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-72 bg-gradient-to-t from-[#0d1710] via-[#0d1710]/75 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[2]"
+            style={{
+              background:
+                "radial-gradient(75% 60% at 50% 82%, rgba(13,23,16,0.68) 0%, rgba(13,23,16,0.22) 60%, rgba(13,23,16,0) 100%)",
+            }}
+          />
+
+          {/* Centered lower-third editorial captions matching the Meadow Hero typography */}
+          <div className="relative z-10 mx-auto flex h-full max-w-6xl items-end justify-center px-6 pb-14 text-center sm:pb-20">
+            <div className="relative min-h-[150px] w-full max-w-2xl sm:min-h-[168px]">
+              {STEPS.map((step, index) => {
+                const isShowing = visibleTextStep === index;
+                return (
+                  <div
+                    key={step.title}
+                    aria-hidden={!isShowing}
+                    className={`absolute inset-x-0 bottom-0 transition-all duration-500 ease-out ${
+                      isShowing
+                        ? "translate-y-0 opacity-100 delay-75"
+                        : "pointer-events-none translate-y-3 opacity-0"
+                    }`}
                   >
-                    {step.title}
-                  </h2>
-                  <p className="mt-3 max-w-[44ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
-                    {step.description}
-                  </p>
-                </div>
-              );
-            })}
+                    <p className="mb-3 text-sm font-medium text-[#c9a961] tabular-nums">
+                      Step {index + 1} of {STEPS.length}
+                    </p>
+                    <h2
+                      className="mx-auto max-w-[780px] font-serif font-medium leading-[1.08] tracking-[-0.015em] text-[#ffffff]"
+                      style={{ fontSize: "clamp(2.1rem, 4.4vw, 3.5rem)" }}
+                    >
+                      {step.title}
+                    </h2>
+                    <p className="mx-auto mt-3.5 max-w-[50ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
+                      {step.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-4 top-1/2 z-20 flex -translate-y-1/2 flex-col items-end gap-2.5 sm:right-8"
-        >
-          {STEPS.map((step, index) => (
-            <span
-              key={step.number}
-              className={`block h-[2px] rounded-full transition-all duration-300 ${
-                index === activeStep ? "w-6 bg-[#c9a961]" : "w-3 bg-white/35"
-              }`}
-            />
-          ))}
         </div>
       </div>
     </section>

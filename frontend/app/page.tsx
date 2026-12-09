@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ChevronDown, Globe, Menu, X } from "lucide-react";
+import { Camera, ChevronDown, CloudRain, Globe, Menu, Radio, Satellite, X } from "lucide-react";
 import { LANGUAGES, useLanguage } from "@/components/i18n-provider";
 import ScrollFrames from "@/components/ScrollFrames";
 
@@ -12,10 +12,46 @@ const LifelikeMeadow = dynamic(() => import("@/components/LifelikeMeadow"), {
   loading: () => null,
 });
 
+const READINGS = [
+  {
+    id: "satellite",
+    name: "Satellite greenness",
+    source: "Sentinel-2",
+    summary:
+      "Every 10-metre crop pixel inside your registered plot polygon is compared against the field's own seasonal baseline.",
+    Icon: Satellite,
+  },
+  {
+    id: "rainfall",
+    name: "District rainfall",
+    source: "IMD & Open-Meteo",
+    summary:
+      "Rainfall records across 48-hour windows and dry spells confirm regional weather stress before any claim is evaluated.",
+    Icon: CloudRain,
+  },
+  {
+    id: "sensor",
+    name: "Field sensor reading",
+    source: "Ground telemetry",
+    summary:
+      "Soil moisture and local ambient readings corroborate satellite signals so cloud cover never stalls or decides a claim alone.",
+    Icon: Radio,
+  },
+  {
+    id: "photo",
+    name: "Geotagged field photo",
+    source: "EXIF GPS & hash",
+    summary:
+      "One photo taken at your field is checked for boundary match, 48-hour freshness, and duplicate image reuse.",
+    Icon: Camera,
+  },
+] as const;
+
 export default function LandingPage() {
   const { t, lang, setLang } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [activeReading, setActiveReading] = useState(0);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -28,11 +64,10 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#0d1710] font-sans text-[#f7f5ef] overflow-x-clip">
       {/* NAV */}
       <header
-        className={`fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${
-          scrolled
-            ? "border-b border-white/10 bg-[rgba(13,23,16,0.82)] backdrop-blur-md"
-            : "bg-gradient-to-b from-[#0a160f]/75 to-transparent"
-        }`}
+        className={`fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${scrolled
+          ? "border-b border-white/10 bg-[rgba(13,23,16,0.82)] backdrop-blur-md"
+          : "bg-gradient-to-b from-[#0a160f]/75 to-transparent"
+          }`}
       >
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 px-6 md:grid-cols-[1fr_auto_1fr]">
           <Link
@@ -236,81 +271,172 @@ export default function LandingPage() {
       {/* 2. SCROLL ANIMATION */}
       <ScrollFrames />
 
-      {/* 3. SHORT STORY / DESCRIPTION */}
+      {/* 3. HOW EVERY CLAIM IS VERIFIED (Asymmetric Editorial Showcase) */}
       <section
         id="what-we-check"
-        className="border-t border-white/10 bg-[#0d1710] py-20 md:py-28"
+        className="relative bg-[#0d1710] py-24 md:py-32"
       >
-        <div className="mx-auto max-w-6xl px-6 text-center">
-          <h2
-            className="mx-auto max-w-[780px] font-serif font-medium leading-[1.12] text-[#f7f5ef]"
-            style={{ fontSize: "clamp(2rem, 4vw, 3.25rem)" }}
-          >
-            Four readings, one decision.
-          </h2>
-          <p className="mx-auto mt-5 max-w-[58ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
-            Every claim is built from satellite greenness, rainfall records, an in-field sensor and
-            a geotagged photo. One cloudy pass never decides a claim.
-          </p>
-        </div>
-      </section>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(65% 55% at 72% 45%, rgba(28,50,36,0.34) 0%, rgba(13,23,16,0) 72%)",
+          }}
+        />
+        <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-start gap-12 px-6 lg:grid-cols-12 lg:gap-14">
+          {/* Left editorial column */}
+          <div className="lg:col-span-5">
+            <p className="text-sm font-medium text-[#c9a961]">Claim verification</p>
+            <h2
+              className="mt-3 font-serif font-medium leading-[1.08] tracking-[-0.015em] text-[#ffffff]"
+              style={{ fontSize: "clamp(2rem, 3.8vw, 3.15rem)" }}
+            >
+              Four readings, one clear decision.
+            </h2>
+            <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-[#f7f5ef]/85 sm:text-lg">
+              Every claim is built from satellite greenness, rainfall records, an in-field sensor
+              and a geotagged photo. One cloudy pass never decides a claim.
+            </p>
 
-      {/* 4. KEY HIGHLIGHTS */}
-      <section className="border-t border-white/10 bg-[#0d1710] py-20 md:py-28">
-        <div className="mx-auto max-w-6xl px-6">
-          <div className="grid grid-cols-1 divide-y divide-white/15 md:grid-cols-3 md:divide-x md:divide-y-0">
-            <div className="py-6 text-center md:px-8 md:py-2">
-              <p className="font-serif text-3xl font-medium text-[#f7f5ef] sm:text-4xl">
-                48 hours
-              </p>
-              <p className="mt-2 text-sm text-[#f7f5ef]/75">Typical payout</p>
-            </div>
-            <div className="py-6 text-center md:px-8 md:py-2">
-              <p className="font-serif text-3xl font-medium text-[#f7f5ef] sm:text-4xl">
-                Sentinel-2
-              </p>
-              <p className="mt-2 text-sm text-[#f7f5ef]/75">Satellite verification</p>
-            </div>
-            <div className="py-6 text-center md:px-8 md:py-2">
-              <p className="font-serif text-3xl font-medium text-[#f7f5ef] sm:text-4xl">PMFBY</p>
-              <p className="mt-2 text-sm text-[#f7f5ef]/75">Aligned scheme</p>
+            {/* Anchored factual metrics integrated seamlessly without card clutter */}
+            <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-[#f7f5ef]/12 pt-7">
+              <div>
+                <dt className="text-xs text-[#f7f5ef]/60">Typical payout</dt>
+                <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
+                  48 hours
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#f7f5ef]/60">Verification</dt>
+                <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
+                  Sentinel-2
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#f7f5ef]/60">Scheme</dt>
+                <dd className="mt-1.5 font-serif text-xl font-medium text-[#ffffff] sm:text-2xl">
+                  PMFBY
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Right interactive 4-reading inspection ledger */}
+          <div className="lg:col-span-7">
+            <div className="rounded-3xl border border-[#f7f5ef]/10 bg-[#121f17] p-4 sm:p-6">
+              <div className="divide-y divide-[#f7f5ef]/10">
+                {READINGS.map((item, idx) => {
+                  const isOpen = activeReading === idx;
+                  const Icon = item.Icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveReading(idx)}
+                      aria-expanded={isOpen}
+                      className={`w-full rounded-2xl px-4 py-5 text-left transition-colors sm:px-5 ${
+                        isOpen ? "bg-[#18291f]" : "hover:bg-[#16251c]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5">
+                          <span
+                            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border transition-colors ${
+                              isOpen
+                                ? "border-[#c9a961]/70 bg-[#c9a961]/15 text-[#c9a961]"
+                                : "border-[#f7f5ef]/15 bg-[#0d1710]/60 text-[#f7f5ef]/70"
+                            }`}
+                          >
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <div>
+                            <h3 className="font-serif text-xl font-medium text-[#ffffff]">
+                              {item.name}
+                            </h3>
+                            <p className="text-xs text-[#f7f5ef]/60">{item.source}</p>
+                          </div>
+                        </div>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-[#c9a961] transition-transform duration-200 ${
+                            isOpen ? "rotate-180" : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      {isOpen && (
+                        <p className="mt-3.5 pl-[54px] text-sm leading-relaxed text-[#f7f5ef]/85">
+                          {item.summary}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5. CALL TO ACTION */}
+      {/* 4. FARMER & OFFICER PORTAL SPLIT */}
       <section
         id="for-farmers-and-officers"
-        className="border-t border-white/10 bg-[#0d1710] py-20 md:py-28"
+        className="bg-[#0d1710] py-16 md:py-24"
       >
-        <div className="mx-auto max-w-6xl px-6 text-center">
-          <h2
-            className="mx-auto max-w-[780px] font-serif font-medium leading-[1.12] text-[#f7f5ef]"
-            style={{ fontSize: "clamp(2rem, 4vw, 3.25rem)" }}
-          >
-            Your season, on one page.
-          </h2>
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link
-              href="/login?role=farmer"
-              className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[#c9a961] px-7 text-sm font-semibold text-[#0d1710] transition-colors hover:bg-[#f4efe4] sm:w-auto"
-            >
-              Farmer sign in
-            </Link>
-            <Link
-              href="/login?role=officer"
-              className="inline-flex h-12 w-full items-center justify-center rounded-full border border-white/30 px-7 text-sm font-medium text-[#f7f5ef] transition-colors hover:border-white/60 hover:bg-white/5 sm:w-auto"
-            >
-              Officer sign in
-            </Link>
+        <div className="mx-auto max-w-6xl px-6">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {/* Farmer access */}
+            <div className="flex flex-col justify-between rounded-3xl border border-[#c9a961]/30 bg-gradient-to-br from-[#17281e] to-[#101c15] p-8 sm:p-10">
+              <div>
+                <p className="text-sm font-medium text-[#c9a961]">For farmers</p>
+                <h2 className="mt-3 font-serif text-3xl font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff]">
+                  Your season, on one page.
+                </h2>
+                <ul className="mt-5 space-y-2.5 text-sm leading-relaxed text-[#f7f5ef]/85">
+                  <li>Draw your plot boundary once from home or at the field.</li>
+                  <li>Follow crop greenness and rainfall in English, Hindi, or Tamil.</li>
+                  <li>File crop damage with one photo for direct bank transfer payout.</li>
+                </ul>
+              </div>
+              <div className="mt-8">
+                <Link
+                  href="/login?role=farmer"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#c9a961] px-7 text-sm font-semibold text-[#0d1710] shadow-sm transition-colors hover:bg-[#f4efe4] sm:w-auto"
+                >
+                  Farmer sign in <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Officer access */}
+            <div className="flex flex-col justify-between rounded-3xl border border-[#f7f5ef]/12 bg-[#121f17] p-8 sm:p-10">
+              <div>
+                <p className="text-sm font-medium text-[#f7f5ef]/75">For agriculture officers</p>
+                <h2 className="mt-3 font-serif text-3xl font-medium leading-[1.12] tracking-[-0.015em] text-[#ffffff]">
+                  Every check side by side.
+                </h2>
+                <ul className="mt-5 space-y-2.5 text-sm leading-relaxed text-[#f7f5ef]/85">
+                  <li>Review pending claims ranked by satellite, weather, and ground evidence.</li>
+                  <li>Verify EXIF GPS boundary match, photo freshness, and duplicate checks.</li>
+                  <li>Approve payouts or field visits with an immutable audit trail.</li>
+                </ul>
+              </div>
+              <div className="mt-8">
+                <Link
+                  href="/login?role=officer"
+                  className="inline-flex h-12 w-full items-center justify-center rounded-full border border-[#f7f5ef]/40 bg-[#0d1710]/45 px-7 text-sm font-medium text-[#f7f5ef] backdrop-blur-sm transition-colors hover:border-[#f7f5ef]/70 hover:bg-[#0d1710]/70 sm:w-auto"
+                >
+                  Officer sign in
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 6. FOOTER */}
-      <footer className="border-t border-white/10 bg-[#0d1710] py-12">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-6 text-center text-sm text-[#f7f5ef]/70 md:flex-row md:text-left">
+      {/* 5. FOOTER */}
+      <footer className="border-t border-[#f7f5ef]/10 bg-[#0d1710] py-12">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-6 text-center text-sm text-[#f7f5ef]/65 md:flex-row md:text-left">
           <div>
             <Link
               href="/"
@@ -326,7 +452,7 @@ export default function LandingPage() {
                 AgriSense <span className="text-[#c9a961]">AI</span>
               </span>
             </Link>
-            <p className="mt-2 text-xs text-[#f7f5ef]/65">
+            <p className="mt-2 text-xs text-[#f7f5ef]/60">
               Parametric crop-insurance verification and direct benefit transfer payouts.
             </p>
           </div>
@@ -334,6 +460,9 @@ export default function LandingPage() {
           <nav aria-label="Footer" className="flex flex-wrap items-center justify-center gap-6">
             <a href="#how-it-works" className="transition-colors hover:text-[#f7f5ef]">
               How it works
+            </a>
+            <a href="#what-we-check" className="transition-colors hover:text-[#f7f5ef]">
+              What we check
             </a>
             <Link href="/privacy" className="transition-colors hover:text-[#f7f5ef]">
               Privacy
@@ -346,7 +475,7 @@ export default function LandingPage() {
             </Link>
           </nav>
 
-          <p className="text-xs text-[#f7f5ef]/60">Pilot programme</p>
+          <p className="text-xs text-[#f7f5ef]/55">Pilot programme · PMFBY aligned</p>
         </div>
       </footer>
     </div>
