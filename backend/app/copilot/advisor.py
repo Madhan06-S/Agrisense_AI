@@ -453,17 +453,23 @@ class AgronomyAdvisor:
             res["farm_advice"] = farm_advice_object
             return res
 
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        use_web_search = (not has_farm) or intent in ("unknown", "market")
+
         if not has_farm:
             system_prompt = (
-                f"You are a helpful AI assistant for an Indian farmer. Answer the user's question helpfully, accurately and concisely. "
+                f"You are a helpful AI assistant for an Indian farmer. Today's date is {today_str}. "
+                f"Answer the user's question helpfully, accurately and concisely using current facts as of {today_str}. "
                 f"Follow language instruction: {lang_rule}\n"
-                f"Do not invent farm-specific measurements. If the question needs this farmer's field data, ask them to select or register a farm first."
+                f"Do not invent farm-specific measurements. If the question needs this farmer's field data, ask them to select or register a farm first. "
+                f"Write a clean, direct answer suitable for reading aloud (avoid raw URLs in brackets)."
             )
         elif intent == "unknown":
             system_prompt = (
-                f"You are a helpful AI assistant for an Indian farmer. The user asked a general question. "
+                f"You are a helpful AI assistant for an Indian farmer. Today's date is {today_str}. The user asked a general question. "
                 f"Follow language instruction: {lang_rule}\n"
-                f"Answer helpfully and concisely. If relevant, connect to farming, but do not refuse general questions."
+                f"Answer helpfully and concisely using current facts as of {today_str}. If relevant, connect to farming, but do not refuse general questions. "
+                f"Write a clean, direct answer suitable for reading aloud (avoid raw URLs in brackets)."
             )
         else:
             metric_parts: List[str] = []
@@ -475,7 +481,7 @@ class AgronomyAdvisor:
                 metric_parts.append(f"Rain {precip_mm}mm")
             available_metrics = ", ".join(metric_parts) if metric_parts else "no satellite or weather reading is available yet"
             system_prompt = (
-                f"You are an expert AI Agronomist Copilot assisting an Indian farmer on his farm. "
+                f"You are an expert AI Agronomist Copilot assisting an Indian farmer on his farm. Today's date is {today_str}. "
                 f"LIVE FARM METRICS: [{context_summary}].\n"
                 f"Rules:\n"
                 f"1. Follow language instruction: {lang_rule}\n"
@@ -485,20 +491,26 @@ class AgronomyAdvisor:
 
         user_content = sanitized_query or f"What is my crop health, pest risk, and irrigation advice for my {crop} farm?"
 
-        # Try OpenRouter LLM Call if API key configured
+        # Try OpenRouter LLM Call if API key configured (use live web search for general/current queries)
         if self.client:
             for attempt in range(2):
                 try:
-                    logger.info(f"Dispatching Copilot {self.model} Query (Attempt {attempt+1}) for farm {farm_id}...")
-                    response = self.client.chat.completions.create(
-                        model=self.model,
-                        messages=[
+                    logger.info(f"Dispatching Copilot {self.model} Query (Attempt {attempt+1}, web={use_web_search and attempt == 0}) for farm {farm_id}...")
+                    create_kwargs: Dict[str, Any] = {
+                        "model": self.model,
+                        "messages": [
                             {"role": "system", "content": system_prompt},
                             {"role": "user", "content": user_content}
                         ],
-                        max_tokens=350
-                    )
+                        "max_tokens": 350,
+                    }
+                    if use_web_search and attempt == 0:
+                        create_kwargs["extra_body"] = {"plugins": [{"id": "web", "max_results": 4}]}
+                    response = self.client.chat.completions.create(**create_kwargs)
                     llm_text = response.choices[0].message.content.strip()
+                    # Remove markdown citation links injected by web-search plugins so chat & TTS read naturally
+                    llm_text = re.sub(r"\s*\[[^\]]*\]\(https?://[^)]+\)", "", llm_text).strip()
+                    llm_text = re.sub(r"\s+([.,!?;:])", r"\1", llm_text)
                     tokens = response.usage.total_tokens if hasattr(response, "usage") and response.usage else 140
                     res = self._parse_llm_response(
                         llm_text, ndvi, moisture_pct, crop, context_summary, tokens,

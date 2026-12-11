@@ -635,8 +635,8 @@ export default function OfficerClaimsPage() {
         }
       />
 
-      {/* Summary strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* Summary hairline strip */}
+      <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         <SummaryStat label="All claims" value={stats.total} />
         <SummaryStat label="Needs action" value={stats.pending} tone="warning" />
         <SummaryStat label="Approved" value={stats.approved} tone="success" />
@@ -661,54 +661,48 @@ export default function OfficerClaimsPage() {
 
       {tab === "claims" ? (
         <>
-          {/* Filters */}
-          <section className="card p-3.5 sm:p-4">
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div className="relative min-w-0 flex-1">
-                  <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search farmer, farm or claim number"
-                    aria-label="Search claims"
-                    className="has-icon h-11 min-h-11"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 sm:w-[170px]">
-                    <Filter
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                      aria-hidden="true"
-                    />
-                    <Select
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      aria-label="Filter by status"
-                      className="has-icon h-11 min-h-11 text-[14px]"
-                    >
-                      <option value="all">All statuses</option>
-                      <option value="pending">Needs action</option>
-                      <option value="approved">Approved</option>
-                      <option value="rejected">Rejected</option>
-                    </Select>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={clearFilters} disabled={activeFilterCount === 0}>
-                    Clear
-                  </Button>
-                </div>
+          {/* Compact 1-row Filter Toolbar */}
+          <section className="rounded-xl border border-line bg-surface p-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-12 lg:items-center">
+              <div className="relative min-w-0 sm:col-span-2 lg:col-span-5">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search farmer, farm or claim number"
+                  aria-label="Search claims"
+                  className="has-icon h-10 min-h-10 text-[13.5px]"
+                />
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="relative lg:col-span-2">
+                <Filter
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <Select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Filter by status"
+                  className="has-icon h-10 min-h-10 text-[13.5px]"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="pending">Needs action</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </Select>
+              </div>
+
+              <div className="lg:col-span-2">
                 <Select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
                   aria-label="Filter by damage type"
-                  className="h-11 min-h-11 text-[14px]"
+                  className="h-10 min-h-10 text-[13.5px]"
                 >
                   <option value="all">All damage types</option>
                   {types.map((type) => (
@@ -717,7 +711,11 @@ export default function OfficerClaimsPage() {
                     </option>
                   ))}
                 </Select>
+              </div>
+
+              <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
                 <DateRangeFilter
+                  className="flex-1"
                   from={dateFrom}
                   to={dateTo}
                   onChange={({ from, to }) => {
@@ -725,15 +723,20 @@ export default function OfficerClaimsPage() {
                     setDateTo(to);
                   }}
                 />
+                {activeFilterCount > 0 ? (
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>
+                    Clear
+                  </Button>
+                ) : null}
               </div>
-
-              {activeFilterCount > 0 ? (
-                <p className="flex items-center gap-1.5 text-[12px] text-muted">
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  {filtered.length} of {claims.length} claims match your filters
-                </p>
-              ) : null}
             </div>
+
+            {activeFilterCount > 0 ? (
+              <p className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2 text-[12px] text-muted">
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                {filtered.length} of {claims.length} claims match your filters
+              </p>
+            ) : null}
           </section>
 
           {/* Bulk bar */}
@@ -759,8 +762,9 @@ export default function OfficerClaimsPage() {
             </div>
           ) : null}
 
-          {/* Table */}
-          <section className="card overflow-hidden">
+          {/* Table inside double-bezel tray */}
+          <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5">
+            <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
             {error ? (
               <div className="flex items-start gap-3 border-b border-problem/20 bg-problem-soft p-4 text-sm text-problem">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -953,7 +957,8 @@ export default function OfficerClaimsPage() {
                 </div>
               </>
             )}
-          </section>
+            </section>
+          </div>
         </>
       ) : (
         <AFIITable
@@ -1231,9 +1236,9 @@ function SummaryStat({
       ? "text-problem"
       : "text-text";
   return (
-    <div className="rounded-xl border border-line bg-surface px-4 py-3">
+    <div className="px-4 py-3.5 sm:px-5">
       <p className="text-[12px] font-medium text-muted">{label}</p>
-      <p className={cn("mt-0.5 text-[22px] font-bold tabular-nums", color)}>{value}</p>
+      <p className={cn("mt-0.5 text-[24px] font-semibold tracking-tight tabular-nums", color)}>{value}</p>
     </div>
   );
 }

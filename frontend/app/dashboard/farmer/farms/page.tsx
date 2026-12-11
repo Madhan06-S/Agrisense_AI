@@ -32,6 +32,8 @@ import {
   Eye,
 } from "lucide-react";
 import { farmBoundaryLatLngs } from "@/components/MapComponent";
+import { apiFetch } from "@/lib/api";
+import { FarmerShell } from "@/components/farmer/FarmerShell";
 import {
   calculatePolygonCentroid,
   isPointInPolygon,
@@ -185,13 +187,9 @@ function DashboardContent() {
   const { data: farms = [], isLoading: farmsLoading } = useQuery<FarmRecord[]>({
     queryKey: ["farms"],
     queryFn: async () => {
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-      const res = await fetch("/api/v1/farms", {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error("Could not load your registered farms");
-      return res.json();
+      const res = await apiFetch("/farms");
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
     },
   });
 
@@ -367,69 +365,46 @@ function DashboardContent() {
   const mapMode = activeStep === 1 ? "mark" : activeStep === 2 ? "draw" : "view";
 
   return (
-    <div className="min-h-screen font-sans text-cream">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
-        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/dashboard/farmer"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
-              aria-label="Back to overview"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <span aria-hidden="true" className="h-4 w-px bg-line" />
-            <Link
-              href="/dashboard/farmer"
-              className="flex items-center gap-2.5"
-              aria-label="AgriSense AI home"
-            >
-              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
-                <span className="h-2 w-2 rounded-full bg-gold" />
-              </span>
-              <span className="font-serif text-lg leading-none tracking-tight">
-                AgriSense <em className="text-gold">AI</em>
-              </span>
-            </Link>
-            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
-              My farms
-            </span>
+    <FarmerShell>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+          <div>
+            <p className="text-[12px] font-medium text-muted">Farm registry</p>
+            <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em] text-text sm:text-[32px]">
+              Register your farm
+            </h1>
+            <p className="mt-1 text-[13.5px] text-muted">
+              Locate the plot on the map, draw its boundary, and save your crop details.
+            </p>
           </div>
-          <span className="font-mono text-xs text-muted">{farms.length} registered</span>
+          <span className="rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold tabular-nums text-text">
+            {farms.length} registered
+          </span>
         </div>
-      </header>
 
-      <main className="mx-auto w-full max-w-7xl px-4 pb-16 sm:px-6">
-        <section className="border-b border-line py-10">
-          <p className="ds-label">Farm registry</p>
-          <h1 className="mt-3 max-w-[18ch] font-serif text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.06] tracking-[-0.015em] text-balance">
-            Register your farm, from <em className="text-gold">anywhere</em>.
-          </h1>
-          <p className="mt-3 max-w-[58ch] text-[17px] leading-relaxed text-muted">
-            Find the field on the map, draw its boundary, then add the crop. You can do this from
-            home — you do not need to be standing in the field.
-          </p>
-        </section>
-
-        <div className="mt-6">
-          <ol className="farmer-surface-soft grid grid-cols-3 gap-2 p-2">
+        <div>
+          <ol className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-surface p-1.5">
             {STEPS.map((step) => {
               const isActive = activeStep === step.id;
               const isDone = activeStep > step.id;
               return (
                 <li
                   key={step.id}
-                  className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors md:text-sm ${
-                    isActive ? "bg-goldsoft text-gold" : isDone ? "text-gold" : "text-muted"
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors md:text-[13px] ${
+                    isActive
+                      ? "bg-primary font-semibold text-on-primary shadow-xs"
+                      : isDone
+                      ? "bg-surface-2 font-medium text-primary"
+                      : "text-muted"
                   }`}
                 >
                   <span
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-medium ${
+                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-md text-[10.5px] font-semibold ${
                       isDone
-                        ? "bg-gold text-bg"
+                        ? "bg-primary text-on-primary"
                         : isActive
-                        ? "border border-gold/50 text-gold"
-                        : "border border-line bg-bg/60 text-muted"
+                        ? "bg-white/20 text-on-primary"
+                        : "border border-line bg-surface-2 text-muted"
                     }`}
                   >
                     {isDone ? <Check className="w-3 h-3" /> : step.id}
@@ -439,34 +414,36 @@ function DashboardContent() {
               );
             })}
           </ol>
-          <p className="mt-1.5 text-[11px] text-muted">{stepsDone} of 3 completed</p>
+          <p className="mt-1.5 text-[11.5px] text-muted">{stepsDone} of 3 completed</p>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="order-first lg:order-last lg:col-span-7">
-            <div className="farmer-surface p-3">
-              <div className="flex items-center justify-between pb-2">
-                <h2 className="flex items-center gap-2 font-serif text-xl text-cream">
-                  <MapPin className="w-4 h-4 text-muted" /> Farm on the map
-                </h2>
-                <span className="text-[11px] text-muted">
-                  {points.length > 0 ? `${points.length} boundary points` : "No boundary yet"}
-                </span>
+            <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
+              <div className="rounded-[13px] border border-line bg-surface p-3.5">
+                <div className="flex items-center justify-between pb-2.5">
+                  <h2 className="flex items-center gap-2 text-[15px] font-semibold text-text">
+                    <MapPin className="h-4 w-4 text-primary" /> Farm on the map
+                  </h2>
+                  <span className="text-[11.5px] font-medium tabular-nums text-muted">
+                    {points.length > 0 ? `${points.length} boundary points` : "No boundary yet"}
+                  </span>
+                </div>
+                <MapComponent
+                  points={points}
+                  setPoints={setPoints}
+                  existingFarms={farms as never}
+                  onLocationSelect={handleLocationSelect}
+                  farmerCurrentLocation={farmerCurrentLocation}
+                  insuredFarmLocation={insuredFarmLocation}
+                  setInsuredFarmLocation={setInsuredFarmLocation}
+                  onGpsLocated={setFarmerCurrentLocation}
+                  mode={mapMode}
+                  isSelfIntersecting={isSelfIntersecting}
+                  hasOverlap={hasOverlap}
+                  activeStep={activeStep}
+                />
               </div>
-              <MapComponent
-                points={points}
-                setPoints={setPoints}
-                existingFarms={farms as never}
-                onLocationSelect={handleLocationSelect}
-                farmerCurrentLocation={farmerCurrentLocation}
-                insuredFarmLocation={insuredFarmLocation}
-                setInsuredFarmLocation={setInsuredFarmLocation}
-                onGpsLocated={setFarmerCurrentLocation}
-                mode={mapMode}
-                isSelfIntersecting={isSelfIntersecting}
-                hasOverlap={hasOverlap}
-                activeStep={activeStep}
-              />
             </div>
           </div>
 
@@ -501,7 +478,7 @@ function DashboardContent() {
                   </li>
                 </ul>
 
-                <div className="rounded-lg border border-line bg-black/20 p-3 text-xs">
+                <div className="rounded-lg border border-line bg-surface-2 p-3 text-xs">
                   <p className="mb-1 text-[10px] uppercase tracking-[0.12em] text-muted">
                     Detected location
                   </p>
@@ -529,7 +506,7 @@ function DashboardContent() {
                   type="button"
                   disabled={!insuredFarmLocation}
                   onClick={() => setActiveStep(2)}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gold py-3 text-sm font-medium text-bg transition-colors hover:bg-cream disabled:opacity-40"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-3 text-sm font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
                 >
                   {insuredFarmLocation
                     ? "Next: draw the boundary"
@@ -550,7 +527,7 @@ function DashboardContent() {
                   Drag a corner to move it. Tap a corner again to remove it.
                 </p>
 
-                <div className="flex items-end justify-between rounded-lg border border-line bg-black/20 p-3">
+                <div className="flex items-end justify-between rounded-lg border border-line bg-surface-2 p-3">
                   <div>
                     <p className="ds-label">Field area</p>
                     <p className="mt-1 font-mono text-3xl text-gold">
@@ -632,7 +609,7 @@ function DashboardContent() {
                     type="button"
                     disabled={!canDraw}
                     onClick={() => setActiveStep(3)}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gold py-2.5 font-semibold text-bg hover:bg-cream disabled:opacity-40"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
                   >
                     Next: crop and details <ArrowRight className="w-4 h-4" />
                   </button>
@@ -680,7 +657,7 @@ function DashboardContent() {
                     id="farm-name"
                     {...register("name")}
                     placeholder="For example: North paddy field"
-                    className="w-full rounded-lg border border-line bg-black/25 px-3 py-2 text-sm text-cream focus:border-gold/60 focus:outline-none"
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-text focus:border-primary focus:outline-none"
                   />
                   <p className="mt-1 text-[11px] text-muted">
                     Any name you recognise this plot by.
@@ -722,7 +699,7 @@ function DashboardContent() {
                       type="date"
                       max={todayISO()}
                       {...register("sowing_date")}
-                      className="w-full rounded-lg border border-line bg-black/25 px-3 py-2 text-sm text-cream focus:border-gold/60 focus:outline-none"
+                      className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-text focus:border-primary focus:outline-none"
                     />
                     {errors.sowing_date && (
                       <p className="mt-1 text-xs text-problem">{errors.sowing_date.message}</p>
@@ -742,7 +719,7 @@ function DashboardContent() {
                     id="farm-khasra"
                     {...register("khasra_number")}
                     placeholder="Khasra, survey or patta number"
-                    className="w-full rounded-lg border border-line bg-black/25 px-3 py-2 font-mono text-sm text-cream focus:border-gold/60 focus:outline-none"
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm text-text focus:border-primary focus:outline-none"
                   />
                   <p className="mt-1 text-[11px] text-muted">
                     The number printed on your land document. Leave it blank if the document is
@@ -791,7 +768,7 @@ function DashboardContent() {
                       id="farm-policy"
                       {...register("insurance_policy_number")}
                       placeholder="From your policy document"
-                      className="w-full rounded-lg border border-line bg-black/25 px-3 py-2 font-mono text-sm text-cream focus:border-gold/60 focus:outline-none"
+                      className="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm text-text focus:border-primary focus:outline-none"
                     />
                   </div>
                 )}
@@ -826,7 +803,7 @@ function DashboardContent() {
                             onChange={(e) =>
                               setLocation({ ...location, [key]: e.target.value })
                             }
-                            className="w-full rounded-lg border border-line bg-black/25 px-2 py-1.5 text-xs text-cream"
+                            className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-text"
                           />
                         </div>
                       ))}
@@ -841,7 +818,7 @@ function DashboardContent() {
                   )}
                 </div>
 
-                <div className="rounded-lg border border-line bg-black/20 p-3 text-[11px] text-muted">
+                <div className="rounded-lg border border-line bg-surface-2 p-3 text-[11px] text-muted">
                   The boundary you drew is saved as the farm location. Land ownership is verified
                   separately against official land records, so the farm is marked pending until
                   that check is done.
@@ -864,7 +841,7 @@ function DashboardContent() {
                   <button
                     type="submit"
                     disabled={createFarmMutation.isPending || !canDraw}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gold py-2.5 font-semibold text-bg hover:bg-cream disabled:opacity-40"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
                   >
                     {createFarmMutation.isPending ? (
                       "Saving..."
@@ -938,7 +915,7 @@ function DashboardContent() {
                   <button
                     type="button"
                     onClick={startAgain}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gold px-4 py-2.5 font-semibold text-bg hover:bg-cream"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-strong"
                   >
                     <RotateCcw className="w-4 h-4" /> Register another farm
                   </button>
@@ -1139,8 +1116,8 @@ function DashboardContent() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </FarmerShell>
   );
 }
 

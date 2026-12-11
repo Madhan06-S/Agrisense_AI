@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, House, MessageSquareText, Sprout, User, Globe } from "lucide-react";
+import { ClipboardList, Globe, House, MessageSquareText, Sprout, User } from "lucide-react";
 import { Brand } from "@/components/brand";
 import NotificationBell from "@/components/NotificationBell";
 import { LANGUAGES, useLanguage } from "@/components/i18n-provider";
@@ -22,14 +22,14 @@ function LanguageSelect() {
   return (
     <div className="relative">
       <Globe
-        className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
         aria-hidden="true"
       />
       <select
         aria-label="Language"
         value={lang}
         onChange={(e) => setLang(e.target.value as typeof lang)}
-        className="h-10 cursor-pointer appearance-none rounded-full border border-white/15 bg-black/20 pl-8 pr-7 text-[13px] font-medium text-cream transition-colors hover:border-white/25 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+        className="h-9 cursor-pointer appearance-none rounded-lg border border-line bg-surface pl-8 pr-7 text-[13px] font-medium text-text transition-colors hover:border-line-strong focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
       >
         {LANGUAGES.map((l) => (
           <option key={l.value} value={l.value} className="bg-surface text-text">
@@ -59,44 +59,46 @@ export function FarmerShell({
   const pathname = usePathname();
 
   return (
-    <div className="relative min-h-screen text-cream">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
-        <div className="mx-auto grid h-[72px] w-full max-w-[1120px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 sm:px-6">
-          <Brand href="/dashboard/farmer" className="justify-self-start" />
+    <div className="min-h-screen bg-bg text-text">
+      <header className="sticky top-0 z-40 border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-6">
+            <Brand href="/dashboard/farmer" tone="light" subtitle="Farmer Portal" />
 
-          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-            {NAV.map((item) => {
-              const active =
-                item.href === "/dashboard/farmer"
-                  ? pathname === item.href
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "rounded-full px-3.5 py-2 text-[14px] transition-colors duration-200",
-                    active
-                      ? "font-medium text-primary"
-                      : "text-muted hover:bg-white/5 hover:text-cream"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+            <nav aria-label="Primary" className="hidden h-16 items-stretch gap-1 md:flex">
+              {NAV.map((item) => {
+                const active =
+                  item.href === "/dashboard/farmer"
+                    ? pathname === item.href
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "inline-flex items-center border-b-2 px-3.5 text-[13.5px] transition-colors",
+                      active
+                        ? "border-primary font-semibold text-text"
+                        : "border-transparent font-medium text-muted hover:text-text"
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
 
-          <div className="flex items-center justify-end gap-2 justify-self-end">
+          <div className="flex items-center gap-2.5">
             {action}
             <LanguageSelect />
             <NotificationBell />
             <Link
               href="/dashboard/farmer/profile"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-3.5 text-[13px] font-medium text-on-gold transition-colors hover:bg-cream hover:text-bg"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-on-primary shadow-xs transition-colors hover:bg-primary-strong"
             >
-              <User className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
+              <User className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
               <span className="hidden sm:inline">Profile</span>
               <span className="sr-only sm:hidden">Your profile</span>
             </Link>
@@ -104,7 +106,7 @@ export function FarmerShell({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-[1120px] px-4 pb-32 pt-6 sm:px-6 md:pb-16 md:pt-10">
+      <main className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 sm:py-8">
         {children}
       </main>
     </div>
@@ -125,7 +127,7 @@ export function FarmerTabBar() {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[rgba(8,19,14,0.66)] pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-4">
         {NAV.map((item) => {
@@ -141,12 +143,12 @@ export function FarmerTabBar() {
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex min-h-[62px] flex-col items-center justify-center gap-1 px-1 pb-1 pt-2 text-[11px] transition-colors",
-                active ? "font-medium text-primary" : "text-muted"
+                active ? "font-semibold text-primary" : "text-muted"
               )}
             >
               <span
                 className={cn(
-                  "grid h-7 w-12 place-items-center rounded-full transition-colors",
+                  "grid h-7 w-12 place-items-center rounded-lg transition-colors",
                   active ? "bg-primary-soft" : "bg-transparent"
                 )}
               >

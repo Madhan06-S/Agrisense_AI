@@ -190,20 +190,10 @@ function WaterfallSteps({
 }
 
 export default function Explainability3D({ farmName = "Selected Farm", shapData }: Explainability3DProps) {
-  // Default values
-  const baseVal = shapData?.base_value ?? 0.15;
-  const initialPrediction = shapData?.prediction_value ?? 0.42;
+  const baseVal = shapData?.base_value ?? 0;
+  const initialPrediction = shapData?.prediction_value ?? 0;
   const initialShapValues = useMemo(() => {
-    if (shapData?.shap_values) return shapData.shap_values;
-    // mock values if empty
-    const mocks: Record<string, number> = {};
-    FEATURE_NAMES.forEach((name) => {
-      if (name === "ndvi") mocks[name] = -0.28; // reduced damage
-      else if (name === "precip") mocks[name] = 0.15; // increased
-      else if (name === "soil_moisture") mocks[name] = 0.12;
-      else mocks[name] = (Math.random() - 0.5) * 0.04;
-    });
-    return mocks;
+    return shapData?.shap_values ?? {};
   }, [shapData]);
 
   // Adjust values state (What-if sliders)
@@ -258,11 +248,11 @@ export default function Explainability3D({ farmName = "Selected Farm", shapData 
   // Compute live waterfall steps data for top 5 features
   const waterfallData = useMemo(() => {
     const list = [
-      { feature: "ndvi", shap_value: initialShapValues["ndvi"] ?? -0.28 },
-      { feature: "precip", shap_value: initialShapValues["precip"] ?? 0.15 },
-      { feature: "soil_moisture", shap_value: initialShapValues["soil_moisture"] ?? 0.12 },
-      { feature: "sar_ratio", shap_value: initialShapValues["sar_ratio"] ?? 0.05 },
-      { feature: "temp", shap_value: initialShapValues["temp"] ?? -0.04 }
+      { feature: "ndvi", shap_value: initialShapValues["ndvi"] ?? 0 },
+      { feature: "precip", shap_value: initialShapValues["precip"] ?? 0 },
+      { feature: "soil_moisture", shap_value: initialShapValues["soil_moisture"] ?? 0 },
+      { feature: "sar_ratio", shap_value: initialShapValues["sar_ratio"] ?? 0 },
+      { feature: "temp", shap_value: initialShapValues["temp"] ?? 0 }
     ];
     
     let current = baseVal;

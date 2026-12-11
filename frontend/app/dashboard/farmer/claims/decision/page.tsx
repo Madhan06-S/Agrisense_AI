@@ -242,26 +242,22 @@ function DecisionDashboardContent() {
   return (
     <div className="min-h-screen font-sans text-cream">
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
-        <div className="mx-auto flex min-h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 border-b border-line bg-surface">
+        <div className="mx-auto flex min-h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/dashboard/farmer"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-text"
               aria-label="Back to overview"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <span aria-hidden="true" className="h-4 w-px bg-line" />
-            <Link href="/dashboard/farmer" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
-              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
-                <span className="h-2 w-2 rounded-full bg-gold" />
-              </span>
-              <span className="font-serif text-lg leading-none tracking-tight">
-                AgriSense <em className="text-gold">AI</em>
-              </span>
+            <Link href="/dashboard/farmer" className="flex items-center gap-2 font-serif text-lg font-semibold tracking-tight text-text" aria-label="AgriSense AI home">
+              <span>AgriSense</span>
+              <span className="rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 font-sans text-[10px] font-semibold tracking-wider text-primary">AI</span>
             </Link>
-            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
+            <span className="hidden text-[11px] font-medium uppercase tracking-[0.12em] text-muted sm:block">
               Claim assessment
             </span>
           </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { ArrowLeft, CalendarDays, Sprout, TrendingUp } from "lucide-react";
 import { FarmerShell } from "@/components/farmer/FarmerShell";
 import { useLanguage } from "@/components/i18n-provider";
@@ -93,17 +94,17 @@ export default function FarmerTrackingPage() {
   return (
     <FarmerShell>
       <div className="space-y-5">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 border-b border-line pb-5">
           <Link
             href="/dashboard/farmer"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-text"
             aria-label="Back to overview"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="serif text-[28px] leading-tight text-cream sm:text-[34px]">Daily crop tracking</h1>
-            <p className="mt-1 text-[13.5px] text-muted">
+            <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-text sm:text-[30px]">Daily crop tracking</h1>
+            <p className="mt-0.5 text-[13.5px] text-muted">
               Day-by-day greenness of your crop from satellite readings.
             </p>
           </div>
@@ -116,7 +117,7 @@ export default function FarmerTrackingPage() {
               value={selectedFarmId ?? farms[0]?.id}
               onChange={(e) => setSelectedFarmId(Number(e.target.value))}
               aria-label="Choose farm"
-              className="cursor-pointer rounded-full border border-white/15 bg-black/20 px-3 py-1.5 text-[13px] font-medium text-cream focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             >
               {farms.map((farm) => (
                 <option key={farm.id} value={farm.id} className="bg-surface text-text">
@@ -138,7 +139,7 @@ export default function FarmerTrackingPage() {
             <p className="mt-1 text-[12.5px] text-muted">Register a farm to start daily tracking.</p>
             <Link
               href="/dashboard/farmer/farms"
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-gold px-4 py-2 text-xs font-medium text-bg transition-colors hover:bg-cream"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-on-primary transition-colors hover:bg-primary-strong"
             >
               Register a farm
             </Link>
@@ -153,43 +154,54 @@ export default function FarmerTrackingPage() {
           </div>
         ) : (
           <>
-            {/* Today / latest summary */}
-            <section className="farmer-surface relative overflow-hidden p-5 sm:p-6">
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent" />
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="text-[12px] text-muted">Latest reading</p>
-                  <p className={cn("serif mt-1 text-[40px] leading-none", latestStatus.tone === "success" ? "text-ok" : latestStatus.tone === "warning" ? "text-warning" : latestStatus.tone === "danger" ? "text-problem" : "text-cream")}>
-                    {typeof latest?.ndvi === "number" ? latest.ndvi.toFixed(2) : "—"}
-                  </p>
-                  <p className="mt-2 text-[12.5px] text-muted">
-                    {latest ? formatDate(latest.date, locale) : "—"} · NDVI greenness
-                  </p>
+            {/* Today / latest summary in double bezel */}
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5"
+            >
+              <div className="rounded-[13px] border border-line bg-surface p-5 sm:p-6">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <p className="text-[12px] font-medium text-muted">Latest reading</p>
+                    <p className={cn("serif mt-1.5 text-[40px] leading-none tabular-nums", latestStatus.tone === "success" ? "text-ok" : latestStatus.tone === "warning" ? "text-warning" : latestStatus.tone === "danger" ? "text-problem" : "text-text")}>
+                      {typeof latest?.ndvi === "number" ? latest.ndvi.toFixed(2) : "—"}
+                    </p>
+                    <p className="mt-2 text-[12.5px] text-muted">
+                      {latest ? formatDate(latest.date, locale) : "—"} · NDVI greenness
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full border px-3 py-1 text-[12px] font-medium",
+                      latestStatus.tone === "success"
+                        ? "border-ok/30 bg-ok-soft text-ok"
+                        : latestStatus.tone === "warning"
+                        ? "border-warning/30 bg-warning-soft text-warning"
+                        : latestStatus.tone === "danger"
+                        ? "border-problem/30 bg-problem-soft text-problem"
+                        : "border-line bg-surface-2 text-muted"
+                    )}
+                  >
+                    {latestStatus.label}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    "rounded-full border px-3 py-1.5 text-[12px] font-medium",
-                    latestStatus.tone === "success"
-                      ? "border-ok/30 bg-ok/10 text-ok"
-                      : latestStatus.tone === "warning"
-                      ? "border-warning/30 bg-warning-soft text-warning"
-                      : latestStatus.tone === "danger"
-                      ? "border-problem/30 bg-problem-soft text-problem"
-                      : "border-white/10 bg-white/5 text-muted"
-                  )}
-                >
-                  {latestStatus.label}
-                </span>
               </div>
-            </section>
+            </motion.section>
 
             {/* Daily list */}
-            <section className="farmer-surface overflow-hidden">
-              <div className="flex items-center justify-between gap-3 border-b border-white/10 p-4">
-                <h2 className="serif text-[19px] text-cream">Recent days</h2>
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden rounded-xl border border-line bg-surface"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-line p-4">
+                <h2 className="text-[16px] font-semibold text-text">Recent days</h2>
                 <span className="text-[12px] text-muted">{rows.length} readings</span>
               </div>
-              <ul className="divide-y divide-white/10">
+              <ul className="divide-y divide-line">
                 {rows.map((row) => {
                   const st = ndviStatus(row.ndvi);
                   const pct = typeof row.ndvi === "number" ? Math.max(0, Math.min(1, row.ndvi)) * 100 : 0;
@@ -199,7 +211,7 @@ export default function FarmerTrackingPage() {
                         <p className="text-[13px] font-medium text-cream">{formatDate(row.date, locale)}</p>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-2 overflow-hidden rounded-full bg-surface-2">
                           <div
                             className={cn(
                               "h-full rounded-full",
@@ -222,7 +234,7 @@ export default function FarmerTrackingPage() {
                               ? "border-warning/30 bg-warning-soft text-warning"
                               : st.tone === "danger"
                               ? "border-problem/30 bg-problem-soft text-problem"
-                              : "border-white/10 bg-white/5 text-muted"
+                              : "border-line bg-surface-2 text-muted"
                           )}
                         >
                           {st.label}
@@ -232,7 +244,7 @@ export default function FarmerTrackingPage() {
                   );
                 })}
               </ul>
-            </section>
+            </motion.section>
           </>
         )}
       </div>

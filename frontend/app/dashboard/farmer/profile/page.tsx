@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, Phone, Tractor, FileText, LogOut, ArrowLeft } from "lucide-react";
+import { motion } from "framer-motion";
+import { User, Phone, Tractor, FileText, LogOut, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { FarmerShell } from "@/components/farmer/FarmerShell";
 
 export default function FarmerProfilePage() {
   const router = useRouter();
@@ -38,99 +40,89 @@ export default function FarmerProfilePage() {
     localStorage.removeItem("user_role");
     localStorage.removeItem("user_name");
     localStorage.removeItem("user_phone");
+    localStorage.removeItem("farmer_id");
+    localStorage.removeItem("agrisense_cached_farms");
+    localStorage.removeItem("agrisense_cached_claims");
     router.push("/");
   }
 
   return (
-    <div className="flex min-h-screen flex-col font-sans text-cream">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
-        <div className="mx-auto flex min-h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/dashboard/farmer"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
-              aria-label="Back to overview"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <span aria-hidden="true" className="h-4 w-px bg-line" />
-            <Link href="/" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
-              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
-                <span className="h-2 w-2 rounded-full bg-gold" />
-              </span>
-              <span className="font-serif text-lg leading-none tracking-tight">
-                AgriSense <em className="text-gold">AI</em>
-              </span>
-            </Link>
-            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
-              Account
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-[860px] flex-1 px-4 pb-16 sm:px-6">
-        <section className="border-b border-line py-10 sm:py-14">
-          <p className="ds-label">Farmer account</p>
-          <h1 className="mt-4 max-w-[18ch] font-serif text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.06] tracking-[-0.015em] text-balance">
-            Your details, <em className="text-gold">on file</em>.
+    <FarmerShell>
+      <div className="mx-auto max-w-[780px] space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="border-b border-line pb-5"
+        >
+          <p className="text-[12px] font-medium text-muted">Farmer account</p>
+          <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em] text-text sm:text-[32px]">
+            Account &amp; records
           </h1>
-          <p className="mt-4 max-w-[54ch] text-[17px] leading-relaxed text-muted">
-            This is the number and identity your claims and payouts are linked to.
+          <p className="mt-1 text-[13.5px] text-muted">
+            Your verified mobile number, registered fields, and claim count.
           </p>
-        </section>
+        </motion.div>
 
-        <div className="mt-8 space-y-6">
-          <div className="farmer-surface p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5"
+        >
+          <div className="rounded-[13px] border border-line bg-surface p-6">
             <div className="flex items-center gap-4">
-              <div className="grid h-12 w-12 place-items-center rounded-full border border-gold/40 bg-goldsoft text-gold">
+              <div className="grid h-12 w-12 place-items-center rounded-xl border border-primary/25 bg-primary-soft text-primary">
                 <User className="h-5 w-5" />
               </div>
               <div>
-                <p className="font-serif text-2xl text-cream">{name}</p>
-                <p className="mt-0.5 text-sm text-muted">Farmer account</p>
+                <p className="text-[20px] font-semibold tracking-tight text-text">{name}</p>
+                <p className="mt-0.5 text-[12.5px] text-muted">Registered farmer</p>
               </div>
             </div>
 
-            <dl className="mt-6 space-y-4 border-t border-line pt-5">
-              <div className="flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-sm text-muted">
-                  <Phone className="h-4 w-4 text-gold" /> Mobile
+            <dl className="mt-6 divide-y divide-line border-t border-line">
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <dt className="flex items-center gap-2 text-[13.5px] text-muted">
+                  <Phone className="h-4 w-4 text-primary" /> Mobile
                 </dt>
-                <dd className="font-mono text-sm text-cream">
+                <dd className="text-[13.5px] font-medium tabular-nums text-text">
                   {phone ? `+91 ${phone}` : "No phone on record"}
                 </dd>
               </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-sm text-muted">
-                  <Tractor className="h-4 w-4 text-gold" /> Registered farms
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <dt className="flex items-center gap-2 text-[13.5px] text-muted">
+                  <Tractor className="h-4 w-4 text-primary" /> Registered farms
                 </dt>
-                <dd className="font-mono text-sm text-cream">{farmCount}</dd>
+                <dd className="text-[14px] font-semibold tabular-nums text-text">{farmCount}</dd>
               </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-sm text-muted">
-                  <FileText className="h-4 w-4 text-gold" /> Claims filed
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <dt className="flex items-center gap-2 text-[13.5px] text-muted">
+                  <FileText className="h-4 w-4 text-primary" /> Claims filed
                 </dt>
-                <dd className="font-mono text-sm text-cream">{claimCount}</dd>
+                <dd className="text-[14px] font-semibold tabular-nums text-text">{claimCount}</dd>
               </div>
             </dl>
           </div>
+        </motion.div>
 
+        <div className="flex flex-col gap-3 sm:flex-row">
           <Link
             href="/dashboard/farmer/credit-score"
-            className="farmer-surface-soft farmer-lift flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-text hover:text-primary"
+            className="group flex flex-1 items-center justify-between rounded-xl border border-line bg-surface px-5 py-3.5 text-[13.5px] font-semibold text-text transition-colors hover:bg-surface-2 active:scale-[0.99]"
           >
-            My credit score
+            <span>My credit score</span>
+            <ChevronRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5" />
           </Link>
 
           <button
             onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-problem/30 bg-problem/10 py-3 text-sm text-problem transition-colors hover:border-problem/60"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-problem/30 bg-problem-soft px-6 py-3.5 text-[13.5px] font-medium text-problem transition-colors hover:border-problem/60 active:scale-[0.99]"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
         </div>
-      </main>
-    </div>
+      </div>
+    </FarmerShell>
   );
 }

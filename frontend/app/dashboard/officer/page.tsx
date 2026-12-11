@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -280,9 +281,14 @@ export default function OfficerOverviewPage() {
   return (
     <div className="space-y-6">
       {/* Page Title & Primary Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between"
+      >
         <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Claims Dashboard</h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-text">Claims Dashboard</h1>
           <p className="mt-1 text-[13.5px] text-muted">
             Regional claims review, farm NDVI monitoring, and season payouts.
           </p>
@@ -291,20 +297,22 @@ export default function OfficerOverviewPage() {
         <div className="flex items-center gap-2.5">
           <Link
             href="/dashboard/officer/farmers"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-[13px] font-medium text-text shadow-xs transition-colors hover:bg-surface-2"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-[13px] font-medium text-text transition-colors hover:bg-surface-2 active:scale-[0.985]"
           >
             <Users className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
             Farmer Registry
           </Link>
           <Link
             href="/dashboard/officer/claims"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-[13px] font-medium text-on-primary shadow-xs transition-colors hover:bg-primary-strong"
+            className="group inline-flex h-9 items-center gap-2 rounded-lg bg-primary pl-3.5 pr-2 text-[13px] font-medium text-on-primary transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary-strong active:scale-[0.985]"
           >
-            Review Claims
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Review Claims</span>
+            <span className="grid h-5 w-5 place-items-center rounded bg-white/15 transition-transform duration-300 group-hover:translate-x-0.5">
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
           </Link>
         </div>
-      </div>
+      </motion.div>
 
       {error ? (
         <div className="flex items-start gap-3 rounded-xl border border-problem/25 bg-problem-soft px-4 py-3 text-[13.5px] text-problem">
@@ -403,9 +411,15 @@ export default function OfficerOverviewPage() {
       </section>
 
       {/* Main Operations Split */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        {/* Left: Verification Queue Table */}
-        <section className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface lg:col-span-7">
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        {/* Left: Verification Queue inside Double-Bezel tray */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5 lg:col-span-7"
+        >
+          <section className="flex flex-col overflow-hidden rounded-[13px] border border-line bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
             <div>
               <h2 className="text-[15px] font-semibold text-text">Verification Queue</h2>
@@ -541,11 +555,18 @@ export default function OfficerOverviewPage() {
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
-        </section>
+          </section>
+        </motion.div>
 
         {/* Right: Map & Portfolio Summary */}
-        <div className="flex flex-col gap-5 lg:col-span-5">
-          <section className="overflow-hidden rounded-xl border border-line bg-surface">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col gap-5 lg:col-span-5"
+        >
+          <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5">
+            <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
             <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <div>
                 <h2 className="text-[15px] font-semibold text-text">Monitored Plots</h2>
@@ -574,7 +595,8 @@ export default function OfficerOverviewPage() {
                 />
               )}
             </div>
-          </section>
+            </section>
+          </div>
 
           <section className="rounded-xl border border-line bg-surface p-5 space-y-4">
             <div>
@@ -627,7 +649,7 @@ export default function OfficerOverviewPage() {
               </div>
             </dl>
           </section>
-        </div>
+        </motion.div>
       </div>
     </div>
   );

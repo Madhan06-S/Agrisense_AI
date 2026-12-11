@@ -79,10 +79,10 @@ function factorBarColor(factor: CreditFactor): string {
 // ─── Band display ─────────────────────────────────────────────────────────────
 
 const BAND_STYLES: Record<string, string> = {
-  Strong: "bg-surface text-cream border-emerald-300",
-  Good: "bg-sky-50 text-sky-800 border-sky-300",
-  Building: "bg-amber-50 text-amber-800 border-amber-300",
-  "Needs support": "bg-red-50 text-red-800 border-red-300",
+  Strong: "bg-ok-soft text-ok border-ok/30",
+  Good: "bg-info-soft text-info border-info/30",
+  Building: "bg-warning-soft text-warning border-warning/30",
+  "Needs support": "bg-problem-soft text-problem border-problem/30",
   "Not enough data": "bg-surface-2 text-muted border-line",
 };
 
@@ -240,8 +240,9 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
         </button>
       </div>
 
-      {/* ── Score card ─────────────────────────────────────────────────────── */}
-      <div className="bg-surface border border-line rounded-xl p-5 space-y-5">
+      {/* ── Score card in Double-Bezel ───────────────────────────────────── */}
+      <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
+        <div className="rounded-[13px] border border-line bg-surface p-5 space-y-5">
 
         {/* Score + band + completeness */}
         <div className="flex flex-wrap items-center gap-6 pb-4 border-b border-line">
@@ -350,6 +351,7 @@ export default function ExplainableCreditScoreSection({ lang, farmerId = 1 }: Pr
             </ul>
           </div>
         )}
+        </div>
       </div>
 
       {/* ── Supply chain delivery records ────────────────────────────────────── */}

@@ -1,4 +1,8 @@
 import logging
+import os
+import shutil
+import subprocess
+import tempfile
 import time
 from functools import partial
 from typing import Dict, Any, List, Optional
@@ -327,3 +331,58 @@ async def get_regional_insights():
         "status": "success",
         "regional_metrics": metrics
     }
+
+
+def _transcribe_audio_bytes(raw_bytes: bytes, suffix: str, language: str) -> str:
+    """Convert browser audio bytes (webm/mp4/ogg/wav) to 16kHz mono WAV and transcribe."""
+    import speech_recognition as sr
+
+    ffmpeg_bin = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    if not os.path.exists(ffmpeg_bin):
+        raise RuntimeError("ffmpeg binary is not available on the server")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        raw_path = os.path.join(tmpdir, f"input{suffix or '.webm'}")
+        wav_path = os.path.join(tmpdir, "audio.wav")
+        with open(raw_path, "wb") as f:
+            f.write(raw_bytes)
+
+        subprocess.run(
+            [ffmpeg_bin, "-y", "-i", raw_path, "-ar", "16000", "-ac", "1", wav_path],
+            capture_output=True,
+            check=True,
+            timeout=15,
+        )
+
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(wav_path) as source:
+            audio_data = recognizer.record(source)
+        return recognizer.recognize_google(audio_data, language=language or "en-IN")
+
+
+@router.post("/transcribe", response_model=Dict[str, Any])
+async def transcribe_voice_query(
+    audio: UploadFile = File(...),
+    language: str = Form("en-IN"),
+):
+    """Transcribe recorded farmer voice input (supports Brave/Firefox/Safari via MediaRecorder)."""
+    import speech_recognition as sr
+
+    raw_bytes = await audio.read()
+    if not raw_bytes or len(raw_bytes) < 200:
+        return {"text": "", "error": "No audio recorded. Tap Speak and speak into your microphone."}
+
+    _, ext = os.path.splitext(audio.filename or "")
+    try:
+        text = await anyio.to_thread.run_sync(
+            partial(_transcribe_audio_bytes, raw_bytes, ext or ".webm", language)
+        )
+        return {"text": text, "language": language}
+    except sr.UnknownValueError:
+        return {"text": "", "error": "Could not hear speech clearly. Please speak closer to the mic and try again."}
+    except sr.RequestError as exc:
+        logger.warning(f"Speech recognition upstream error: {exc}")
+        raise HTTPException(status_code=503, detail="Voice transcription service temporarily unavailable")
+    except Exception as exc:
+        logger.error(f"Transcription failed: {exc}")
+        raise HTTPException(status_code=400, detail="Could not process recorded audio")

@@ -71,11 +71,11 @@ export function DateRangeFilter({
         aria-haspopup="dialog"
         aria-expanded={open}
         className={cn(
-          "flex h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-[14px] transition-colors duration-200",
+          "flex h-10 w-full items-center gap-2 rounded-lg border px-3 text-left text-[13.5px] transition-colors duration-200",
           active
-            ? "border-primary/45 bg-primary-soft text-cream"
-            : "border-white/15 bg-black/25 text-cream hover:border-white/25",
-          "focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+            ? "border-primary/45 bg-primary-soft text-text"
+            : "border-line bg-surface text-text hover:border-line-strong",
+          "focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
         )}
       >
         <CalendarDays className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
@@ -91,7 +91,7 @@ export function DateRangeFilter({
         <div
           role="dialog"
           aria-label="Filter by date range"
-          className="glass-deep absolute right-0 top-[52px] z-40 w-[300px] p-3 shadow-xl shadow-black/50"
+          className="absolute right-0 top-[46px] z-40 w-[300px] rounded-xl border border-line bg-surface p-3 shadow-lg"
         >
           <div className="flex flex-wrap gap-1.5">
             {presets.map((preset) => {
@@ -102,10 +102,10 @@ export function DateRangeFilter({
                   type="button"
                   onClick={() => onChange({ from: preset.from, to: preset.to })}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] transition-colors",
+                    "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[12px] transition-colors",
                     selected
-                      ? "border-primary/45 bg-primary-soft text-primary"
-                      : "border-white/12 text-muted hover:border-white/25 hover:text-cream"
+                      ? "border-primary/40 bg-primary-soft font-medium text-primary"
+                      : "border-line text-muted hover:border-line-strong hover:text-text"
                   )}
                 >
                   {selected ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
@@ -116,40 +116,40 @@ export function DateRangeFilter({
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <label className="block text-[11px] text-muted">
+            <label className="block text-[11px] font-medium text-muted">
               From
               <input
                 type="date"
                 value={from}
                 max={to || undefined}
                 onChange={(e) => onChange({ from: e.target.value, to })}
-                className="ds-input mt-1 h-10 min-h-10 px-2 text-[13px] [color-scheme:dark]"
+                className="ds-input mt-1 h-9 min-h-9 px-2 text-[12.5px]"
               />
             </label>
-            <label className="block text-[11px] text-muted">
+            <label className="block text-[11px] font-medium text-muted">
               To
               <input
                 type="date"
                 value={to}
                 min={from || undefined}
                 onChange={(e) => onChange({ from, to: e.target.value })}
-                className="ds-input mt-1 h-10 min-h-10 px-2 text-[13px] [color-scheme:dark]"
+                className="ds-input mt-1 h-9 min-h-9 px-2 text-[12.5px]"
               />
             </label>
           </div>
 
-          <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
+          <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
             <button
               type="button"
               onClick={() => onChange({ from: "", to: "" })}
-              className="text-[12px] text-muted transition-colors hover:text-cream"
+              className="text-[12px] text-muted transition-colors hover:text-text"
             >
               Clear dates
             </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-full bg-primary px-3.5 py-1.5 text-[12px] font-medium text-on-gold transition-colors hover:bg-cream hover:text-bg"
+              className="rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-on-primary transition-colors hover:bg-primary-strong"
             >
               Done
             </button>

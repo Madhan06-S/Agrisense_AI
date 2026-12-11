@@ -38,28 +38,20 @@ export default function FarmTerrain3D({ geojson, ndviData, livePreview = false, 
   
   const dates = ["2026-06-01", "2026-06-15", "2026-07-01", "2026-07-15", "2026-07-24"];
 
-  // Parse coordinates
+  // Parse coordinates strictly from real farm data; never fabricate a placeholder boundary.
   const polygonCoords = useMemo<[number, number][]>(() => {
     if (points && points.length >= 3) {
-      // Map Leaflet points: [lat, lon] -> [lon, lat]
       return points.map(p => [p[1], p[0]]);
     }
     if (geojson?.coordinates?.[0]) {
-      return geojson.coordinates[0]; // GeoJSON is already [lon, lat]
+      return geojson.coordinates[0];
     }
-    // Default mock square polygon if nothing provided
-    return [
-      [76.96, 29.54],
-      [76.98, 29.54],
-      [76.98, 29.56],
-      [76.96, 29.56],
-      [76.96, 29.54]
-    ];
+    return [];
   }, [points, geojson]);
 
   // Compute centroid
   const centroid = useMemo<[number, number]>(() => {
-    if (polygonCoords.length === 0) return [76.97, 29.55];
+    if (polygonCoords.length === 0) return [0, 0];
     let lonSum = 0, latSum = 0;
     polygonCoords.forEach(c => {
       lonSum += c[0];

@@ -2,33 +2,32 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 import { 
   Volume2, 
   Mic, 
   MicOff, 
+  Loader2,
   UploadCloud, 
   Tractor, 
-  ArrowLeft, 
   Send,
   Globe,
   Sparkles,
   ChevronDown,
   ChevronUp,
   AlertTriangle,
-  RefreshCw,
   TrendingUp,
   Droplets,
   Bug,
   DollarSign,
   Image as ImageIcon,
-  CheckCircle2,
   Phone,
   Leaf,
   Calendar
 } from "lucide-react";
 import { Farm } from "@/components/MapComponent";
-import Link from "next/link";
-import USSDFeaturePhoneSimulator from "@/components/USSDFeaturePhoneSimulator";
+import { apiFetch } from "@/lib/api";
+import { FarmerShell } from "@/components/farmer/FarmerShell";
 import { getFallbackResponse } from "@/lib/intentRouter";
 
 const queryClient = new QueryClient();
@@ -100,10 +99,20 @@ function CopilotDashboardContent() {
   const [isSending, setIsSending] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Voice Speech Recognition States
+  // Voice Speech Recognition & Recorded Audio Fallback States
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+  const silenceCleanupRef = useRef<(() => void) | null>(null);
+  const speechApiBlockedRef = useRef<boolean>(false);
+  const handleSendMessageRef = useRef<((textToSend?: string, isVoiceInput?: boolean) => Promise<void>) | null>(null);
+  const startRecordedVoiceInputRef = useRef<(() => Promise<void>) | null>(null);
+  const selectedLangRef = useRef(selectedLang);
+  selectedLangRef.current = selectedLang;
 
   // Leaf Disease Diagnostics States
   const [leafPhoto, setLeafPhoto] = useState<string | null>(null);
@@ -143,11 +152,175 @@ function CopilotDashboardContent() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Speech Recognition Setup
+  const stopRecordingResources = () => {
+    if (silenceCleanupRef.current) {
+      silenceCleanupRef.current();
+      silenceCleanupRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+  };
+
+  const transcribeAudioBlob = async (blob: Blob, mimeType: string) => {
+    if (blob.size < 400) {
+      setVoiceError("No speech detected. Please speak clearly and try again.");
+      return;
+    }
+    setIsTranscribing(true);
+    setVoiceError(null);
+    try {
+      const ext = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
+      const formData = new FormData();
+      formData.append("audio", blob, `voice.${ext}`);
+      formData.append("language", selectedLangRef.current);
+
+      const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(`${apiBase}/api/v1/copilot/transcribe`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setVoiceError(data?.detail || data?.error || "Voice service unavailable. Please type your question.");
+        return;
+      }
+
+      const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+      if (!transcript) {
+        setVoiceError(data?.error || "Could not understand speech. Please speak again or type your question.");
+        return;
+      }
+
+      setInputText(transcript);
+      await handleSendMessageRef.current?.(transcript, true);
+    } catch {
+      setVoiceError("Could not reach voice transcription server. Please check connection or type your question.");
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
+  const startRecordedVoiceInput = async () => {
+    stopRecordingResources();
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setVoiceError("Microphone recording is not supported in this browser. Please type your question.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const supportedTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      const mimeType = supportedTypes.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const effectiveMime = recorder.mimeType || mimeType || "audio/webm";
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const chunks = [...audioChunksRef.current];
+        audioChunksRef.current = [];
+        stopRecordingResources();
+        setIsListening(false);
+        const audioBlob = new Blob(chunks, { type: effectiveMime });
+        void transcribeAudioBlob(audioBlob, effectiveMime);
+      };
+
+      // Auto-stop shortly after speech ends (or after 10s safety limit) so farmer doesn't have to tap twice
+      let silenceInterval: ReturnType<typeof setInterval> | null = null;
+      let maxTimeout: ReturnType<typeof setTimeout> | null = null;
+      let audioCtx: AudioContext | null = null;
+
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+          audioCtx = new AudioCtx();
+          const source = audioCtx.createMediaStreamSource(stream);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 1024;
+          source.connect(analyser);
+          const data = new Uint8Array(analyser.fftSize);
+
+          let hasSpoken = false;
+          let silentMs = 0;
+
+          silenceInterval = setInterval(() => {
+            if (recorder.state !== "recording") return;
+            analyser.getByteTimeDomainData(data);
+            let sumSquares = 0;
+            for (let i = 0; i < data.length; i++) {
+              const norm = (data[i] - 128) / 128;
+              sumSquares += norm * norm;
+            }
+            const rms = Math.sqrt(sumSquares / data.length);
+            if (rms > 0.025) {
+              hasSpoken = true;
+              silentMs = 0;
+            } else if (hasSpoken) {
+              silentMs += 150;
+              if (silentMs >= 1500) {
+                recorder.stop();
+              }
+            }
+          }, 150);
+        }
+      } catch {
+        // Fallback: tap mic again to stop or wait for 10s safety limit
+      }
+
+      maxTimeout = setTimeout(() => {
+        if (recorder.state === "recording") {
+          recorder.stop();
+        }
+      }, 10000);
+
+      silenceCleanupRef.current = () => {
+        if (silenceInterval) clearInterval(silenceInterval);
+        if (maxTimeout) clearTimeout(maxTimeout);
+        if (audioCtx && audioCtx.state !== "closed") {
+          void audioCtx.close().catch(() => {});
+        }
+      };
+
+      setVoiceError(null);
+      setIsListening(true);
+      recorder.start(250);
+    } catch (err: any) {
+      stopRecordingResources();
+      setIsListening(false);
+      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+        setVoiceError("Microphone permission denied in browser.");
+      } else if (err?.name === "NotFoundError") {
+        setVoiceError("No microphone found on this device.");
+      } else {
+        setVoiceError("Could not access microphone. Please check permissions or type your question.");
+      }
+    }
+  };
+  startRecordedVoiceInputRef.current = startRecordedVoiceInput;
+
+  // Speech Recognition Setup (with MediaRecorder fallback when Web Speech is blocked, e.g. Brave)
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const isBrave = Boolean((navigator as any).brave);
+      if (isBrave) {
+        speechApiBlockedRef.current = true;
+      }
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
+      if (SpeechRecognition && !isBrave) {
         const rec = new SpeechRecognition();
         rec.continuous = false;
         rec.interimResults = false;
@@ -161,13 +334,16 @@ function CopilotDashboardContent() {
           const transcript = event.results[0][0].transcript;
           if (transcript.trim()) {
             setInputText(transcript);
-            handleSendMessage(transcript, true);
+            void handleSendMessageRef.current?.(transcript, true);
           }
         };
 
         rec.onerror = (event: any) => {
           setIsListening(false);
-          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          if (event.error === "network" || event.error === "service-not-allowed") {
+            speechApiBlockedRef.current = true;
+            void startRecordedVoiceInputRef.current?.();
+          } else if (event.error === "not-allowed") {
             setVoiceError("Microphone permission denied in browser.");
           } else if (event.error === "no-speech") {
             setVoiceError("No speech detected. Please speak again.");
@@ -183,44 +359,64 @@ function CopilotDashboardContent() {
         recognitionRef.current = rec;
       }
     }
+    return () => {
+      try {
+        recognitionRef.current?.abort?.();
+      } catch {}
+    };
   }, [selectedLang]);
 
+  useEffect(() => {
+    return () => {
+      stopRecordingResources();
+    };
+  }, []);
+
   const toggleVoiceInput = () => {
+    if (isTranscribing) return;
     setVoiceError(null);
-    if (!recognitionRef.current) {
-      setVoiceError("Speech recognition is not supported in this browser. Please use Chrome/Edge.");
+
+    if (isListening) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      } else if (recognitionRef.current) {
+        recognitionRef.current.stop();
+        setIsListening(false);
+      } else {
+        stopRecordingResources();
+        setIsListening(false);
+      }
       return;
     }
 
-    if (isListening) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-    } else {
-      recognitionRef.current.lang = selectedLang;
-      try {
-        recognitionRef.current.start();
-      } catch (err) {
-        setVoiceError("Microphone busy. Please try clicking again.");
-        setIsListening(false);
-      }
+    if (speechApiBlockedRef.current || !recognitionRef.current) {
+      void startRecordedVoiceInput();
+      return;
+    }
+
+    recognitionRef.current.lang = selectedLang;
+    try {
+      recognitionRef.current.start();
+    } catch {
+      void startRecordedVoiceInput();
     }
   };
 
-  // Fetch Farms
+  // Fetch real registered farms for the signed-in farmer (never read stale cached farms)
   const { data: farms = [] } = useQuery<Farm[]>({
     queryKey: ["farms"],
     queryFn: async () => {
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("agrisense_cached_farms");
+        } catch {}
+      }
       try {
-        const token = localStorage.getItem("access_token");
-        const headers: Record<string, string> = {};
-        if (token) headers["Authorization"] = `Bearer ${token}`;
-
-        const res = await fetch("/api/v1/farms", { headers });
-        if (!res.ok) throw new Error(`Farm API Error (${res.status})`);
-        return await res.json();
-      } catch (err: any) {
-        const cached = localStorage.getItem("agrisense_cached_farms");
-        return cached ? JSON.parse(cached) : [];
+        const res = await apiFetch("/farms");
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
       }
     },
   });
@@ -240,8 +436,7 @@ function CopilotDashboardContent() {
     enabled: Boolean(selectedFarm?.id),
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const res = await fetch(`/api/v1/copilot/advisory-card/${selectedFarm!.id}?language=${selectedLang}`);
-      if (!res.ok) throw new Error(`Advisory card error (${res.status})`);
+      const res = await apiFetch(`/copilot/advisory-card/${selectedFarm!.id}?language=${selectedLang}`);
       return res.json();
     },
   });
@@ -284,9 +479,8 @@ function CopilotDashboardContent() {
     setIsSending(true);
 
     try {
-      const res = await fetch("/api/v1/copilot/advise", {
+      const res = await apiFetch("/copilot/advise", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           farm_id: selectedFarm?.id ?? 0,
           prompt: prompt,
@@ -355,6 +549,7 @@ function CopilotDashboardContent() {
       setIsSending(false);
     }
   };
+  handleSendMessageRef.current = handleSendMessage;
 
   // Handle Leaf Image Upload
   const handleLeafUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -407,45 +602,49 @@ function CopilotDashboardContent() {
     : { action: "Reading live field data...", reason: `Loading NDVI, soil moisture and weather for ${selectedFarm.name}.` };
 
   return (
-    <div className="min-h-screen text-cream font-sans pb-12">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
-        <div className="mx-auto flex min-h-16 max-w-[1100px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 md:py-0">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/dashboard/farmer"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
-              aria-label="Back to overview"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <span aria-hidden="true" className="h-4 w-px bg-line" />
-            <Link href="/dashboard/farmer" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
-              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
-                <span className="h-2 w-2 rounded-full bg-gold" />
-              </span>
-              <span className="font-serif text-lg leading-none tracking-tight">
-                AgriSense <em className="text-gold">AI</em>
-              </span>
-            </Link>
-            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
-              Copilot
-            </span>
+    <FarmerShell>
+      <div className="space-y-6">
+        {/* Editorial header + farm/language selectors */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-end lg:justify-between"
+        >
+          <div>
+            <p className="text-[12px] font-medium text-muted">
+              {connectionState === "ONLINE_LLM"
+                ? selectedFarm
+                  ? "AI assistant online · Live farm context"
+                  : "AI assistant online · General questions"
+                : connectionState === "NETWORK_ERROR"
+                ? "Offline mode · Rule-based advice"
+                : connectionState === "BACKEND_ERROR"
+                ? "Rule-based advice active"
+                : "Rule-based advice"}
+            </p>
+            <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em] text-text sm:text-[32px]">
+              Crop Copilot
+            </h1>
+            <p className="mt-1 text-[13.5px] text-muted">
+              Speak or type in your language. Advice uses your live farm satellite and weather data.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Farm Selector */}
-            <div className="farmer-surface-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-cream">
-              <Tractor className="h-3.5 w-3.5 text-gold" />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] text-text">
+              <Tractor className="h-3.5 w-3.5 text-primary" />
               <select
-                className="cursor-pointer bg-transparent text-cream focus:outline-none [&>option]:bg-surface [&>option]:text-cream"
+                className="cursor-pointer bg-transparent text-text focus:outline-none [&>option]:bg-surface [&>option]:text-text"
                 value={selectedFarm?.id ?? 0}
                 onChange={(e) => {
                   const f = farms.find(f => f.id === Number(e.target.value));
                   setSelectedFarm(f ?? null);
                 }}
               >
-                <option value={0}>No farm (general questions)</option>
+                <option value={0}>
+                  {farms.length === 0 ? "No registered farms (general)" : "General questions"}
+                </option>
                 {farms.map((farm) => (
                   <option key={farm.id} value={farm.id}>
                     {farm.name} ({farm.crop_type})
@@ -454,13 +653,12 @@ function CopilotDashboardContent() {
               </select>
             </div>
 
-            {/* Language Selector */}
-            <div className="farmer-surface-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-cream">
-              <Globe className="h-3.5 w-3.5 text-gold" />
+            <div className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] text-text">
+              <Globe className="h-3.5 w-3.5 text-primary" />
               <select
                 value={selectedLang}
                 onChange={(e) => setSelectedLang(e.target.value as any)}
-                className="cursor-pointer bg-transparent text-cream focus:outline-none [&>option]:bg-surface [&>option]:text-cream"
+                className="cursor-pointer bg-transparent text-text focus:outline-none [&>option]:bg-surface [&>option]:text-text"
               >
                 <option value="en-IN">English (EN)</option>
                 <option value="hi-IN">हिंदी (Hindi)</option>
@@ -468,357 +666,358 @@ function CopilotDashboardContent() {
               </select>
             </div>
           </div>
-        </div>
-      </header>
+        </motion.div>
 
-      {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-[1100px] px-4 pb-16 sm:px-6">
-
-        <section className="border-b border-line py-10 sm:py-12">
-          <p className="ds-label">AI agronomy copilot</p>
-          <h1 className="mt-3 max-w-[20ch] font-serif text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.06] tracking-[-0.015em] text-balance">
-            Ask about your <em className="text-gold">farm</em>, in your language.
-          </h1>
-          <p className="mt-3 max-w-[54ch] text-[17px] leading-relaxed text-muted">
-            Speak or type. The copilot reads your live farm data and answers in plain words.
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            {connectionState === "ONLINE_LLM"
-              ? selectedFarm
-                ? "AI assistant online · based on live farm data"
-                : "AI assistant online · general questions"
-              : connectionState === "NETWORK_ERROR"
-              ? "Offline mode · rule-based advice"
-              : connectionState === "BACKEND_ERROR"
-              ? "Server error (500) · rule-based advice"
-              : "Rule-based advice · based on archive data"}
-          </p>
-        </section>
-
-        <div className="mt-8 space-y-6">
-
-        {/* SECTION (a): HERO VOICE CONTROL + PRIORITY ACTION */}
-        <section className="space-y-5 rounded-xl border border-line bg-surface p-6 text-cream">
-          <div className="flex flex-col items-center justify-center space-y-3 py-2 text-center">
-            <button
-              onClick={toggleVoiceInput}
-              className={`w-24 h-24 rounded-full flex flex-col items-center justify-center transition-all shadow-xl cursor-pointer ${
-                isListening
-                  ? "bg-problem text-bg animate-bounce ring-8 ring-problem/30"
-                  : "bg-gold hover:bg-cream text-bg"
-              }`}
-              title="Click to speak"
-            >
-              {isListening ? (
-                <MicOff className="w-10 h-10 animate-pulse" />
-              ) : (
-                <Mic className="w-10 h-10" />
-              )}
-              <span className="text-[10px] font-extrabold uppercase mt-1">
-                {isListening ? "Listening..." : "Tap to Speak"}
-              </span>
-            </button>
-            <p className="text-xs text-muted">
-              {isListening
-                ? "Listening now... Speak your question in " + (selectedLang === "hi-IN" ? "Hindi" : selectedLang === "ta-IN" ? "Tamil" : "English")
-                : "Tap the microphone to ask questions about your farm"}
-            </p>
-          </div>
-
-          {/* Priority Action Card (Single Advice Source) */}
-          <div className="rounded-lg border border-line bg-surface-2 p-4 space-y-3">
-            <div className="flex justify-between items-start gap-4">
-              <div>
-                <span className="text-[10px] uppercase tracking-[0.14em] text-gold">
-                  Priority Action
-                </span>
-                <h3 className="mt-2 font-serif text-xl leading-snug text-cream">
-                  {priorityActionText.action}
-                </h3>
-                <p className="text-xs text-muted mt-1 leading-relaxed">
-                  <strong className="text-muted">Why:</strong> {priorityActionText.reason}
-                </p>
-              </div>
-
-              <button
-                onClick={() => speakText(`${priorityActionText.action} ${priorityActionText.reason}`)}
-                className="p-2.5 bg-gold hover:bg-cream text-bg rounded-lg flex items-center gap-1.5 text-xs font-bold shrink-0 transition cursor-pointer shadow-xs"
-              >
-                <Volume2 className="w-4 h-4" />
-                <span>Listen</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Voice Error Notification Banner */}
         {voiceError && (
-          <div className="bg-goldsoft border border-gold/30 p-3 rounded-xl flex items-center justify-between text-xs text-gold font-semibold shadow-2xs">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] font-medium text-warning">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-gold flex-shrink-0" />
+              <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>{voiceError}</span>
             </div>
-            <button onClick={() => setVoiceError(null)} className="text-gold hover:text-gold text-xs underline">Dismiss</button>
+            <button onClick={() => setVoiceError(null)} className="text-xs underline">Dismiss</button>
           </div>
         )}
 
-        {/* SECTION (b): CHAT ASSISTANT STREAM */}
-        <section className="bg-surface border border-line rounded-2xl shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-line bg-surface/40 flex justify-between items-center">
-            <div>
-              <h2 className="font-serif text-xl text-cream">Farm Chat Assistant</h2>
-              <p className="text-xs text-muted font-medium">
-                {connectionState === "ONLINE_LLM" 
-                  ? "AI assistant active" 
-                  : connectionState === "NETWORK_ERROR"
-                  ? "Failed to reach AI Copilot server (Offline rules active)"
-                  : connectionState === "BACKEND_ERROR"
-                  ? "Server error (500). Rule-based advice active"
-                  : "Rule-based advice active"}
-              </p>
-            </div>
-            <span className="text-xs text-cream font-bold bg-surface px-2.5 py-1 rounded-lg border border-line">
-              {messages.length} messages
-            </span>
-          </div>
+        {/* Asymmetric 12-col Copilot Workspace */}
+        <div className="grid items-start gap-5 lg:grid-cols-12">
+          {/* Left 5 cols: Voice trigger + Priority Action + Farm details */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-4 lg:col-span-5"
+          >
+            {/* Double-Bezel Voice & Priority Action Card */}
+            <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
+              <section className="space-y-5 rounded-[13px] border border-line bg-surface p-5 text-text">
+                <div className="flex flex-col items-center justify-center space-y-2.5 py-2 text-center">
+                  <button
+                    onClick={toggleVoiceInput}
+                    disabled={isTranscribing}
+                    className={`flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-full transition-all duration-300 active:scale-[0.97] disabled:cursor-wait disabled:opacity-80 ${
+                      isListening
+                        ? "bg-problem text-on-primary ring-4 ring-problem/25"
+                        : isTranscribing
+                        ? "bg-primary/80 text-on-primary ring-4 ring-primary/20"
+                        : "bg-primary text-on-primary shadow-sm hover:bg-primary-strong"
+                    }`}
+                    title={isListening ? "Tap to stop and send" : "Click to speak"}
+                  >
+                    {isTranscribing ? (
+                      <Loader2 className="h-7 w-7 animate-spin" />
+                    ) : isListening ? (
+                      <MicOff className="h-7 w-7 animate-pulse" />
+                    ) : (
+                      <Mic className="h-7 w-7" />
+                    )}
+                    <span className="mt-1 text-[9.5px] font-semibold uppercase tracking-wide">
+                      {isTranscribing ? "Sending" : isListening ? "Stop" : "Speak"}
+                    </span>
+                  </button>
+                  <p className="text-[12px] text-muted">
+                    {isTranscribing
+                      ? "Converting speech to text..."
+                      : isListening
+                      ? `Listening now in ${selectedLang === "hi-IN" ? "Hindi" : selectedLang === "ta-IN" ? "Tamil" : "English"}... tap again to send`
+                      : "Tap the microphone to ask about your crop"}
+                  </p>
+                </div>
 
-          <div className="p-4 h-[380px] overflow-y-auto space-y-3 bg-surface/30">
-            {messages.map((msg) => (
-              <div 
-                key={msg.id} 
-                className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
+                {/* Priority Action Card */}
+                <div className="space-y-3 rounded-xl border border-line bg-surface-2/60 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                        Priority Action
+                      </span>
+                      <h2 className="mt-1.5 text-[16px] font-semibold leading-snug text-text">
+                        {priorityActionText.action}
+                      </h2>
+                      <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
+                        <strong className="font-medium text-text">Why:</strong> {priorityActionText.reason}
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => speakText(`${priorityActionText.action} ${priorityActionText.reason}`)}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[12px] font-medium text-text transition-colors hover:bg-surface-2 active:scale-[0.98]"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-primary" />
+                      <span>Listen</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            {/* Collapsed Farm Details */}
+            <section className="overflow-hidden rounded-xl border border-line bg-surface">
+              <button
+                onClick={() => setShowFarmDetails(!showFarmDetails)}
+                className="flex w-full cursor-pointer items-center justify-between bg-surface p-4 text-left transition-colors hover:bg-surface-2/60"
               >
-                <div 
-                  className={`max-w-[85%] rounded-2xl p-3.5 shadow-2xs space-y-2 text-sm leading-relaxed ${
-                    msg.sender === "user"
-                      ? "bg-gold text-bg rounded-br-none font-medium"
-                      : "bg-surface text-cream border border-line rounded-bl-none"
-                  }`}
-                >
-                  <p className="whitespace-pre-line">{msg.text}</p>
-                  
-                  <div className={`text-[10px] flex items-center justify-between gap-2 border-t pt-1.5 ${
-                    msg.sender === "user" ? "text-bg/70 border-bg/20" : "text-muted border-line"
-                  }`}>
-                    <span>{msg.timestamp}</span>
-                    {msg.sender === "assistant" && (
-                      <button 
-                        onClick={() => speakText(msg.text)}
-                        className="flex items-center gap-1 font-medium text-muted transition-colors hover:text-gold"
-                      >
-                        <Volume2 className="w-3 h-3" /> Listen
-                      </button>
+                <div>
+                  <h3 className="text-[14.5px] font-semibold text-text">Farm details &amp; leaf check</h3>
+                  <p className="text-[12px] text-muted">Pest risk, irrigation, prices, and leaf photo scan</p>
+                </div>
+                <div className="flex items-center gap-1 text-[12px] font-medium text-primary">
+                  <span>{showFarmDetails ? "Hide" : "Open"}</span>
+                  {showFarmDetails ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </div>
+              </button>
+
+              {showFarmDetails && (
+                <div className="space-y-2.5 border-t border-line p-4 text-[12.5px]">
+                  <div className="flex items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2.5">
+                    <div className="flex items-center gap-2 text-muted">
+                      <TrendingUp className="h-3.5 w-3.5 text-primary" />
+                      <span className="font-medium text-text">Yield estimation</span>
+                    </div>
+                    <span className="text-muted">Not available</span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2.5">
+                    <div className="flex items-center gap-2 text-muted">
+                      <Bug className="h-3.5 w-3.5 text-primary" />
+                      <span className="font-medium text-text">Pest risk</span>
+                    </div>
+                    <span className="font-semibold text-text">{farmAdvice.pest_risk}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2.5">
+                    <div className="flex items-center gap-2 text-muted">
+                      <Droplets className="h-3.5 w-3.5 text-info" />
+                      <span className="font-medium text-text">Irrigation</span>
+                    </div>
+                    <span className="font-medium text-text">
+                      {farmAdvice.irrigation === "unknown"
+                        ? "Reading unavailable"
+                        : farmAdvice.irrigation === "postpone"
+                        ? "Postpone irrigation"
+                        : farmAdvice.irrigation === "irrigate"
+                        ? "Irrigate today"
+                        : "No irrigation needed"}
+                      {typeof farmAdvice.rain_48h === "number" && farmAdvice.rain_48h > 0 ? ` (${farmAdvice.rain_48h}mm)` : ""}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2.5">
+                    <div className="flex items-center gap-2 text-muted">
+                      <DollarSign className="h-3.5 w-3.5 text-muted" />
+                      <span className="font-medium text-text">Market &amp; MSP</span>
+                    </div>
+                    <span className="font-medium text-text">{farmAdvice.price}</span>
+                  </div>
+
+                  <div className="border-t border-line pt-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <ImageIcon className="h-4 w-4 text-primary" />
+                        <span className="font-semibold text-text">Leaf disease scanner</span>
+                      </div>
+                      <span className="rounded border border-line bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                        Beta
+                      </span>
+                    </div>
+
+                    <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-line-strong bg-surface-2/50 p-3.5 transition-colors hover:border-primary/50 hover:bg-surface-2">
+                      <input type="file" accept="image/*" className="hidden" onChange={handleLeafUpload} />
+                      <UploadCloud className="mb-1 h-5 w-5 text-primary" />
+                      <span className="text-[12px] font-medium text-primary">Upload leaf photo</span>
+                    </label>
+
+                    {leafDiagnosis && (
+                      <div className="mt-2 space-y-1 rounded-lg border border-ok/30 bg-ok-soft p-3 text-xs">
+                        <div className="flex justify-between font-semibold">
+                          <span className="text-ok">{leafDiagnosis.disease_name}</span>
+                          <span className="text-muted">{Math.round((leafDiagnosis.confidence || 0.88) * 100)}% match</span>
+                        </div>
+                        <p className="text-[11.5px] text-text"><strong>Treatment:</strong> {leafDiagnosis.treatment_english}</p>
+                      </div>
                     )}
                   </div>
                 </div>
-              </div>
-            ))}
+              )}
+            </section>
 
-            {isSending && (
-              <div className="flex items-start gap-2">
-                <div className="bg-surface border border-line p-3 rounded-xl text-xs text-muted font-semibold flex items-center gap-2 shadow-2xs animate-pulse">
-                  <Sparkles className="w-4 h-4 text-gold animate-spin" />
-                  <span>Processing farm prompt...</span>
+            {/* Feature Phone Simulator (Collapsed) */}
+            <section className="overflow-hidden rounded-xl border border-line bg-surface">
+              <button
+                onClick={() => setShowFeaturePhone(!showFeaturePhone)}
+                className="flex w-full cursor-pointer items-center justify-between bg-surface p-4 text-left transition-colors hover:bg-surface-2/60"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Phone className="h-4 w-4 text-primary" />
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-text">Feature phone (*99*4#)</h3>
+                    <p className="text-[11.5px] text-muted">SMS &amp; USSD preview for keypad phones</p>
+                  </div>
                 </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
-          </div>
+                <div className="flex items-center gap-1 text-[12px] font-medium text-primary">
+                  <span>{showFeaturePhone ? "Hide" : "Show"}</span>
+                  {showFeaturePhone ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </div>
+              </button>
+              {showFeaturePhone && (
+                <div className="border-t border-line p-4 text-xs text-muted">
+                  USSD flow available for keypad phones without internet access.
+                </div>
+              )}
+            </section>
+          </motion.div>
 
-          {/* Quick-Ask Text Chips in Selected Language */}
-          <div className="p-3 bg-surface border-t border-line flex items-center gap-2 overflow-x-auto">
-            <span className="text-[11px] font-bold text-muted whitespace-nowrap">Quick ask:</span>
-            {(selectedLang === "ta-IN" ? [
-              { label: "பயிர் வளர்ச்சி", query: "பயிர் வளர்ச்சி எவ்வாறு உள்ளது?" },
-              { label: "பூச்சி ஆபத்து", query: "பூச்சி ஆபத்து எவ்வளவு உள்ளது?" },
-              { label: "பாசனம் தேவையா?", query: "இன்று பாசனம் செய்ய வேண்டுமா?" },
-              { label: "சந்தை விலை", query: "சந்தை நெல் விலை என்ன?" },
-              { label: "இன்றைய தேதி", query: "இன்றைய தேதி என்ன?" }
-            ] : selectedLang === "hi-IN" ? [
-              { label: "फसल स्वास्थ्य", query: "मेरी फसल का स्वास्थ्य कैसा है?" },
-              { label: "कीट जोखिम", query: "कीट जोखिम कितना है?" },
-              { label: "क्या सिंचाई करें?", query: "क्या आज सिंचाई करनी चाहिए?" },
-              { label: "मंडी भाव", query: "मंडी में धान का भाव क्या है?" },
-              { label: "आज की तारीख", query: "आज की तारीख क्या है?" }
-            ] : [
-              { label: "Crop Health", query: "How is my crop health and vigor?" },
-              { label: "Pest Risk", query: "What is the pest risk level this week?" },
-              { label: "Irrigate Today?", query: "Should I irrigate my field today?" },
-              { label: "Market Price", query: "What is the current Paddy Mandi price vs MSP?" },
-              { label: "Today's Date", query: "What is today's date?" }
-            ]).map((chip, idx) => {
-              const ChipIcon = [Leaf, Bug, Droplets, DollarSign, Calendar][idx] ?? Leaf;
-              return (
-                <button
-                  key={idx}
-                  onClick={() => handleSendMessage(chip.query)}
-                  disabled={isSending}
-                  className="bg-surface hover:bg-surface-2 text-gold border border-gold/20 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5"
-                >
-                  <ChipIcon className="w-3.5 h-3.5 shrink-0" />
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Chat Input Bar */}
-          <div className="p-3 bg-surface border-t border-line flex items-center gap-2">
-            <button
-              onClick={toggleVoiceInput}
-              className={`p-2.5 rounded-xl flex items-center justify-center transition shrink-0 ${
-                isListening
-                  ? "bg-problem text-bg animate-pulse"
-                  : "bg-surface-2 text-gold hover:bg-surface-2"
-              }`}
-              title={isListening ? "Stop voice input" : "Speak question"}
-            >
-              {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-            </button>
-
-            <input
-              type="text"
-              placeholder={isListening ? "Listening... Speak now!" : "Ask copilot..."}
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
-              disabled={isSending}
-              className="flex-1 bg-surface border border-line rounded-xl px-4 py-2 text-sm text-cream focus:outline-none focus:ring-2 focus:ring-gold/30 font-medium"
-            />
-
-            <button
-              onClick={() => handleSendMessage()}
-              disabled={isSending || !inputText.trim()}
-              className="bg-gold text-bg p-2.5 rounded-xl hover:bg-cream transition disabled:opacity-50 shrink-0 shadow-xs cursor-pointer"
-            >
-              <Send className="w-5 h-5" />
-            </button>
-          </div>
-        </section>
-
-        {/* SECTION (c): COLLAPSED FARM DETAILS (Plain Rows reading from single advice object) */}
-        <section className="bg-surface border border-line rounded-2xl shadow-2xs overflow-hidden">
-          <button
-            onClick={() => setShowFarmDetails(!showFarmDetails)}
-            className="w-full p-4 bg-surface hover:bg-surface-2 transition flex justify-between items-center text-left cursor-pointer"
+          {/* Right 7 cols: Chat Assistant inside Double-Bezel */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5 lg:col-span-7"
           >
-            <div>
-              <h3 className="font-serif text-xl text-cream">Farm details</h3>
-              <p className="text-xs text-muted font-medium">Yield, pest risk, irrigation schedule and market summary</p>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-semibold text-gold">
-              <span>{showFarmDetails ? "Collapse" : "Expand"}</span>
-              {showFarmDetails ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </div>
-          </button>
-
-          {showFarmDetails && (
-            <div className="p-4 border-t border-line space-y-3 text-xs">
-              {/* Row 1: Yield */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-gold" />
-                  <span className="font-bold text-cream">Yield estimation</span>
+            <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
+              <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-text">Farm Chat Assistant</h2>
+                  <p className="text-[12px] text-muted">
+                    {connectionState === "ONLINE_LLM"
+                      ? "AI assistant active"
+                      : connectionState === "NETWORK_ERROR"
+                      ? "Offline rules active"
+                      : connectionState === "BACKEND_ERROR"
+                      ? "Rule-based advice active"
+                      : "Rule-based advice active"}
+                  </p>
                 </div>
-                <span className="font-semibold text-cream">Not available</span>
-              </div>
-
-              {/* Row 2: Pest Risk */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
-                <div className="flex items-center gap-2">
-                  <Bug className="w-4 h-4 text-gold" />
-                  <span className="font-bold text-cream">Pest risk</span>
-                </div>
-                <span className="font-semibold text-gold">{farmAdvice.pest_risk}</span>
-              </div>
-
-              {/* Row 3: Irrigation */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
-                <div className="flex items-center gap-2">
-                  <Droplets className="w-4 h-4 text-cream" />
-                  <span className="font-bold text-cream">Irrigation schedule</span>
-                </div>
-                <span className="font-medium text-cream">
-                  {farmAdvice.irrigation === "unknown"
-                    ? "Reading unavailable"
-                    : farmAdvice.irrigation === "postpone"
-                    ? "Postpone irrigation"
-                    : farmAdvice.irrigation === "irrigate"
-                    ? "Irrigate today"
-                    : "No irrigation needed"}
-                  {typeof farmAdvice.rain_48h === "number" && farmAdvice.rain_48h > 0 ? ` (${farmAdvice.rain_48h}mm rain expected)` : ""}
+                <span className="rounded-md border border-line bg-surface-2 px-2.5 py-1 text-[11.5px] font-semibold tabular-nums text-text">
+                  {messages.length} messages
                 </span>
               </div>
 
-              {/* Row 4: Market */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-line">
-                <div className="flex items-center gap-2">
-                  <DollarSign className="w-4 h-4 text-muted" />
-                  <span className="font-bold text-cream">Market & MSP</span>
-                </div>
-                <span className="font-semibold text-cream">{farmAdvice.price}</span>
-              </div>
+              <div className="h-[400px] space-y-3 overflow-y-auto bg-surface-2/35 p-4">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
+                  >
+                    <div
+                      className={`max-w-[85%] space-y-2 rounded-xl p-3.5 text-[13.5px] leading-relaxed ${
+                        msg.sender === "user"
+                          ? "rounded-br-none bg-primary font-medium text-on-primary"
+                          : "rounded-bl-none border border-line bg-surface text-text shadow-xs"
+                      }`}
+                    >
+                      <p className="whitespace-pre-line">{msg.text}</p>
 
-              {/* Leaf scanner */}
-              <div className="pt-3 border-t border-line">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 text-gold" />
-                    <span className="font-bold text-cream">Leaf disease scanner</span>
-                  </div>
-                  <span className="text-[10px] font-bold bg-goldsoft text-gold px-2 py-0.5 rounded border border-gold/30">
-                    Preview
-                  </span>
-                </div>
-
-                <label className="border-2 border-dashed border-ok/30 hover:border-gold/60 p-3 rounded-xl flex flex-col items-center justify-center cursor-pointer transition bg-surface/30">
-                  <input type="file" accept="image/*" className="hidden" onChange={handleLeafUpload} />
-                  <UploadCloud className="w-6 h-6 text-gold mb-1" />
-                  <span className="text-xs font-bold text-gold">Upload leaf photo</span>
-                </label>
-
-                {leafDiagnosis && (
-                  <div className="mt-2 p-3 bg-surface rounded-lg border border-ok/30 text-xs space-y-1">
-                    <div className="flex justify-between font-bold">
-                      <span className="text-gold">{leafDiagnosis.disease_name}</span>
-                      <span className="text-muted">{Math.round((leafDiagnosis.confidence || 0.88) * 100)}% match</span>
+                      <div
+                        className={`flex items-center justify-between gap-2 border-t pt-1.5 text-[10.5px] ${
+                          msg.sender === "user" ? "border-white/20 text-white/80" : "border-line text-muted"
+                        }`}
+                      >
+                        <span>{msg.timestamp}</span>
+                        {msg.sender === "assistant" && (
+                          <button
+                            onClick={() => speakText(msg.text)}
+                            className="flex items-center gap-1 font-medium text-muted transition-colors hover:text-primary"
+                          >
+                            <Volume2 className="h-3 w-3" /> Listen
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-[11px] text-cream"><strong>Treatment:</strong> {leafDiagnosis.treatment_english}</p>
+                  </div>
+                ))}
+
+                {isSending && (
+                  <div className="flex items-start gap-2">
+                    <div className="flex items-center gap-2 rounded-xl border border-line bg-surface p-3 text-xs font-medium text-muted animate-pulse">
+                      <Sparkles className="h-4 w-4 animate-spin text-primary" />
+                      <span>Checking farm records...</span>
+                    </div>
                   </div>
                 )}
+                <div ref={chatEndRef} />
               </div>
-            </div>
-          )}
-        </section>
 
-        {/* SECTION (d): FEATURE PHONE SIMULATOR (Under Toggle) */}
-        <section className="bg-surface border border-line rounded-2xl shadow-2xs overflow-hidden">
-          <button
-            onClick={() => setShowFeaturePhone(!showFeaturePhone)}
-            className="w-full p-4 bg-surface hover:bg-surface-2 transition flex justify-between items-center text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-gold" />
-              <div>
-                <h3 className="font-serif text-lg text-cream">Feature phone preview (*99*4#)</h3>
-                <p className="text-xs text-muted font-medium">Simulate SMS and USSD protocol for non-smartphones</p>
+              {/* Quick-Ask Text Chips */}
+              <div className="flex items-center gap-2 overflow-x-auto border-t border-line bg-surface px-4 py-2.5">
+                <span className="whitespace-nowrap text-[11px] font-medium text-muted">Quick ask:</span>
+                {(selectedLang === "ta-IN" ? [
+                  { label: "பயிர் வளர்ச்சி", query: "பயிர் வளர்ச்சி எவ்வாறு உள்ளது?" },
+                  { label: "பூச்சி ஆபத்து", query: "பூச்சி ஆபத்து எவ்வளவு உள்ளது?" },
+                  { label: "பாசனம் தேவையா?", query: "இன்று பாசனம் செய்ய வேண்டுமா?" },
+                  { label: "சந்தை விலை", query: "சந்தை நெல் விலை என்ன?" },
+                  { label: "இன்றைய தேதி", query: "இன்றைய தேதி என்ன?" }
+                ] : selectedLang === "hi-IN" ? [
+                  { label: "फसल स्वास्थ्य", query: "मेरी फसल का स्वास्थ्य कैसा है?" },
+                  { label: "कीट जोखिम", query: "कीट जोखिम कितना है?" },
+                  { label: "क्या सिंचाई करें?", query: "क्या आज सिंचाई करनी चाहिए?" },
+                  { label: "मंडी भाव", query: "मंडी में धान का भाव क्या है?" },
+                  { label: "आज की तारीख", query: "आज की तारीख क्या है?" }
+                ] : [
+                  { label: "Crop Health", query: "How is my crop health and vigor?" },
+                  { label: "Pest Risk", query: "What is the pest risk level this week?" },
+                  { label: "Irrigate Today?", query: "Should I irrigate my field today?" },
+                  { label: "Market Price", query: "What is the current Paddy Mandi price vs MSP?" },
+                  { label: "Today's Date", query: "What is today's date?" }
+                ]).map((chip, idx) => {
+                  const ChipIcon = [Leaf, Bug, Droplets, DollarSign, Calendar][idx] ?? Leaf;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => handleSendMessage(chip.query)}
+                      disabled={isSending}
+                      className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface-2/60 px-2.5 py-1 text-[12px] font-medium text-text transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary"
+                    >
+                      <ChipIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      {chip.label}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-semibold text-gold">
-              <span>{showFeaturePhone ? "Hide" : "Show"}</span>
-              {showFeaturePhone ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </div>
-          </button>
 
-          {showFeaturePhone && (
-            <div className="p-4 border-t border-line">
-              {/* HIDDEN (not deleted): USSDFeaturePhoneSimulator */}
-            </div>
-          )}
-        </section>
+              {/* Chat Input Bar */}
+              <div className="flex items-center gap-2 border-t border-line bg-surface p-3">
+                <button
+                  onClick={toggleVoiceInput}
+                  disabled={isTranscribing}
+                  className={`flex shrink-0 cursor-pointer items-center justify-center rounded-lg p-2.5 transition-colors disabled:cursor-wait disabled:opacity-70 ${
+                    isListening
+                      ? "animate-pulse bg-problem text-on-primary"
+                      : "border border-line bg-surface-2 text-primary hover:bg-primary-soft"
+                  }`}
+                  title={isListening ? "Stop and send voice question" : "Speak question"}
+                >
+                  {isTranscribing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isListening ? (
+                    <MicOff className="h-4 w-4" />
+                  ) : (
+                    <Mic className="h-4 w-4" />
+                  )}
+                </button>
+
+                <input
+                  type="text"
+                  placeholder={isTranscribing ? "Converting speech to text..." : isListening ? "Listening... Speak now" : "Ask copilot..."}
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
+                  disabled={isSending}
+                  className="flex-1 rounded-lg border border-line bg-surface px-3.5 py-2 text-[13.5px] text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+
+                <button
+                  onClick={() => handleSendMessage()}
+                  disabled={isSending || !inputText.trim()}
+                  className="shrink-0 cursor-pointer rounded-lg bg-primary p-2.5 text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-45"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+            </section>
+          </motion.div>
         </div>
-      </main>
-    </div>
+      </div>
+    </FarmerShell>
   );
 }
 

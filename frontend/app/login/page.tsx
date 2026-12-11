@@ -231,9 +231,12 @@ function LoginContent() {
       }
 
       const data = await verifyRes.json();
+      localStorage.removeItem("agrisense_cached_farms");
+      localStorage.removeItem("agrisense_cached_claims");
       localStorage.setItem("access_token", data.access_token);
       localStorage.setItem("refresh_token", data.refresh_token);
       localStorage.setItem("user_role", data.user.role);
+      if (data.user.id != null) localStorage.setItem("farmer_id", String(data.user.id));
       localStorage.setItem("user_name", data.user.full_name || data.user.phone);
       localStorage.setItem("user_phone", demoPhone.replace(/\D/g, "").slice(-10));
       document.cookie = `access_token=${data.access_token}; path=/; max-age=604800; SameSite=Lax`;
@@ -284,9 +287,12 @@ function LoginContent() {
         return;
       }
 
+      localStorage.removeItem("agrisense_cached_farms");
+      localStorage.removeItem("agrisense_cached_claims");
       localStorage.setItem("access_token", data.access_token);
       localStorage.setItem("refresh_token", data.refresh_token);
       localStorage.setItem("user_role", data.user.role);
+      if (data.user.id != null) localStorage.setItem("farmer_id", String(data.user.id));
       localStorage.setItem("user_name", data.user.full_name || data.user.phone);
       localStorage.setItem("user_phone", phone.replace(/\D/g, "").slice(-10));
       document.cookie = `access_token=${data.access_token}; path=/; max-age=604800; SameSite=Lax`;

@@ -22,6 +22,7 @@ import {
   AlertTriangle
 } from "lucide-react";
 import Link from "next/link";
+import { FarmerShell } from "@/components/farmer/FarmerShell";
 
 interface Farm {
   id: number;
@@ -110,23 +111,10 @@ export default function FileClaimPage() {
         }
       }
 
-      if (loadedFarms.length === 0) {
-        const cached = localStorage.getItem("agrisense_cached_farms");
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            loadedFarms = parsed.map((f: any) => ({
-              id: f.id,
-              name: f.name || f.farm_name || `Farm #${f.id}`,
-              crop_type: f.crop_type || "Not recorded",
-              area_hectares: typeof f.area_hectares === "number" ? f.area_hectares : null,
-              insurance_policy_number: f.insurance_policy_number || null,
-              village: f.village || null,
-              district: f.district || null,
-              boundary: f.boundary || null
-            }));
-          } catch {}
-        }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("agrisense_cached_farms");
+        } catch {}
       }
 
       setFarms(loadedFarms);
@@ -278,79 +266,47 @@ export default function FileClaimPage() {
         claimant_current_location: claimantLocation
       };
 
-      let createdClaimId = Date.now();
-
-      if (token) {
-        try {
-          const claimRes = await fetch("/api/v1/claims", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`
-            },
-            body: JSON.stringify(payload)
-          });
-
-          if (claimRes.ok) {
-            const claimData = await claimRes.json();
-            if (claimData.claim_id) {
-              createdClaimId = claimData.claim_id;
-            }
-            if (formData.images.length > 0) {
-              const imageForm = new FormData();
-              formData.images.forEach(img => imageForm.append("files", img));
-              if (claimantLocation) {
-                imageForm.append("client_lat", String(claimantLocation.lat));
-                imageForm.append("client_lng", String(claimantLocation.lng));
-              }
-              imageForm.append("uploaded_by_role", "farmer");
-
-              await fetch(`/api/v1/claims/${createdClaimId}/images`, {
-                method: "POST",
-                headers: { Authorization: `Bearer ${token}` },
-                body: imageForm
-              }).catch(() => {});
-            }
-          } else {
-            const errText = await claimRes.text().catch(() => "");
-            throw new Error(errText || "Claim could not be saved. Please try again.");
-          }
-        } catch (err: any) {
-          if (err?.message && err.message !== "Failed to fetch") {
-            throw err;
-          }
-          console.warn("Backend submit error, fallback to local save:", err);
-        }
+      if (!token) {
+        throw new Error("Please sign in again before submitting a claim.");
       }
 
-      const newClaimRecord = {
-        id: createdClaimId,
-        farm_id: parseInt(formData.farm_id, 10),
-        claim_type: formData.claim_type,
-        description: finalDescription,
-        status: "submitted",
-        submitted_at: new Date().toISOString(),
-        ai_score: null,
-        officer_remarks: null,
-        payout_amount: null,
-        damage_percent: null,
-        farm_area: selectedFarm?.area_hectares ?? null,
-        sum_insured: null,
-        images: formData.images.map((_, idx) => ({
-          id: idx + 1,
-          url: previewUrls[idx] || "",
-          verified: photoVerifications[idx]?.verified || false,
-          authenticity_flags: photoVerifications[idx]?.flags || []
-        }))
-      };
+      let createdClaimId: number | null = null;
+      const claimRes = await fetch("/api/v1/claims", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!claimRes.ok) {
+        const errText = await claimRes.text().catch(() => "");
+        throw new Error(errText || "Claim could not be saved. Please try again.");
+      }
+
+      const claimData = await claimRes.json();
+      createdClaimId = claimData.claim_id ?? claimData.id ?? null;
+
+      if (createdClaimId && formData.images.length > 0) {
+        const imageForm = new FormData();
+        formData.images.forEach(img => imageForm.append("files", img));
+        if (claimantLocation) {
+          imageForm.append("client_lat", String(claimantLocation.lat));
+          imageForm.append("client_lng", String(claimantLocation.lng));
+        }
+        imageForm.append("uploaded_by_role", "farmer");
+
+        await fetch(`/api/v1/claims/${createdClaimId}/images`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: imageForm
+        }).catch(() => {});
+      }
 
       try {
-        const cached = localStorage.getItem("agrisense_cached_claims");
-        const list = cached ? JSON.parse(cached) : [];
-        localStorage.setItem("agrisense_cached_claims", JSON.stringify([newClaimRecord, ...list]));
-      } catch (e) {
-        console.error("Local claim caching error:", e);
-      }
+        localStorage.removeItem("agrisense_cached_claims");
+      } catch {}
 
       router.push("/dashboard/farmer/claims");
     } catch (e: any) {
@@ -375,45 +331,28 @@ export default function FileClaimPage() {
   }
 
   return (
-    <div className="min-h-screen text-cream">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[rgba(8,20,15,0.55)] backdrop-blur-2xl">
-        <div className="mx-auto flex min-h-16 max-w-[900px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/dashboard/farmer/claims"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:border-gold/50 hover:text-gold"
-              aria-label="Back to claims"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <span aria-hidden="true" className="h-4 w-px bg-line" />
-            <Link href="/dashboard/farmer" className="flex items-center gap-2.5" aria-label="AgriSense AI home">
-              <span className="relative grid h-8 w-8 place-items-center rounded-full border border-line">
-                <span className="h-2 w-2 rounded-full bg-gold" />
-              </span>
-              <span className="font-serif text-lg leading-none tracking-tight">
-                AgriSense <em className="text-gold">AI</em>
-              </span>
-            </Link>
-            <span className="hidden text-[11px] uppercase tracking-[0.14em] text-muted sm:block">
-              New claim
-            </span>
+    <FarmerShell>
+      <div className="mx-auto max-w-[900px] space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+          <div>
+            <p className="text-[12px] font-medium text-muted">Report crop loss · Step {step} of 4</p>
+            <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em] text-text sm:text-[32px]">
+              File a crop claim
+            </h1>
+            <p className="mt-1 text-[13.5px] text-muted">
+              Four short steps. Upload field photos for verification before payout processing.
+            </p>
           </div>
-          <span className="font-mono text-xs text-muted">Step {step} / 4</span>
+          <Link
+            href="/dashboard/farmer/claims"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[12.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            All claims
+          </Link>
         </div>
-      </header>
 
-      <main className="mx-auto w-full max-w-[900px] flex-1 space-y-6 px-4 py-8 pb-16 sm:px-6">
-        <div className="border-b border-line pb-8">
-          <p className="ds-label">Claim intake</p>
-          <h1 className="mt-3 max-w-[18ch] font-serif text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.06] tracking-[-0.015em] text-balance">
-            Tell us what happened to your <em className="text-gold">crop</em>.
-          </h1>
-          <p className="mt-3 max-w-[52ch] text-[17px] leading-relaxed text-muted">
-            Four short steps. Two photos. An officer checks the evidence before any money moves.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-1.5 sm:grid-cols-4">
           {STEP_LABELS.map((label, i) => {
             const id = i + 1;
             const isCompleted = id < step;
@@ -424,25 +363,26 @@ export default function FileClaimPage() {
                 type="button"
                 onClick={() => isCompleted && setStep(id)}
                 disabled={!isCompleted && !isCurrent}
-                className={`rounded-lg p-2.5 text-left transition-all ${
+                className={`rounded-lg px-3 py-2 text-left transition-all ${
                   isCurrent
-                    ? "bg-gold text-bg"
+                    ? "bg-primary text-on-primary shadow-xs"
                     : isCompleted
-                    ? "bg-surface-2 text-cream hover:bg-goldsoft"
+                    ? "bg-surface-2 text-text hover:bg-primary-soft hover:text-primary"
                     : "text-muted"
                 }`}
               >
-                <div className="flex items-center gap-1 text-[10px] uppercase tracking-[0.08em] opacity-80">
-                  {isCompleted ? <Check className="h-3 w-3 text-gold" /> : null}
+                <div className="flex items-center gap-1 text-[10.5px] font-medium opacity-85">
+                  {isCompleted ? <Check className="h-3 w-3 text-primary" /> : null}
                   <span>Step {id}</span>
                 </div>
-                <div className={isCurrent ? "text-sm font-medium" : "text-xs"}>{label}</div>
+                <div className={isCurrent ? "text-[13px] font-semibold" : "text-[12.5px]"}>{label}</div>
               </button>
             );
           })}
         </div>
 
-        <div className="space-y-6 rounded-xl border border-line bg-surface p-6">
+        <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
+        <div className="space-y-6 rounded-[13px] border border-line bg-surface p-6">
           {step === 1 && (
             <div className="space-y-4">
               <div>
@@ -718,7 +658,7 @@ export default function FileClaimPage() {
               <button
                 type="button"
                 onClick={() => setStep(step - 1)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line px-4 py-2.5 text-xs text-cream transition-colors hover:border-muted hover:bg-surface-2"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-[13px] font-medium text-text transition-colors hover:bg-surface-2"
               >
                 <ArrowLeft className="w-4 h-4" /> Back
               </button>
@@ -731,7 +671,7 @@ export default function FileClaimPage() {
                 type="button"
                 onClick={() => setStep(step + 1)}
                 disabled={!canProceed()}
-                className="inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-cream disabled:opacity-40"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-[13.5px] font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
               >
                 Next <ArrowRight className="w-4 h-4" />
               </button>
@@ -740,7 +680,7 @@ export default function FileClaimPage() {
                 type="button"
                 onClick={handleSubmit}
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-full bg-gold px-6 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-cream disabled:opacity-40"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-[13.5px] font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
               >
                 {submitting ? (
                   <>
@@ -755,8 +695,9 @@ export default function FileClaimPage() {
             )}
           </div>
         </div>
-      </main>
-    </div>
+        </div>
+      </div>
+    </FarmerShell>
   );
 }
 

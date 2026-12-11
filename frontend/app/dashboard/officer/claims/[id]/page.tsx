@@ -190,33 +190,9 @@ export default function OfficerClaimDetail() {
         console.warn("Backend claim fetch error:", err);
       }
 
-      // Fallback to cached claims if not found on backend
-      if (!claimData) {
-        const cachedStr = localStorage.getItem("agrisense_cached_claims");
-        if (cachedStr) {
-          const cachedList = JSON.parse(cachedStr);
-          const found = cachedList.find((c: any) => String(c.id) === String(claimId));
-          if (found) {
-            claimData = {
-              id: found.id,
-              farmer_name: "Farmer",
-              farm_name: "Farm record unavailable",
-              claim_type: found.claim_type || "unknown",
-              description: found.description || "No description recorded",
-              status: found.status || "unknown",
-              submitted_at: found.submitted_at || "",
-              officer_remarks: found.officer_remarks || null,
-              ai_damage_score: found.ai_score ?? null,
-              payout_amount: found.payout_amount ?? null,
-              images: [],
-              ndvi_mean: null,
-              gee_status: null,
-              farm_id: found.farm_id ?? undefined,
-              weather: null,
-            };
-          }
-        }
-      }
+      try {
+        localStorage.removeItem("agrisense_cached_claims");
+      } catch {}
 
       if (!claimData) {
         throw new Error("Claim not found");
