@@ -1,7 +1,7 @@
 import asyncio
 import sys
 import os
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from datetime import datetime, timezone, date
 from sqlalchemy import select, text

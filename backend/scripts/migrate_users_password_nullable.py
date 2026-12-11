@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-DB_PATH = Path(__file__).with_name("agrisense.db")
+DB_PATH = Path(__file__).resolve().parent.parent / "agrisense.db"
 
 if not DB_PATH.exists():
     print(f"{DB_PATH.name} not found - a fresh database will be created with the nullable column.")

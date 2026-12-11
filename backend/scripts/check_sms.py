@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
 os.environ.setdefault("FAST2SMS_API_KEY", "RcS9xRNQPWpOHydIQFwjLe11A0WvMJ7MOmalIUWXrHxcIPnESHPXV2ROHTtS")
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.copilot.delivery import dispatch_sms_alert
 

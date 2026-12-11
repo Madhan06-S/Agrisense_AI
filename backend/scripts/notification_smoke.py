@@ -68,6 +68,7 @@ def get_base_url() -> str:
 def try_mint_token() -> str | None:
     """Best-effort: mint a token for the seeded farmer when no token is supplied."""
     try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         from app.core.security import create_access_token
         from app.models.user import UserRole
 
