@@ -419,13 +419,12 @@ function DashboardContent() {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="order-first lg:order-last lg:col-span-7">
-            <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
-              <div className="rounded-[13px] border border-line bg-surface p-3.5">
+            <div className="rounded-xl border border-line bg-surface p-3.5 shadow-xs">
                 <div className="flex items-center justify-between pb-2.5">
                   <h2 className="flex items-center gap-2 text-[15px] font-semibold text-text">
                     <MapPin className="h-4 w-4 text-primary" /> Farm on the map
                   </h2>
-                  <span className="text-[11.5px] font-medium tabular-nums text-muted">
+                  <span className="font-mono text-[11.5px] font-medium tabular-nums text-muted">
                     {points.length > 0 ? `${points.length} boundary points` : "No boundary yet"}
                   </span>
                 </div>
@@ -443,7 +442,6 @@ function DashboardContent() {
                   hasOverlap={hasOverlap}
                   activeStep={activeStep}
                 />
-              </div>
             </div>
           </div>
 
@@ -452,9 +450,9 @@ function DashboardContent() {
               <div className="farmer-surface space-y-4 p-5 sm:p-6">
                 <div className="border-b border-line pb-3">
                   <p className="ds-label">Step one</p>
-                  <h2 className="mt-1.5 font-serif text-2xl text-cream">Find your field</h2>
+                  <h2 className="mt-1.5 font-serif text-2xl text-text">Find your field</h2>
                 </div>
-                <ul className="space-y-2 text-sm text-cream">
+                <ul className="space-y-2 text-sm text-text">
                   <li className="flex gap-2">
                     <span className="font-bold text-gold">1</span>
                     <span>
@@ -479,11 +477,11 @@ function DashboardContent() {
                 </ul>
 
                 <div className="rounded-lg border border-line bg-surface-2 p-3 text-xs">
-                  <p className="mb-1 text-[10px] uppercase tracking-[0.12em] text-muted">
+                  <p className="mb-1 text-xs font-medium text-muted">
                     Detected location
                   </p>
                   {location.village || location.district || location.state ? (
-                    <p className="text-cream">
+                    <p className="text-text">
                       {[location.village, location.taluka, location.district, location.state]
                         .filter(Boolean)
                         .join(", ")}
@@ -520,9 +518,9 @@ function DashboardContent() {
               <div className="farmer-surface space-y-4 p-5 sm:p-6">
                 <div className="border-b border-line pb-3">
                   <p className="ds-label">Step two</p>
-                  <h2 className="mt-1.5 font-serif text-2xl text-cream">Draw the boundary</h2>
+                  <h2 className="mt-1.5 font-serif text-2xl text-text">Draw the boundary</h2>
                 </div>
-                <p className="text-sm text-cream">
+                <p className="text-sm text-text">
                   Tap each corner of the field, one after another, until you are back at the start.
                   Drag a corner to move it. Tap a corner again to remove it.
                 </p>
@@ -543,7 +541,7 @@ function DashboardContent() {
                       type="button"
                       onClick={() => setPoints(points.slice(0, -1))}
                       disabled={points.length === 0}
-                      className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1.5 text-xs text-cream transition-colors hover:border-muted hover:bg-surface disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1.5 text-xs text-text transition-colors hover:border-muted hover:bg-surface disabled:opacity-40"
                     >
                       <RotateCcw className="w-3.5 h-3.5" /> Undo
                     </button>
@@ -601,7 +599,7 @@ function DashboardContent() {
                   <button
                     type="button"
                     onClick={() => setActiveStep(1)}
-                    className="flex items-center gap-1 rounded-lg border border-line bg-surface px-4 py-2.5 font-semibold text-cream hover:bg-bg"
+                    className="flex items-center gap-1 rounded-lg border border-line bg-surface px-4 py-2.5 font-semibold text-text hover:bg-bg"
                   >
                     <ArrowLeft className="w-4 h-4" /> Back
                   </button>
@@ -622,25 +620,25 @@ function DashboardContent() {
                 onSubmit={handleSubmit((values) => createFarmMutation.mutate(values))}
                 className="farmer-surface space-y-4 p-5"
               >
-                <h2 className="border-b border-line pb-3 font-serif text-2xl text-cream">
+                <h2 className="border-b border-line pb-3 font-serif text-2xl text-text">
                   Step 3. Crop and details
                 </h2>
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="rounded-lg border border-line p-2.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    <p className="text-xs font-medium text-muted">
                       Area
                     </p>
-                    <p className="text-sm font-bold text-gold">
-                      {areaHa.toFixed(2)} ha{" "}
+                    <p className="text-sm font-bold text-primary">
+                      {areaHa > 0 ? areaHa.toFixed(2) : "-"} ha{" "}
                       <span className="font-normal text-muted">({areaAcres} acres)</span>
                     </p>
                   </div>
                   <div className="rounded-lg border border-line p-2.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    <p className="text-xs font-medium text-muted">
                       Boundary
                     </p>
-                    <p className="flex items-center gap-1 text-sm font-semibold text-gold">
+                    <p className="flex items-center gap-1 text-sm font-semibold text-primary">
                       <Check className="w-3.5 h-3.5" /> {points.length} corners
                     </p>
                   </div>
@@ -649,7 +647,7 @@ function DashboardContent() {
                 <div>
                   <label
                     htmlFor="farm-name"
-                    className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-muted"
+                    className="mb-1.5 block text-xs font-medium text-muted"
                   >
                     Farm name
                   </label>
@@ -671,14 +669,14 @@ function DashboardContent() {
                   <div>
                     <label
                       htmlFor="farm-crop"
-                      className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-muted"
+                      className="mb-1.5 block text-xs font-medium text-muted"
                     >
                       Crop grown
                     </label>
                     <select
                       id="farm-crop"
                       {...register("crop_type")}
-                      className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-cream focus:border-gold/60 focus:outline-none"
+                      className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-text focus:border-gold/60 focus:outline-none"
                     >
                       {CROPS.map((c) => (
                         <option key={c} value={c}>
@@ -738,7 +736,7 @@ function DashboardContent() {
                   <select
                     id="farm-scheme"
                     {...register("insurance_scheme")}
-                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-cream focus:border-gold/60 focus:outline-none"
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-text focus:border-gold/60 focus:outline-none"
                   >
                     <option value="NONE">Not enrolled yet</option>
                     <option value="PMFBY">PMFBY - Pradhan Mantri Fasal Bima Yojana</option>
@@ -809,7 +807,7 @@ function DashboardContent() {
                       ))}
                     </div>
                   ) : (
-                    <p className="pt-1 text-xs text-cream">
+                    <p className="pt-1 text-xs text-text">
                       {[location.village, location.taluka, location.district, location.state]
                         .filter(Boolean)
                         .join(", ") ||
@@ -834,7 +832,7 @@ function DashboardContent() {
                   <button
                     type="button"
                     onClick={() => setActiveStep(2)}
-                    className="flex items-center gap-1 rounded-lg border border-line bg-surface px-4 py-2.5 font-semibold text-cream hover:bg-bg"
+                    className="flex items-center gap-1 rounded-lg border border-line bg-surface px-4 py-2.5 font-semibold text-text hover:bg-bg"
                   >
                     <ArrowLeft className="w-4 h-4" /> Back
                   </button>
@@ -860,7 +858,7 @@ function DashboardContent() {
                 <div className="flex items-start gap-3 border-b border-line pb-3">
                   <CheckCircle2 className="w-8 h-8 shrink-0 text-gold" />
                   <div>
-                    <h2 className="font-serif text-2xl text-cream">Farm registered</h2>
+                    <h2 className="font-serif text-2xl text-text">Farm registered</h2>
                     <p className="text-xs text-muted">
                       Farm #{submittedFarm.id} is saved. Satellite monitoring for this boundary
                       starts with the next imagery update.
@@ -870,11 +868,11 @@ function DashboardContent() {
                 <dl className="divide-y divide-[var(--border)] text-sm">
                   <div className="flex justify-between py-2">
                     <dt className="text-muted">Name</dt>
-                    <dd className="font-medium text-cream">{submittedFarm.name}</dd>
+                    <dd className="font-medium text-text">{submittedFarm.name}</dd>
                   </div>
                   <div className="flex justify-between py-2">
                     <dt className="text-muted">Crop</dt>
-                    <dd className="text-cream">{submittedFarm.crop_type}</dd>
+                    <dd className="text-text">{submittedFarm.crop_type}</dd>
                   </div>
                   <div className="flex justify-between py-2">
                     <dt className="text-muted">Area</dt>
@@ -926,13 +924,13 @@ function DashboardContent() {
         </div>
 
         <div className="mt-12 space-y-4">
-          <h2 className="flex items-center gap-2 font-serif text-2xl text-cream">
+          <h2 className="flex items-center gap-2 font-serif text-2xl text-text">
             <Wheat className="w-5 h-5 text-gold" /> Your registered farms ({farms.length})
           </h2>
           {farmsLoading && <p className="text-sm text-muted">Loading your farms...</p>}
           {!farmsLoading && farms.length === 0 && (
             <div className="farmer-surface space-y-1 p-6 text-center">
-              <p className="font-serif text-xl text-cream">No farm registered yet</p>
+              <p className="font-serif text-xl text-text">No farm registered yet</p>
               <p className="text-xs text-muted">
                 Use the steps above to register your first plot, then satellite monitoring and claim
                 filing become available for it.
@@ -949,14 +947,14 @@ function DashboardContent() {
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="flex items-center gap-2 text-[15px] text-cream">
+                      <h3 className="flex items-center gap-2 text-[15px] text-text">
                         <Wheat className="w-4 h-4 text-gold" /> {farm.name}
                       </h3>
                       <span className="shrink-0 rounded-lg border border-gold/30 bg-goldsoft px-2 py-0.5 text-[11px] font-semibold text-gold">
                         {farm.crop_type}
                       </span>
                     </div>
-                    <div className="space-y-1 text-xs text-cream">
+                    <div className="space-y-1 text-xs text-text">
                       <p className="flex items-center gap-1.5">
                         <MapPin className="h-3.5 w-3.5 shrink-0 text-muted" />
                         {[farm.village, farm.district, farm.state].filter(Boolean).join(", ") ||
@@ -989,7 +987,7 @@ function DashboardContent() {
                       type="button"
                       onClick={() => refreshSatelliteMutation.mutate(farm.id)}
                       disabled={refreshSatelliteMutation.isPending}
-                      className="flex items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 py-2 text-xs font-semibold text-cream hover:bg-bg disabled:opacity-40"
+                      className="flex items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 py-2 text-xs font-semibold text-text hover:bg-bg disabled:opacity-40"
                       title="Fetch latest satellite NDVI"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -998,7 +996,7 @@ function DashboardContent() {
                       type="button"
                       disabled={!hasBoundary}
                       onClick={() => setViewingFarm(farm)}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface py-2 text-xs font-semibold text-cream hover:bg-bg disabled:opacity-40"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface py-2 text-xs font-semibold text-text hover:bg-bg disabled:opacity-40"
                     >
                       <Eye className="w-3.5 h-3.5" /> View boundary
                     </button>
@@ -1033,7 +1031,7 @@ function DashboardContent() {
             <div className="w-full max-w-4xl overflow-hidden rounded-lg border border-line bg-surface">
               <div className="flex items-center justify-between border-b border-line p-4">
                 <div>
-                  <h3 className="flex items-center gap-2 text-[15px] text-cream">
+                  <h3 className="flex items-center gap-2 text-[15px] text-text">
                     <LandPlot className="w-4 h-4 text-muted" /> {viewingFarm.name}
                   </h3>
                   <p className="text-xs text-muted">

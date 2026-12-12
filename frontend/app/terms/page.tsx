@@ -16,12 +16,13 @@ const UPDATED = legalConfig.updatedDate;
 export default function TermsPage() {
   return (
     <LegalLayout
+      category="Terms"
       title="Terms & Conditions"
       updated={UPDATED}
       summary="These terms govern your use of the AgriSense AI portal. By signing in or submitting a farm or claim, you accept them."
     >
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">1. The service</h2>
+        <h2 className="text-base font-semibold text-text">1. The service</h2>
         <p>
           {LEGAL_ENTITY} provides software that assesses crop and forage loss using satellite vegetation
           data, weather records, and geo-tagged field photographs, and that routes the result to an
@@ -32,7 +33,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">2. Eligibility and your account</h2>
+        <h2 className="text-base font-semibold text-text">2. Eligibility and your account</h2>
         <ul className="list-disc pl-5 space-y-2">
           <li>You must be an enrolled farmer or pastoralist, or an officer authorised by a scheme administrator, to use the portal.</li>
           <li>You are responsible for keeping your mobile number and one-time password confidential.</li>
@@ -42,7 +43,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">3. Information you provide</h2>
+        <h2 className="text-base font-semibold text-text">3. Information you provide</h2>
         <p>
           You must give accurate farm boundaries, crop details, incident dates, and photographs that you
           took at the insured plot. Submitting a photograph that was not taken at the plot, altering
@@ -57,7 +58,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">4. How decisions are made</h2>
+        <h2 className="text-base font-semibold text-text">4. How decisions are made</h2>
         <ul className="list-disc pl-5 space-y-2">
           <li>
             Each claim receives an automated assessment built from satellite, weather, and photo
@@ -80,7 +81,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">5. Third-party data</h2>
+        <h2 className="text-base font-semibold text-text">5. Third-party data</h2>
         <p>
           Satellite imagery, weather records, and map data come from external providers, including the
           Copernicus Sentinel programme and public weather services. These sources can be interrupted, may
@@ -90,7 +91,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">6. Acceptable use</h2>
+        <h2 className="text-base font-semibold text-text">6. Acceptable use</h2>
         <p>You agree not to:</p>
         <ul className="list-disc pl-5 space-y-2">
           <li>Access data belonging to another farmer, or a claim you are not assigned to review.</li>
@@ -101,7 +102,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">7. Intellectual property</h2>
+        <h2 className="text-base font-semibold text-text">7. Intellectual property</h2>
         <p>
           The portal, its interface, and its underlying software remain the property of {LEGAL_ENTITY} and
           its licensors. You keep ownership of the photographs and farm records you submit, and you grant
@@ -111,7 +112,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">8. Availability and changes</h2>
+        <h2 className="text-base font-semibold text-text">8. Availability and changes</h2>
         <p>
           The portal is offered as a pilot service. It may be unavailable during maintenance, and features
           may change. Where a claim deadline would be affected by an outage, contact your block agriculture
@@ -120,7 +121,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">9. Limitation of liability</h2>
+        <h2 className="text-base font-semibold text-text">9. Limitation of liability</h2>
         <p>
           To the extent permitted by law, {LEGAL_ENTITY} is not liable for indirect or consequential loss
           arising from use of the portal, from a delay in claim processing caused by an external data
@@ -132,10 +133,10 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">10. Privacy</h2>
+        <h2 className="text-base font-semibold text-text">10. Privacy</h2>
         <p>
           Our handling of personal data is described in the{" "}
-          <Link href="/privacy" className="text-emerald-700 underline underline-offset-4">
+          <Link href="/privacy" className="text-primary underline underline-offset-4">
             Privacy Policy
           </Link>
           , which forms part of these terms.
@@ -143,7 +144,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">11. Governing law</h2>
+        <h2 className="text-base font-semibold text-text">11. Governing law</h2>
         <p>
           These terms are governed by the laws of India. Disputes are subject to the exclusive jurisdiction
           of the courts at the place where the operating entity is registered. Grievances about insurance
@@ -153,10 +154,10 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">12. Contact</h2>
+        <h2 className="text-base font-semibold text-text">12. Contact</h2>
         <p>
           Questions about these terms:{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`} className="text-emerald-700 underline underline-offset-4">
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-4">
             {CONTACT_EMAIL}
           </a>
           .

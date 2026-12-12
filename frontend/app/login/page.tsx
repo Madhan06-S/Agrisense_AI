@@ -371,7 +371,7 @@ function LoginContent() {
           <Brand href="/" className="transition-opacity hover:opacity-85" />
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-cream"
+            className="inline-flex items-center gap-2 rounded-full border border-[#f5f2ea]/20 bg-[#0b1610]/55 px-3.5 py-1.5 text-sm font-medium text-[#f5f2ea] backdrop-blur-sm transition-colors hover:border-[#f5f2ea]/45 hover:bg-[#0b1610]/80"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to home
@@ -381,58 +381,25 @@ function LoginContent() {
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-6 sm:py-10">
         <div className="w-full max-w-[440px]">
-          <div className="relative rounded-[20px] border border-white/15 bg-[rgba(8,20,13,0.42)] p-5 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.85)] backdrop-blur-2xl sm:p-7">
+          <div className="relative rounded-2xl border border-[#f5f2ea]/18 bg-[#0b1610]/78 p-6 shadow-[0_32px_84px_-24px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(245,242,234,0.1)] backdrop-blur-2xl sm:p-8">
             <div className="space-y-2 text-center">
-              <h1 className="serif text-[32px] leading-tight text-cream sm:text-[38px]">
-                Welcome back
+              <h1 className="serif text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-[#f5f2ea] sm:text-[38px]">
+                {step === "phone" ? "Welcome back" : "Verify mobile number"}
               </h1>
-              <p className="mx-auto max-w-[36ch] text-[14.5px] leading-relaxed text-cream/70">
-                Sign in to manage your plot, claims and payouts.
+              <p className="mx-auto max-w-[36ch] text-[14.5px] leading-relaxed text-[#cfd8d1]">
+                {step === "phone"
+                  ? "Sign in with your registered mobile number to manage plots, claims and payouts."
+                  : "Enter the 6-digit verification code sent to your mobile number."}
               </p>
             </div>
 
-            <div
-              className="mt-5 flex items-center justify-center gap-2.5 text-[12px] font-medium"
-              aria-hidden="true"
-            >
-              <span
-                className={`flex items-center gap-2 rounded-full px-3 py-1 transition-colors ${
-                  step === "phone" ? "bg-primary text-on-gold" : "text-muted"
-                }`}
-              >
-                <span
-                  className={`grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold ${
-                    step === "phone" ? "bg-bg/20 text-on-gold" : "border border-white/25"
-                  }`}
-                >
-                  1
-                </span>
-                Mobile number
-              </span>
-              <span className="h-px w-5 bg-white/15" />
-              <span
-                className={`flex items-center gap-2 rounded-full px-3 py-1 transition-colors ${
-                  step === "otp" ? "bg-primary text-on-gold" : "text-muted"
-                }`}
-              >
-                <span
-                  className={`grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold ${
-                    step === "otp" ? "bg-bg/20 text-on-gold" : "border border-white/25"
-                  }`}
-                >
-                  2
-                </span>
-                Verify code
-              </span>
-            </div>
-
-            <div className="mt-5 space-y-4">
+            <div className="mt-6 space-y-5">
               <div className="space-y-2">
-                <p className="text-[13px] font-medium text-cream">Sign in as</p>
+                <p className="text-[13px] font-medium text-[#f5f2ea]">Sign in as</p>
                 <div
                   role="group"
                   aria-label="Sign in as"
-                  className="grid grid-cols-2 gap-1 rounded-full border border-white/12 bg-black/20 p-1"
+                  className="grid grid-cols-2 gap-1 rounded-full border border-[#f5f2ea]/14 bg-[#07100b]/60 p-1"
                 >
                   {[
                     { key: "farmer" as const, label: "Farmer", Icon: Sprout },
@@ -443,10 +410,10 @@ function LoginContent() {
                       type="button"
                       onClick={() => handleRoleChange(key)}
                       aria-pressed={role === key}
-                      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-3 text-sm transition-all duration-200 ${
+                      className={`inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-sm transition-all duration-200 ${
                         role === key
-                          ? "bg-primary font-medium text-on-gold shadow-sm"
-                          : "text-muted hover:bg-white/5 hover:text-cream"
+                          ? "bg-primary font-semibold text-on-gold shadow-sm"
+                          : "text-[#cfd8d1] hover:bg-white/5 hover:text-[#f5f2ea]"
                       }`}
                     >
                       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -459,10 +426,10 @@ function LoginContent() {
               {error && (
                 <div
                   role="alert"
-                  className="space-y-2 rounded-xl border border-problem/35 bg-problem-soft p-3.5 text-sm text-problem"
+                  className="space-y-2 rounded-xl border border-problem/40 bg-[#2b1412]/80 p-3.5 text-sm text-[#f7c5bc]"
                 >
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-problem" aria-hidden="true" />
                     <span className="leading-relaxed">{error}</span>
                   </div>
                   {isNetworkError && (
@@ -472,7 +439,7 @@ function LoginContent() {
                         if (step === "phone") handleSendOtp();
                         else handleVerifyOtp();
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-problem/40 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-problem/10"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-problem/45 px-3 py-1.5 text-xs font-medium text-[#f7c5bc] transition-colors hover:bg-problem/15"
                     >
                       <RefreshCw className="h-3 w-3" />
                       Retry connection
@@ -482,8 +449,8 @@ function LoginContent() {
               )}
 
               {infoMessage && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-ok/30 bg-ok-soft p-3.5 text-sm text-ok">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-ok/35 bg-[#102618]/80 p-3.5 text-sm text-[#b9e6c7]">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ok" aria-hidden="true" />
                   <span className="leading-relaxed">{infoMessage}</span>
                 </div>
               )}
@@ -493,12 +460,12 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="phone"
-                      className="mb-2 block text-[13px] font-medium text-cream"
+                      className="mb-2 block text-[13px] font-medium text-[#f5f2ea]"
                     >
                       Registered mobile number
                     </label>
-                    <div className="flex items-stretch overflow-hidden rounded-xl border border-white/15 bg-black/25 transition-all duration-200 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-                      <span className="flex items-center border-r border-white/10 px-4 text-[15px] font-medium text-muted">
+                    <div className="flex items-stretch overflow-hidden rounded-xl border border-[#f5f2ea]/18 bg-[#07100b]/65 transition-all duration-200 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                      <span className="flex items-center border-r border-[#f5f2ea]/12 px-4 font-mono text-[14px] font-medium text-[#c2cbc4]">
                         +91
                       </span>
                       <input
@@ -507,7 +474,7 @@ function LoginContent() {
                         value={phone}
                         onChange={handlePhoneChange}
                         placeholder="10-digit number"
-                        className="w-full bg-transparent px-4 py-3.5 text-[15px] tracking-[0.06em] text-cream placeholder:text-white/35 focus:outline-none"
+                        className="w-full bg-transparent px-4 py-3.5 font-mono text-[15px] tracking-[0.06em] text-[#f5f2ea] placeholder:font-sans placeholder:tracking-normal placeholder:text-[#9fb0a4]/70 focus:outline-none"
                         maxLength={10}
                         inputMode="numeric"
                         autoComplete="tel-national"
@@ -519,7 +486,7 @@ function LoginContent() {
                         </span>
                       )}
                     </div>
-                    <p className="mt-2 text-xs text-cream/60">
+                    <p className="mt-2 text-xs text-[#b5c2b9]">
                       We&apos;ll send a 6-digit verification code to this number.
                     </p>
                   </div>
@@ -527,7 +494,7 @@ function LoginContent() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="ds-btn ds-btn-primary w-full"
+                    className="ds-btn ds-btn-primary w-full font-semibold active:scale-[0.985]"
                   >
                     {loading ? (
                       <>
@@ -548,7 +515,7 @@ function LoginContent() {
                     <div className="mb-2 flex items-center justify-between">
                       <label
                         htmlFor="otp-0"
-                        className="block text-[13px] font-medium text-cream"
+                        className="block text-[13px] font-medium text-[#f5f2ea]"
                       >
                         6-digit verification code
                       </label>
@@ -564,9 +531,9 @@ function LoginContent() {
                         Change number
                       </button>
                     </div>
-                    <p className="mb-3 text-xs text-cream/65">
+                    <p className="mb-3 text-xs text-[#c2cbc4]">
                       Code sent to{" "}
-                      <span className="font-medium text-cream">+91 {phone}</span>
+                      <span className="font-mono font-medium text-[#f5f2ea]">+91 {phone}</span>
                     </p>
                     <div className="flex justify-between gap-2">
                       {Array.from({ length: 6 }).map((_, i) => (
@@ -586,11 +553,11 @@ function LoginContent() {
                           onPaste={handleOtpPaste}
                           maxLength={6}
                           autoFocus={i === 0}
-                          className="h-[56px] w-full min-w-0 rounded-xl border border-white/15 bg-black/25 text-center font-mono text-[22px] text-cream transition-all duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                          className="h-[54px] w-full min-w-0 rounded-xl border border-[#f5f2ea]/18 bg-[#07100b]/65 text-center font-mono text-[22px] text-[#f5f2ea] transition-all duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                         />
                       ))}
                     </div>
-                    <div className="mt-3 flex items-center justify-between text-xs text-muted">
+                    <div className="mt-3 flex items-center justify-between text-xs text-[#c2cbc4]">
                       <span className="inline-flex items-center gap-1.5">
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
@@ -598,7 +565,7 @@ function LoginContent() {
                           }`}
                         />
                         Expires in{" "}
-                        <strong className="font-mono font-semibold tabular-nums text-cream">
+                        <strong className="font-mono font-semibold tabular-nums text-[#f5f2ea]">
                           {formatTimer(timer)}
                         </strong>
                       </span>
@@ -606,7 +573,7 @@ function LoginContent() {
                         type="button"
                         onClick={handleResendOtp}
                         disabled={timer > 240 || loading}
-                        className="font-medium text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+                        className="font-medium text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-[#89998e] disabled:no-underline"
                       >
                         Resend code
                       </button>
@@ -616,7 +583,7 @@ function LoginContent() {
                   <button
                     type="submit"
                     disabled={loading || otp.length !== 6}
-                    className="ds-btn ds-btn-primary w-full"
+                    className="ds-btn ds-btn-primary w-full font-semibold active:scale-[0.985]"
                   >
                     {loading ? (
                       <>
@@ -633,26 +600,26 @@ function LoginContent() {
                 </form>
               )}
 
-              <p className="text-center text-[11.5px] leading-relaxed text-cream/55">
+              <p className="text-center text-xs leading-relaxed text-[#b5c2b9]">
                 OTP-only sign in. We never ask for passwords or payment details.
               </p>
 
               {!isProduction && (
-                <div className="flex flex-wrap items-center justify-center gap-2 border-t border-white/10 pt-3 text-[11px] text-muted">
-                  <span className="rounded-full border border-white/15 px-2 py-0.5 font-medium">
+                <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[#f5f2ea]/12 pt-3.5 text-xs text-[#c2cbc4]">
+                  <span className="rounded-md border border-[#f5f2ea]/18 px-2 py-0.5 font-mono text-[10.5px] font-medium">
                     DEV
                   </span>
                   <button
                     type="button"
                     onClick={() => handleInstantDemoLogin("9876543210")}
-                    className="rounded-full border border-white/15 px-2.5 py-1 transition-colors hover:border-primary/50 hover:text-cream"
+                    className="rounded-full border border-[#f5f2ea]/18 px-3 py-1 transition-colors hover:border-primary/60 hover:text-[#f5f2ea]"
                   >
                     Farmer demo
                   </button>
                   <button
                     type="button"
                     onClick={() => handleInstantDemoLogin("9876543299")}
-                    className="rounded-full border border-white/15 px-2.5 py-1 transition-colors hover:border-primary/50 hover:text-cream"
+                    className="rounded-full border border-[#f5f2ea]/18 px-3 py-1 transition-colors hover:border-primary/60 hover:text-[#f5f2ea]"
                   >
                     Officer demo
                   </button>
@@ -661,13 +628,13 @@ function LoginContent() {
             </div>
           </div>
 
-          <div className="mt-5 flex flex-col items-center justify-between gap-2 px-1 text-[12px] text-muted sm:flex-row">
+          <div className="mt-5 flex flex-col items-center justify-between gap-2 rounded-xl bg-[#0b1610]/50 px-3.5 py-2 text-xs text-[#d1d9d2] backdrop-blur-sm sm:flex-row">
             <span>Personal data processed under the DPDP Act, 2023.</span>
             <span className="flex items-center gap-4">
-              <Link href="/privacy" className="underline underline-offset-4 hover:text-cream">
+              <Link href="/privacy" className="underline underline-offset-4 hover:text-[#f5f2ea]">
                 Privacy
               </Link>
-              <Link href="/terms" className="underline underline-offset-4 hover:text-cream">
+              <Link href="/terms" className="underline underline-offset-4 hover:text-[#f5f2ea]">
                 Terms
               </Link>
             </span>
@@ -675,7 +642,7 @@ function LoginContent() {
         </div>
       </main>
 
-      <footer className="relative z-10 border-t border-white/10 py-4 text-center text-[12px] text-muted">
+      <footer className="relative z-10 border-t border-[#f5f2ea]/12 bg-[#0b1610]/65 py-4 text-center font-mono text-xs text-[#c2cbc4] backdrop-blur-sm">
         AgriSense AI · Parametric crop insurance pilot
       </footer>
     </div>

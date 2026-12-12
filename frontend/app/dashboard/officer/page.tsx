@@ -412,14 +412,13 @@ export default function OfficerOverviewPage() {
 
       {/* Main Operations Split */}
       <div className="grid items-start gap-5 lg:grid-cols-12">
-        {/* Left: Verification Queue inside Double-Bezel tray */}
+        {/* Left: Verification Queue */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5 lg:col-span-7"
+          className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs lg:col-span-7"
         >
-          <section className="flex flex-col overflow-hidden rounded-[13px] border border-line bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
             <div>
               <h2 className="text-[15px] font-semibold text-text">Verification Queue</h2>
@@ -555,7 +554,6 @@ export default function OfficerOverviewPage() {
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
-          </section>
         </motion.div>
 
         {/* Right: Map & Portfolio Summary */}
@@ -565,8 +563,7 @@ export default function OfficerOverviewPage() {
           transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-col gap-5 lg:col-span-5"
         >
-          <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5">
-            <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
+          <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
             <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <div>
                 <h2 className="text-[15px] font-semibold text-text">Monitored Plots</h2>
@@ -595,8 +592,7 @@ export default function OfficerOverviewPage() {
                 />
               )}
             </div>
-            </section>
-          </div>
+          </section>
 
           <section className="rounded-xl border border-line bg-surface p-5 space-y-4">
             <div>

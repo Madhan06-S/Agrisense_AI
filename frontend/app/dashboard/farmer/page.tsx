@@ -448,22 +448,19 @@ export default function FarmerDashboard() {
           {/* Left focal column (7 cols): Crop Health Double-Bezel + Recent Claims */}
           <div className="space-y-5 lg:col-span-7">
             {loading ? (
-              <div className="rounded-2xl border border-line/70 bg-[#E7EAE4]/70 p-1.5">
-                <div className="rounded-[13px] border border-line bg-surface p-6 space-y-4">
-                  <Skeleton className="h-3.5 w-28" />
-                  <Skeleton className="h-10 w-56" />
-                  <Skeleton className="h-4 w-72" />
-                  <Skeleton className="h-11 w-48 rounded-lg" />
-                </div>
+              <div className="rounded-xl border border-line bg-surface p-6 space-y-4">
+                <Skeleton className="h-3.5 w-28" />
+                <Skeleton className="h-10 w-56" />
+                <Skeleton className="h-4 w-72" />
+                <Skeleton className="h-11 w-48 rounded-lg" />
               </div>
             ) : (
               <motion.section
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-                className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5"
+                className="rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6"
               >
-                <div className="rounded-[13px] border border-line bg-surface p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] sm:p-6">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">
@@ -578,7 +575,6 @@ export default function FarmerDashboard() {
                       </ButtonLink>
                     </div>
                   ) : null}
-                </div>
               </motion.section>
             )}
 

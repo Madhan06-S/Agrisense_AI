@@ -1,64 +1,57 @@
 import Link from "next/link";
 import React from "react";
-import { Shield } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { Brand } from "@/components/brand";
+import GovFooter from "@/components/GovFooter";
 
 type LegalLayoutProps = {
   title: string;
-  updated: string;
+  updated?: string;
   summary: string;
+  category?: string;
   children: React.ReactNode;
 };
 
-export function LegalLayout({ title, updated, summary, children }: LegalLayoutProps) {
+export function LegalLayout({
+  title,
+  updated,
+  summary,
+  category = "Public notice",
+  children,
+}: LegalLayoutProps) {
   return (
-    <div className="min-h-screen bg-[#F7F9F5] text-slate-900 font-sans flex flex-col">
-      <header className="bg-white border-b border-slate-200/80 py-3.5 px-4 sm:px-6 md:px-14">
-        <div className="max-w-3xl mx-auto flex justify-between items-center">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[#15803d]">
-              <Shield className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-base font-extrabold text-slate-900 tracking-tight leading-none">
-                AgriSense <span className="text-emerald-700">AI</span>
-              </p>
-              <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest mt-1">
-                Parametric Crop Insurance
-              </p>
-            </div>
-          </Link>
-          <Link href="/" className="text-xs font-mono font-bold text-slate-600 hover:text-emerald-700">
-            Back to site
+    <div className="officer-theme flex min-h-screen flex-col bg-bg text-text">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 w-full max-w-4xl items-center justify-between px-4 sm:px-6">
+          <Brand href="/" tone="light" subtitle="Parametric Crop Insurance" />
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-text transition-colors hover:bg-surface-2"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            Back to home
           </Link>
         </div>
       </header>
 
-      <main className="flex-1 px-4 sm:px-6 md:px-14 py-12 sm:py-16">
-        <article className="max-w-3xl mx-auto">
-          <p className="text-xs font-mono font-bold uppercase tracking-widest text-emerald-800">
-            Legal
-          </p>
-          <h1 className="mt-3 text-3xl sm:text-4xl font-black tracking-tight text-slate-900">
+      <main className="flex-1 px-4 py-10 sm:px-6 sm:py-14">
+        <article className="mx-auto max-w-4xl">
+          <p className="text-[12.5px] font-medium text-primary">{category}</p>
+          <h1 className="serif mt-2 text-3xl font-medium tracking-[-0.02em] text-text sm:text-4xl">
             {title}
           </h1>
-          <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-2xl">{summary}</p>
-          <p className="mt-2 text-xs font-mono text-slate-500">Last updated: {updated}</p>
+          <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted">{summary}</p>
+          {updated ? (
+            <p className="mt-2 font-mono text-xs text-muted">Last updated: {updated}</p>
+          ) : null}
 
-          <div className="mt-8 bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-9 space-y-7 text-sm text-slate-700 leading-relaxed">
+          <div className="mt-8 space-y-7 rounded-2xl border border-line bg-surface p-6 text-[14.5px] leading-relaxed text-text/90 shadow-xs sm:p-9">
             {children}
           </div>
-
-          <p className="mt-8 text-xs font-mono text-slate-500">
-            <Link href="/privacy" className="hover:text-emerald-700 underline underline-offset-4">
-              Privacy Policy
-            </Link>
-            <span className="mx-3 text-slate-300">|</span>
-            <Link href="/terms" className="hover:text-emerald-700 underline underline-offset-4">
-              Terms &amp; Conditions
-            </Link>
-          </p>
         </article>
       </main>
+
+      <GovFooter />
     </div>
   );
 }

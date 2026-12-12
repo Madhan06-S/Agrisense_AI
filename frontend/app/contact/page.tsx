@@ -1,18 +1,30 @@
-import Link from "next/link";
+import { LegalLayout } from "@/components/legal/LegalLayout";
 
 export default function ContactPage() {
   return (
-    <main className="min-h-screen bg-[#F7F9F5] px-4 sm:px-6 md:px-14 py-12">
-      <div className="max-w-3xl mx-auto space-y-4">
-        <Link href="/" className="text-sm text-[#15803d] hover:underline">Back to home</Link>
-        <h1 className="text-2xl font-extrabold text-slate-900">Contact</h1>
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2 text-sm text-slate-700">
-          <p><strong>Farmer helpline:</strong> 1800-XXX-XXXX (toll free)</p>
-          <p><strong>Officer desk:</strong> block.agri@agrisense.gov.in</p>
-          <p><strong>Technical support:</strong> support@agrisense.gov.in</p>
-          <p><strong>Hours:</strong> Monday to Saturday, 9 AM to 6 PM</p>
+    <LegalLayout
+      title="Contact"
+      category="Support"
+      summary="Reach our farmer helpline, block agriculture desk, or technical support team."
+    >
+      <dl className="divide-y divide-line">
+        <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between">
+          <dt className="font-medium text-muted">Farmer helpline</dt>
+          <dd className="font-mono font-semibold text-text">1800-XXX-XXXX (toll free)</dd>
         </div>
-      </div>
-    </main>
+        <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between">
+          <dt className="font-medium text-muted">Officer desk</dt>
+          <dd className="font-mono text-primary">block.agri@agrisense.gov.in</dd>
+        </div>
+        <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between">
+          <dt className="font-medium text-muted">Technical support</dt>
+          <dd className="font-mono text-primary">support@agrisense.gov.in</dd>
+        </div>
+        <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between">
+          <dt className="font-medium text-muted">Hours</dt>
+          <dd className="text-text">Monday to Saturday, 9 AM to 6 PM</dd>
+        </div>
+      </dl>
+    </LegalLayout>
   );
 }

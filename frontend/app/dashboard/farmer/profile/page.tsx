@@ -68,9 +68,8 @@ export default function FarmerProfilePage() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5"
+          className="rounded-xl border border-line bg-surface p-6 shadow-xs"
         >
-          <div className="rounded-[13px] border border-line bg-surface p-6">
             <div className="flex items-center gap-4">
               <div className="grid h-12 w-12 place-items-center rounded-xl border border-primary/25 bg-primary-soft text-primary">
                 <User className="h-5 w-5" />
@@ -103,7 +102,6 @@ export default function FarmerProfilePage() {
                 <dd className="text-[14px] font-semibold tabular-nums text-text">{claimCount}</dd>
               </div>
             </dl>
-          </div>
         </motion.div>
 
         <div className="flex flex-col gap-3 sm:flex-row">

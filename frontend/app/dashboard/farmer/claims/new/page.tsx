@@ -381,13 +381,12 @@ export default function FileClaimPage() {
           })}
         </div>
 
-        <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
-        <div className="space-y-6 rounded-[13px] border border-line bg-surface p-6">
+        <div className="space-y-6 rounded-xl border border-line bg-surface p-6 shadow-xs">
           {step === 1 && (
             <div className="space-y-4">
               <div>
                 <p className="ds-label">Step one</p>
-                <h2 className="mt-2 font-serif text-2xl text-cream">Select the insured farm</h2>
+                <h2 className="mt-2 font-serif text-2xl text-text">Select the insured farm</h2>
                 <p className="mt-1 text-sm text-muted">Choose the farm parcel that suffered the loss.</p>
               </div>
 
@@ -416,7 +415,7 @@ export default function FileClaimPage() {
                             <MapPin className="w-5 h-5" />
                           </div>
                           <div>
-                            <p className="font-serif text-lg text-cream">{farm.name}</p>
+                            <p className="font-serif text-lg text-text">{farm.name}</p>
                             <p className="text-xs text-muted">
                               {farm.crop_type}
                               {farm.area_hectares ? ` - ${farm.area_hectares.toFixed(2)} ha` : ""}
@@ -433,7 +432,7 @@ export default function FileClaimPage() {
                         )}
                       </div>
                       {formData.farm_id === String(farm.id) && farm.boundary && (
-                        <p className="mt-3 pt-3 border-t border-line text-xs text-cream">
+                        <p className="mt-3 pt-3 border-t border-line text-xs text-text">
                           Insured boundary on file for this parcel.
                         </p>
                       )}
@@ -448,7 +447,7 @@ export default function FileClaimPage() {
             <div className="space-y-6">
               <div>
                 <p className="ds-label">Step two</p>
-                <h2 className="mt-2 font-serif text-2xl text-cream">What happened</h2>
+                <h2 className="mt-2 font-serif text-2xl text-text">What happened</h2>
                 <p className="mt-1 text-sm text-muted">Select the cause of damage and describe the loss.</p>
               </div>
 
@@ -466,7 +465,7 @@ export default function FileClaimPage() {
                       }`}
                     >
                       <div className="text-muted">{type.icon}</div>
-                      <span className="text-sm text-cream">{type.label}</span>
+                      <span className="text-sm text-text">{type.label}</span>
                       {formData.claim_type === type.id && (
                         <CheckCircle className="w-5 h-5 text-gold ml-auto" />
                       )}
@@ -476,19 +475,19 @@ export default function FileClaimPage() {
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-muted">
+                <label className="mb-1.5 block text-xs font-medium text-muted">
                   When did you first notice the damage? <span className="text-muted">(optional)</span>
                 </label>
                 <input
                   type="date"
                   value={formData.loss_date}
                   onChange={(e) => setFormData(prev => ({ ...prev, loss_date: e.target.value }))}
-                  className="w-full px-4 py-2.5 bg-surface border border-line rounded-xl focus:outline-none focus:border-gold/60 text-sm text-cream"
+                  className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-text focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-muted">
+                <label className="mb-1.5 block text-xs font-medium text-muted">
                   Describe the damage <span className="text-muted">(optional)</span>
                 </label>
                 <textarea
@@ -496,7 +495,7 @@ export default function FileClaimPage() {
                   onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
                   placeholder="Extent of damage, affected crop stage, area affected, etc."
                   rows={4}
-                  className="w-full px-4 py-2.5 bg-surface border border-line rounded-xl focus:outline-none focus:border-gold/60 text-sm text-cream placeholder:text-muted"
+                  className="w-full px-4 py-2.5 bg-surface border border-line rounded-xl focus:outline-none focus:border-gold/60 text-sm text-text placeholder:text-muted"
                 />
               </div>
 
@@ -511,7 +510,7 @@ export default function FileClaimPage() {
             <div className="space-y-4">
               <div>
                 <p className="ds-label">Step three</p>
-                <h2 className="mt-2 font-serif text-2xl text-cream">Damage evidence</h2>
+                <h2 className="mt-2 font-serif text-2xl text-text">Damage evidence</h2>
                 <p className="mt-1 text-sm text-muted">Upload clear photos of the damaged crop. At least one verified photo is required.</p>
               </div>
 
@@ -536,7 +535,7 @@ export default function FileClaimPage() {
                     />
                   </label>
 
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 p-3 text-xs text-cream transition-colors hover:border-gold/40">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 p-3 text-xs text-text transition-colors hover:border-gold/40">
                     <Images className="w-4 h-4 text-muted" />
                     <span>Choose from gallery</span>
                     <input
@@ -551,8 +550,8 @@ export default function FileClaimPage() {
               )}
 
               {verifyingPhoto && (
-                <div className="p-3 bg-surface-2 border border-line rounded-xl text-xs text-cream flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-cream" />
+                <div className="p-3 bg-surface-2 border border-line rounded-xl text-xs text-text flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-text" />
                   <span>Running authenticity check (location, freshness, camera)...</span>
                 </div>
               )}
@@ -627,7 +626,7 @@ export default function FileClaimPage() {
             <div className="space-y-4">
               <div>
                 <p className="ds-label">Step four</p>
-                <h2 className="mt-2 font-serif text-2xl text-cream">Review and submit</h2>
+                <h2 className="mt-2 font-serif text-2xl text-text">Review and submit</h2>
                 <p className="mt-1 text-sm text-muted">Check the details before sending the claim.</p>
               </div>
 
@@ -676,25 +675,24 @@ export default function FileClaimPage() {
                 Next <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-[13.5px] font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> Submitting...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="w-4 h-4" /> Submit claim
-                  </>
-                )}
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-[13.5px] font-medium text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Submitting...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="w-4 h-4" /> Submit claim
+                    </>
+                  )}
+                </button>
+              )}
           </div>
-        </div>
         </div>
       </div>
     </FarmerShell>

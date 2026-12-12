@@ -152,9 +152,8 @@ export default function MyClaimsPage() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5"
+            className="rounded-xl border border-line bg-surface p-12 text-center shadow-xs"
           >
-            <div className="rounded-[13px] border border-line bg-surface p-12 text-center">
               <FileText className="mx-auto h-8 w-8 text-muted" />
               <h2 className="mt-4 text-[18px] font-semibold text-text">No claims yet</h2>
               <p className="mx-auto mt-1.5 max-w-[38ch] text-[13.5px] text-muted">
@@ -162,15 +161,12 @@ export default function MyClaimsPage() {
               </p>
               <Link
                 href="/dashboard/farmer/claims/new"
-                className="group mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-primary pl-4 pr-2 text-[13.5px] font-medium text-on-primary transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary-strong active:scale-[0.985]"
+                className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-[13.5px] font-medium text-on-primary transition-colors hover:bg-primary-strong active:scale-[0.985]"
               >
                 <Plus className="h-4 w-4" />
                 <span>File a claim</span>
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-white/15 transition-transform duration-300 group-hover:translate-x-0.5">
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-            </div>
           </motion.div>
         ) : (
           <motion.div
@@ -179,9 +175,8 @@ export default function MyClaimsPage() {
             transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-5"
           >
-            <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/70 p-1.5">
-              <div className="overflow-hidden rounded-[13px] border border-line bg-surface">
-                <div className="hidden grid-cols-12 gap-4 border-b border-line bg-surface-2/60 px-5 py-3 text-[11.5px] font-medium text-muted lg:grid">
+            <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+                <div className="hidden grid-cols-12 gap-4 border-b border-line bg-surface-2/60 px-5 py-3 text-xs font-medium text-muted lg:grid">
                   <span className="col-span-1">Claim</span>
                   <span className="col-span-3">Damage</span>
                   <span className="col-span-2">Filed</span>
@@ -277,7 +272,6 @@ export default function MyClaimsPage() {
                     </li>
                   ))}
                 </ul>
-              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line border-l-2 border-l-primary bg-surface p-4.5">

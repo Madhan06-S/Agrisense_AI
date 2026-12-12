@@ -48,38 +48,38 @@
   --color-problem-soft: var(--problem-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
-  --font-sans: var(--font-dm-sans), "DM Sans", var(--font-noto-devanagari), var(--font-noto-tamil), system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  --font-serif: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", var(--font-noto-devanagari), var(--font-noto-tamil), serif;
-  --font-mono: var(--font-dm-sans), "DM Sans", var(--font-noto-devanagari), var(--font-noto-tamil), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", var(--font-noto-devanagari), var(--font-noto-tamil), system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-serif: var(--font-serif-display), "Newsreader", Georgia, "Times New Roman", var(--font-noto-devanagari), var(--font-noto-tamil), serif;
+  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-serif);
 }
 
 :root {
-  --bg: #0f1a14;
-  --surface: #16241c;
-  --surface-2: #1b2b21;
-  --surface-3: #223528;
-  --border: #f4efe41f;
-  --border-strong: #f4efe438;
-  --text: #f4efe4;
-  --text-muted: #f4efe4ad;
-  --primary: #c9a961;
-  --primary-strong: #dcc186;
-  --primary-soft: #c9a96124;
-  --on-primary: #0f1a14;
-  --accent: #c9a961;
-  --accent-soft: #c9a96124;
-  --gold: #c9a961;
-  --cream: #f4efe4;
+  --bg: #0c1711;
+  --surface: #132118;
+  --surface-2: #192b20;
+  --surface-3: #203628;
+  --border: rgba(245, 242, 234, 0.14);
+  --border-strong: rgba(245, 242, 234, 0.28);
+  --text: #f5f2ea;
+  --text-muted: #c2cbc4;
+  --primary: #d4b46a;
+  --primary-strong: #e3c885;
+  --primary-soft: rgba(212, 180, 106, 0.16);
+  --on-primary: #0c1711;
+  --accent: #d4b46a;
+  --accent-soft: rgba(212, 180, 106, 0.16);
+  --gold: #d4b46a;
+  --cream: #f5f2ea;
   --ok: #86c79a;
-  --ok-soft: #86c79a24;
-  --warning: #e3b56b;
-  --warning-soft: #e3b56b24;
-  --amber: #e3b56b;
-  --problem: #e8907f;
-  --problem-soft: #e8907f24;
-  --info: #93bcd8;
-  --info-soft: #93bcd824;
+  --ok-soft: rgba(134, 199, 154, 0.16);
+  --warning: #e5b869;
+  --warning-soft: rgba(229, 184, 105, 0.16);
+  --amber: #e5b869;
+  --problem: #ec9787;
+  --problem-soft: rgba(236, 151, 135, 0.16);
+  --info: #96c0dc;
+  --info-soft: rgba(150, 192, 220, 0.16);
   --glass: #0a190f8c;
   --glass-strong: #09140dbd;
   --glass-border: #ffffff1f;
@@ -255,7 +255,7 @@
   line-height: 1.5;
 }
 .ds-mono {
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -331,7 +331,7 @@
 }
 
 .serif {
-  font-family: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", var(--font-noto-devanagari), var(--font-noto-tamil), serif;
+  font-family: var(--font-serif);
   letter-spacing: -0.015em;
   font-weight: 400;
 }
@@ -570,16 +570,16 @@ select.ds-input option {
   background: radial-gradient(120% 80% at 50% 0, #0a160f26 0%, #0a160fb8 78%), linear-gradient(#0a160f8c 0%, #0a160f59 45%, #0a160fe6 100%);
 }
 
-/* Institutional daylight workbench tokens scoped strictly to the Officer Portal */
+/* Institutional daylight workbench tokens scoped strictly to Farmer, Officer, and Public portals */
 .officer-theme {
-  --bg: #f4f5f2;
+  --bg: #f3f5f0;
   --surface: #ffffff;
-  --surface-2: #f0f2ee;
-  --surface-3: #e5e9e2;
-  --border: #dce1da;
-  --border-strong: #c2cbc0;
-  --text: #111814;
-  --text-muted: #526058;
+  --surface-2: #eaece6;
+  --surface-3: #dfe3db;
+  --border: #d4dbd1;
+  --border-strong: #b8c2b4;
+  --text: #101813;
+  --text-muted: #49574f;
   --primary: #14532d;
   --primary-strong: #166534;
   --primary-soft: #14532d14;
@@ -587,7 +587,7 @@ select.ds-input option {
   --accent: #14532d;
   --accent-soft: #14532d12;
   --gold: #14532d;
-  --cream: #111814;
+  --cream: #101813;
   --ok: #15803d;
   --ok-soft: #ecfdf5;
   --warning: #b45309;
@@ -597,9 +597,9 @@ select.ds-input option {
   --problem-soft: #fef2f2;
   --info: #1d4ed8;
   --info-soft: #eff6ff;
-  --shadow-sm: 0 1px 2px rgba(17, 24, 20, 0.04);
-  --shadow-md: 0 6px 18px -8px rgba(17, 24, 20, 0.12);
-  --shadow-lg: 0 18px 40px -16px rgba(17, 24, 20, 0.16);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 19, 0.04);
+  --shadow-md: 0 6px 18px -8px rgba(16, 24, 19, 0.12);
+  --shadow-lg: 0 18px 40px -16px rgba(16, 24, 19, 0.16);
   color-scheme: light;
 }
 

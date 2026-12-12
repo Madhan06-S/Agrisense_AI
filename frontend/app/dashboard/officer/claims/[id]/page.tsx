@@ -76,13 +76,13 @@ interface Decision {
 }
 
 const STATUS_PLAIN: Record<string, { text: string; cls: string }> = {
-  submitted: { text: "Waiting for review", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-  under_review: { text: "You are reviewing", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  field_visit_required: { text: "Field visit needed", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  pending_evidence: { text: "Waiting for photos", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  approved: { text: "Approved", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  payout_processed: { text: "Paid to farmer", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  rejected: { text: "Rejected", cls: "bg-red-50 text-red-700 border-red-200" },
+  submitted: { text: "Waiting for review", cls: "bg-info-soft text-info border-info/25" },
+  under_review: { text: "You are reviewing", cls: "bg-warning-soft text-warning border-warning/25" },
+  field_visit_required: { text: "Field visit needed", cls: "bg-warning-soft text-warning border-warning/25" },
+  pending_evidence: { text: "Waiting for photos", cls: "bg-warning-soft text-warning border-warning/25" },
+  approved: { text: "Approved", cls: "bg-ok-soft text-ok border-ok/25" },
+  payout_processed: { text: "Paid to farmer", cls: "bg-ok-soft text-ok border-ok/25" },
+  rejected: { text: "Rejected", cls: "bg-problem-soft text-problem border-problem/25" },
 };
 
 function dataQualityLabel(provenance?: string) {
@@ -129,28 +129,28 @@ function verdictCopy(light?: "green" | "yellow" | "red") {
 
 const TONE = {
   emerald: {
-    wrap: "bg-gradient-to-br from-emerald-50 to-white border-emerald-200 shadow-lg shadow-emerald-900/5",
-    title: "text-emerald-900",
-    body: "text-emerald-800",
-    badge: "bg-emerald-600 text-white",
+    wrap: "bg-surface border-ok/30 shadow-xs",
+    title: "text-ok",
+    body: "text-text/90",
+    badge: "bg-ok text-white",
   },
   amber: {
-    wrap: "bg-gradient-to-br from-amber-50 to-white border-amber-200 shadow-lg shadow-amber-900/5",
-    title: "text-amber-900",
-    body: "text-amber-800",
-    badge: "bg-amber-500 text-white",
+    wrap: "bg-surface border-warning/30 shadow-xs",
+    title: "text-warning",
+    body: "text-text/90",
+    badge: "bg-warning text-white",
   },
   red: {
-    wrap: "bg-gradient-to-br from-red-50 to-white border-red-200 shadow-lg shadow-red-900/5",
-    title: "text-red-900",
-    body: "text-red-800",
-    badge: "bg-red-600 text-white",
+    wrap: "bg-surface border-problem/30 shadow-xs",
+    title: "text-problem",
+    body: "text-text/90",
+    badge: "bg-problem text-white",
   },
   slate: {
-    wrap: "bg-gradient-to-br from-slate-50 to-white border-slate-200 shadow-lg shadow-slate-900/5",
-    title: "text-slate-900",
-    body: "text-slate-700",
-    badge: "bg-slate-400 text-white",
+    wrap: "bg-surface border-line shadow-xs",
+    title: "text-text",
+    body: "text-muted",
+    badge: "bg-surface-3 text-text",
   },
 };
 
@@ -325,13 +325,13 @@ export default function OfficerClaimDetail() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F5F7F2] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#15803d]" />
+      <div className="flex min-h-[55vh] items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
       </div>
     );
   }
 
-  if (!claim) return <div className="p-8 text-slate-700">Claim not found</div>;
+  if (!claim) return <div className="py-12 text-center text-sm text-muted">Claim not found</div>;
 
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const evidence = claim.ai_evidence || decision?.ai_evidence;
@@ -339,7 +339,7 @@ export default function OfficerClaimDetail() {
   const tone = TONE[copy.tone];
   const statusInfo = STATUS_PLAIN[claim.status] || {
     text: claim.status,
-    cls: "bg-slate-50 text-slate-700 border-slate-200",
+    cls: "bg-surface-2 text-text border-line",
   };
 
   const verifiedPhotos = (claim.images || []).filter((img: any) =>
@@ -349,88 +349,86 @@ export default function OfficerClaimDetail() {
   const pendingDecision = !["approved", "payout_processed", "rejected"].includes(claim.status);
 
   return (
-    <div className="min-h-screen bg-[#F5F7F2] text-slate-900">
-      {/* Header */}
-      <header className="bg-white border-b border-[#E4E9DF] sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/dashboard/officer/claims"
-              className="w-8 h-8 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 grid place-items-center"
-              aria-label="Back to claims"
-            >
-              <ArrowLeft className="w-4 h-4 text-slate-700" />
-            </Link>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                Claim #CLM-{claimId} · {claim.claim_type ? claim.claim_type.charAt(0).toUpperCase() + claim.claim_type.slice(1) : "Crop"} damage
-              </h1>
-              <p className="text-xs text-slate-500 truncate">
-                {claim.farmer_name} · {claim.farm_name}
-              </p>
-            </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/dashboard/officer/claims"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-text"
+            aria-label="Back to claims"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-semibold tracking-[-0.02em] text-text sm:text-2xl">
+              <span className="font-mono text-primary">#CLM-{claimId}</span> ·{" "}
+              {claim.claim_type ? claim.claim_type.charAt(0).toUpperCase() + claim.claim_type.slice(1) : "Crop"} damage
+            </h1>
+            <p className="truncate text-[13px] text-muted">
+              {claim.farmer_name} · {claim.farm_name}
+            </p>
           </div>
-          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusInfo.cls}`}>{statusInfo.text}</span>
         </div>
-      </header>
+        <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusInfo.cls}`}>{statusInfo.text}</span>
+      </div>
 
-      <main className="max-w-6xl mx-auto px-4 py-5 space-y-5">
+      <div className="space-y-5">
         {/* 1. THE ANSWER — everything an officer needs at a glance */}
-        <section className={`rounded-3xl border p-5 sm:p-6 ${tone.wrap}`}>
-          <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-            <div className="flex sm:flex-col items-center gap-3 shrink-0">
+        <section className={`rounded-2xl border p-5 sm:p-6 ${tone.wrap}`}>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <div className="flex shrink-0 items-center gap-3 sm:flex-col">
               <TrafficLight active={decision?.light} />
-              <span className={`hidden sm:inline-flex rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${tone.badge}`}>
-                {decision?.light === "red" ? "Damage" : decision?.light === "green" ? "No damage" : decision?.light === "yellow" ? "Unclear" : "No result"}
+              <span className={`hidden rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex ${tone.badge}`}>
+                {decision?.light === "red" ? "Damage" : decision?.light === "green" ? "No damage" : decision?.light === "yellow" ? "Unclear" : "Pending"}
               </span>
             </div>
 
-            <div className="flex-1 min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">What the AI says</p>
-              <h2 className={`mt-0.5 text-xl sm:text-2xl font-extrabold leading-tight ${tone.title}`}>{copy.title}</h2>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-muted">AI assessment</p>
+              <h2 className={`mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl ${tone.title}`}>{copy.title}</h2>
               <p className={`mt-1.5 text-sm leading-relaxed ${tone.body}`}>{copy.body}</p>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 {decision && (
                   <>
                     <MiniStat label="Damage score" value={`${decision.score}/100`} />
                     <MiniStat
-                      label="How sure"
-                      value={decision.confidence != null ? `${Math.round(decision.confidence * 100)}%` : "not recorded"}
+                      label="Confidence"
+                      value={decision.confidence != null ? `${Math.round(decision.confidence * 100)}%` : "Not recorded"}
                     />
                   </>
                 )}
                 <MiniStat label="Data quality" value={dataQualityLabel(evidence?.provenance_overall)} />
               </div>
 
-              <p className="mt-3 text-xs font-semibold text-slate-600">
-                Suggested action: <span className={tone.title}>{copy.action}</span>
+              <p className="mt-3 text-xs font-medium text-muted">
+                Suggested action: <span className={`font-semibold ${tone.title}`}>{copy.action}</span>
               </p>
             </div>
           </div>
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
           {/* Left: reading order, numbered */}
-          <div className="lg:col-span-2 space-y-5">
-            <section className="space-y-2">
-              <SectionHead n={1} title="What the satellites and weather measured" hint="Each card is one reading. Green means it looks normal." />
+          <div className="space-y-5 lg:col-span-2">
+            <section className="space-y-2.5">
+              <SectionHead n={1} title="What the satellites and weather measured" hint="Each card is one reading. Green means normal." />
               <EvidencePanel evidence={evidence} />
             </section>
 
-            <section className="space-y-2">
+            <section className="space-y-2.5">
               <SectionHead n={2} title="Photos from the farmer" hint="Check the crop damage and whether the photo looks genuine." />
-              <div className="premium-card p-5 space-y-3">
+              <div className="space-y-3 rounded-xl border border-line bg-surface p-5">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
-                    <Camera className="w-4 h-4 text-[#15803d]" />
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-text">
+                    <Camera className="h-4 w-4 text-primary" />
                     {claim.images.length} photo{claim.images.length === 1 ? "" : "s"} sent
                   </span>
                   <span
-                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                       hasVerifiedPhotos
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : "bg-amber-50 text-amber-800 border-amber-200"
+                        ? "border-ok/25 bg-ok-soft text-ok"
+                        : "border-warning/25 bg-warning-soft text-warning"
                     }`}
                   >
                     {verifiedPhotos.length} checked and genuine
@@ -438,12 +436,12 @@ export default function OfficerClaimDetail() {
                 </div>
 
                 {claim.images.length === 0 ? (
-                  <div className="rounded-xl bg-slate-50 border border-dashed border-slate-300 py-8 text-center">
-                    <p className="text-sm font-semibold text-slate-700">No photos sent yet</p>
-                    <p className="text-xs text-slate-500 mt-1">Ask the farmer for photos before deciding.</p>
+                  <div className="rounded-xl border border-dashed border-line-strong bg-surface-2/60 py-8 text-center">
+                    <p className="text-sm font-semibold text-text">No photos sent yet</p>
+                    <p className="mt-1 text-xs text-muted">Ask the farmer for photos before deciding.</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {claim.images.map((imgItem: any, idx: number) => {
                       const imgUrl = typeof imgItem === "string" ? imgItem : imgItem.url || imgItem.image_url;
                       const isVerified = typeof imgItem === "object" ? imgItem.verified : true;
@@ -453,12 +451,12 @@ export default function OfficerClaimDetail() {
                       const lng = typeof imgItem === "object" ? imgItem.longitude : null;
 
                       return (
-                        <div key={idx} className="border border-slate-200 rounded-xl p-2 bg-slate-50 space-y-2">
-                          <div className="aspect-video rounded-lg overflow-hidden bg-slate-200">
+                        <div key={idx} className="space-y-2 rounded-xl border border-line bg-surface-2/50 p-2.5">
+                          <div className="aspect-video overflow-hidden rounded-lg bg-surface-3">
                             <img
                               src={imgUrl?.startsWith("http") ? imgUrl : `${backendUrl}${imgUrl}`}
                               alt={`Farmer photo ${idx + 1}`}
-                              className="w-full h-full object-cover"
+                              className="h-full w-full object-cover"
                               onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = "none";
                               }}
@@ -466,22 +464,22 @@ export default function OfficerClaimDetail() {
                           </div>
 
                           {isVerified ? (
-                            <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1">
-                              <CheckCircle className="w-3 h-3" />
+                            <div className="flex items-center gap-1.5 rounded-lg border border-ok/25 bg-ok-soft px-2.5 py-1 text-[11px] font-semibold text-ok">
+                              <CheckCircle className="h-3.5 w-3.5" />
                               <span>Genuine photo with location</span>
                             </div>
                           ) : flags.length === 0 ? (
-                            <div className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-1 rounded-lg text-[11px] flex items-center gap-1">
-                              <AlertCircle className="w-3 h-3 shrink-0" /> Not verified
+                            <div className="flex items-center gap-1.5 rounded-lg border border-warning/25 bg-warning-soft px-2.5 py-1 text-[11px] text-warning">
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" /> Not verified
                             </div>
                           ) : (
                             <div className="space-y-1">
                               {flags.map((flag: string, fIdx: number) => (
                                 <div
                                   key={fIdx}
-                                  className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-1 rounded-lg text-[11px] flex items-center gap-1"
+                                  className="flex items-center gap-1.5 rounded-lg border border-warning/25 bg-warning-soft px-2.5 py-1 text-[11px] text-warning"
                                 >
-                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                                   <span>
                                     {flag === "no_location_data" && "No location data"}
                                     {flag === "stale_photo" && "Photo older than 48 hours"}
@@ -502,7 +500,7 @@ export default function OfficerClaimDetail() {
                           )}
 
                           {(capturedAt || (lat && lng)) && (
-                            <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-200 flex flex-wrap justify-between gap-1">
+                            <div className="flex flex-wrap justify-between gap-1 border-t border-line pt-1.5 font-mono text-[10.5px] text-muted">
                               {capturedAt && <span>Taken {new Date(capturedAt).toLocaleDateString()}</span>}
                               {lat && lng && <span>GPS {lat.toFixed(3)}, {lng.toFixed(3)}</span>}
                             </div>
@@ -513,8 +511,8 @@ export default function OfficerClaimDetail() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-                  <label className="text-xs bg-white border border-slate-300 text-slate-800 px-3 py-1.5 rounded-lg font-bold cursor-pointer hover:bg-slate-50">
+                <div className="flex items-center justify-between border-t border-line pt-3">
+                  <label className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-text transition-colors hover:bg-surface-2">
                     + Add my field photo
                     <input
                       type="file"
@@ -540,35 +538,35 @@ export default function OfficerClaimDetail() {
                       }}
                     />
                   </label>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="font-mono text-[11.5px] text-muted">
                     Photo check: {assessment?.image_score != null ? `${assessment.image_score}/100` : "not scored"}
                   </span>
                 </div>
               </div>
             </section>
 
-            <section className="space-y-2">
+            <section className="space-y-2.5">
               <SectionHead n={3} title="What the satellite saw on the map" hint="Green areas are healthy crop. Brown areas are weak crop." />
-              <div className="premium-card p-5 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
-                    <Satellite className="w-4 h-4 text-[#15803d]" />
+              <div className="space-y-3 rounded-xl border border-line bg-surface p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-text">
+                    <Satellite className="h-4 w-4 text-primary" />
                     Crop greenness:{" "}
-                    <span className="text-slate-900">
+                    <span className="font-mono font-semibold text-text">
                       {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined ? claim.ndvi_mean : "no reading"}
                     </span>
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {claim.ndvi_acquisition_date ? `Photo from ${claim.ndvi_acquisition_date}` : "No date"}
+                    <span className="font-mono text-[11.5px] text-muted">
+                      {claim.ndvi_acquisition_date ? `${claim.ndvi_acquisition_date}` : "No date"}
                     </span>
                     <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+                      className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                         claim.ndvi_mean === null || claim.ndvi_mean === undefined
-                          ? "bg-slate-100 text-slate-500 border-slate-200"
+                          ? "border-line bg-surface-2 text-muted"
                           : evidence?.provenance_overall === "live"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : "bg-amber-50 text-amber-700 border-amber-200"
+                          ? "border-ok/25 bg-ok-soft text-ok"
+                          : "border-warning/25 bg-warning-soft text-warning"
                       }`}
                     >
                       {claim.ndvi_mean === null || claim.ndvi_mean === undefined
@@ -580,90 +578,90 @@ export default function OfficerClaimDetail() {
                   </div>
                 </div>
 
-                <div className="h-52 bg-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                <div className="h-52 overflow-hidden rounded-xl border border-line bg-surface-2">
                   {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined ? (
                     <img
                       src={`${backendUrl}/api/v1/claims/${claimId}/satellite-image`}
                       alt="Satellite crop greenness map"
-                      className="w-full h-full object-cover"
+                      className="h-full w-full object-cover"
                       onError={(e) => {
                         (e.target as HTMLImageElement).style.display = "none";
                       }}
                     />
                   ) : (
-                    <div className="h-full flex flex-col items-center justify-center text-center px-6">
-                      <Satellite className="w-7 h-7 text-slate-400" />
-                      <p className="text-sm font-semibold text-slate-700 mt-2">No satellite picture yet</p>
-                      <p className="text-xs text-slate-500 mt-1">
+                    <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+                      <Satellite className="h-7 w-7 text-muted" />
+                      <p className="mt-2 text-sm font-semibold text-text">No satellite picture yet</p>
+                      <p className="mt-1 text-xs text-muted">
                         No cloud-free satellite photo covers this farm so far.
                       </p>
                     </div>
                   )}
                 </div>
 
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted">
                   {claim.ndvi_mean !== null && claim.ndvi_mean !== undefined
                     ? `Greenness of ${claim.ndvi_mean} on a 0–1 scale. Below 0.35 usually means the crop is damaged.`
-                    : "Without a satellite photo, depend on the farmer's photos and the field visit."}
+                    : "Without a satellite photo, rely on the farmer's photos and the field visit."}
                 </p>
               </div>
             </section>
 
-            <section className="space-y-2">
+            <section className="space-y-2.5">
               <SectionHead n={4} title="Weather at the farm" hint="Readings from the last 2 days." />
-              <div className="premium-card p-5 space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="space-y-3 rounded-xl border border-line bg-surface p-5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   <WeatherStat
-                    icon={<CloudRain className="w-4 h-4" />}
+                    icon={<CloudRain className="h-4 w-4" />}
                     label="Rain"
                     value={claim.weather?.rainfall_48h != null ? `${claim.weather.rainfall_48h} mm` : "—"}
                   />
                   <WeatherStat
-                    icon={<Thermometer className="w-4 h-4" />}
+                    icon={<Thermometer className="h-4 w-4" />}
                     label="Temperature"
                     value={claim.weather?.temperature != null ? `${claim.weather.temperature} °C` : "—"}
                   />
                   <WeatherStat
-                    icon={<Wind className="w-4 h-4" />}
+                    icon={<Wind className="h-4 w-4" />}
                     label="Wind"
                     value={claim.weather?.wind_speed != null ? `${claim.weather.wind_speed} km/h` : "—"}
                   />
                   <WeatherStat
-                    icon={<Droplets className="w-4 h-4" />}
+                    icon={<Droplets className="h-4 w-4" />}
                     label="Humidity"
                     value={claim.weather?.humidity != null ? `${claim.weather.humidity}%` : "—"}
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <span>
                     {claim.weather?.status === "live" ? "Live weather reading" : "Weather reading not available"} ·{" "}
                     {claim.weather?.source || "no source"}
                   </span>
-                  <span>Weather check: {assessment?.weather_score != null ? `${assessment.weather_score}/100` : "not scored"}</span>
+                  <span className="font-mono">Weather check: {assessment?.weather_score != null ? `${assessment.weather_score}/100` : "not scored"}</span>
                 </div>
               </div>
             </section>
 
-            <section className="space-y-2">
+            <section className="space-y-2.5">
               <SectionHead n={5} title="What the farmer reported" hint="Their own words." />
-              <div className="premium-card p-5 space-y-3">
-                <p className="text-sm text-slate-700 leading-relaxed">{claim.description}</p>
+              <div className="space-y-3 rounded-xl border border-line bg-surface p-5">
+                <p className="text-sm leading-relaxed text-text/90">{claim.description}</p>
 
                 {claim.officer_remarks && (
-                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
-                    <strong>Your earlier note:</strong> {claim.officer_remarks}
+                  <p className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs text-muted">
+                    <strong className="text-text">Your earlier note:</strong> {claim.officer_remarks}
                   </p>
                 )}
 
                 {decision && (
-                  <details className="border-t border-slate-100 pt-3 group">
-                    <summary className="cursor-pointer text-xs font-bold text-slate-600 flex items-center gap-1.5 list-none">
-                      <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+                  <details className="group border-t border-line pt-3">
+                    <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-muted hover:text-text">
+                      <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                       Show technical model details (for records)
                     </summary>
                     <div className="mt-3 space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
                         <TechStat label="Damage score" value={`${decision.score}/100`} />
                         <TechStat
                           label="Confidence"
@@ -674,10 +672,10 @@ export default function OfficerClaimDetail() {
 
                       {decision.p_no_damage != null && decision.p_moderate != null && decision.p_severe != null && (
                         <div className="space-y-2.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Model probability</p>
-                          <ProbBar label="No damage" value={decision.p_no_damage} cls="bg-emerald-500" />
-                          <ProbBar label="Some damage" value={decision.p_moderate} cls="bg-amber-500" />
-                          <ProbBar label="Severe damage" value={decision.p_severe} cls="bg-rose-500" />
+                          <p className="text-xs font-medium text-muted">Model probability</p>
+                          <ProbBar label="No damage" value={decision.p_no_damage} cls="bg-ok" />
+                          <ProbBar label="Some damage" value={decision.p_moderate} cls="bg-warning" />
+                          <ProbBar label="Severe damage" value={decision.p_severe} cls="bg-problem" />
                         </div>
                       )}
 
@@ -691,13 +689,15 @@ export default function OfficerClaimDetail() {
 
                       {evidence?.signals && (
                         <div className="space-y-1.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Raw signal readings</p>
+                          <p className="text-xs font-medium text-muted">Raw signal readings</p>
                           {Object.entries(evidence.signals).map(([key, sig]: [string, any]) => (
-                            <div key={key} className="text-[11px] text-slate-600 border-b border-slate-100 pb-1">
-                              <span className="font-semibold text-slate-800">{sig.name}</span>
+                            <div key={key} className="border-b border-line pb-1.5 text-[11.5px] text-muted">
+                              <span className="font-semibold text-text">{sig.name}</span>
                               {" · "}
-                              {sig.value ?? "no value"} {sig.unit} · {sig.provenance} · confidence{" "}
-                              {Math.round((sig.confidence ?? 0) * 100)}% · {sig.reason}
+                              <span className="font-mono">
+                                {sig.value ?? "no value"} {sig.unit} · {sig.provenance} · {Math.round((sig.confidence ?? 0) * 100)}%
+                              </span>{" "}
+                              · {sig.reason}
                             </div>
                           ))}
                         </div>
@@ -710,56 +710,56 @@ export default function OfficerClaimDetail() {
           </div>
 
           {/* Right: the decision */}
-          <aside className="space-y-4 lg:sticky lg:top-20 self-start">
-            <section className="premium-card p-5 space-y-3">
+          <aside className="space-y-4 self-start lg:sticky lg:top-20">
+            <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Step 6</p>
-                <h3 className="text-base font-bold text-slate-900">Your decision</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Pick one. Your name and time are saved with the claim.</p>
+                <p className="font-mono text-[11px] font-medium text-muted">Step 6</p>
+                <h3 className="text-base font-semibold text-text">Your decision</h3>
+                <p className="mt-0.5 text-xs text-muted">Pick one. Your name and time are saved with the claim.</p>
               </div>
 
-              {error && <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">{error}</div>}
+              {error && <div className="rounded-lg border border-problem/25 bg-problem-soft p-2.5 text-xs text-problem">{error}</div>}
 
               {claim.status === "approved" ? (
-                <div className="space-y-2">
-                  <div className="p-3 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-xs flex items-start gap-2">
-                    <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-2.5">
+                  <div className="flex items-start gap-2 rounded-xl border border-ok/25 bg-ok-soft p-3 text-xs text-ok">
+                    <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>The claim is approved. Pay the farmer to finish.</span>
                   </div>
                   <button
                     onClick={handlePayout}
                     disabled={actionLoading}
-                    className="w-full flex items-center justify-center gap-2 bg-[#15803d] hover:bg-[#166534] disabled:opacity-50 text-white text-sm font-bold py-3 rounded-xl transition-colors"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-50"
                   >
-                    {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <IndianRupee className="w-4 h-4" />}
+                    {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <IndianRupee className="h-4 w-4" />}
                     Pay the farmer
                   </button>
                 </div>
               ) : claim.status === "payout_processed" ? (
-                <div className="p-3 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-xs">
-                  <div className="flex items-center gap-2 font-bold">
-                    <CheckCircle className="w-4 h-4" />
+                <div className="rounded-xl border border-ok/25 bg-ok-soft p-3 text-xs text-ok">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle className="h-4 w-4" />
                     Paid to farmer
                   </div>
-                  <p className="mt-1">
+                  <p className="mt-1 font-mono">
                     {claim.payout_amount != null
                       ? `₹${claim.payout_amount.toLocaleString()} marked for payment.`
                       : "Payout amount not recorded."}
                   </p>
                 </div>
               ) : claim.status === "rejected" ? (
-                <div className="p-3 bg-red-50 text-red-900 border border-red-200 rounded-xl text-xs">
-                  <div className="flex items-center gap-2 font-bold">
-                    <XCircle className="w-4 h-4" />
+                <div className="rounded-xl border border-problem/25 bg-problem-soft p-3 text-xs text-problem">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <XCircle className="h-4 w-4" />
                     Claim rejected
                   </div>
                   {claim.officer_remarks && <p className="mt-1">{claim.officer_remarks}</p>}
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {!hasVerifiedPhotos && (
-                    <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-[11px] text-amber-900 flex items-start gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <div className="flex items-start gap-1.5 rounded-xl border border-warning/30 bg-warning-soft p-2.5 text-[11.5px] text-warning">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>No genuine farmer photo yet. Approve and reject stay locked — ask for a photo first.</span>
                     </div>
                   )}
@@ -767,41 +767,41 @@ export default function OfficerClaimDetail() {
                   <button
                     onClick={() => handleDecision("approve")}
                     disabled={actionLoading || !hasVerifiedPhotos}
-                    className="w-full flex items-center gap-3 bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white text-left px-4 py-3 rounded-xl transition-colors"
+                    className="flex w-full items-center gap-3 rounded-xl bg-primary px-4 py-3 text-left text-on-primary transition-colors hover:bg-primary-strong disabled:opacity-40"
                   >
-                    {actionLoading ? <Loader2 className="w-5 h-5 shrink-0 animate-spin" /> : <CheckCircle className="w-5 h-5 shrink-0" />}
+                    {actionLoading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin" /> : <CheckCircle className="h-5 w-5 shrink-0" />}
                     <span>
-                      <span className="block text-sm font-bold">Approve and pay</span>
-                      <span className="block text-[11px] text-emerald-50">Damage is real — the farmer gets money</span>
+                      <span className="block text-sm font-semibold">Approve and pay</span>
+                      <span className="block text-[11px] text-on-primary/80">Damage is real — the farmer gets money</span>
                     </span>
                   </button>
 
                   <button
                     onClick={() => handleDecision("reject")}
                     disabled={actionLoading || !hasVerifiedPhotos}
-                    className="w-full flex items-center gap-3 bg-white border border-red-300 hover:bg-red-50 disabled:opacity-40 text-red-800 text-left px-4 py-3 rounded-xl transition-colors"
+                    className="flex w-full items-center gap-3 rounded-xl border border-problem/35 bg-surface px-4 py-3 text-left text-problem transition-colors hover:bg-problem-soft disabled:opacity-40"
                   >
-                    <XCircle className="w-5 h-5 shrink-0" />
+                    <XCircle className="h-5 w-5 shrink-0" />
                     <span>
-                      <span className="block text-sm font-bold">Reject claim</span>
-                      <span className="block text-[11px] text-red-700">No real damage — no payment</span>
+                      <span className="block text-sm font-semibold">Reject claim</span>
+                      <span className="block text-[11px] text-problem/85">No real damage — no payment</span>
                     </span>
                   </button>
 
                   <button
                     onClick={handleRequestEvidence}
                     disabled={actionLoading}
-                    className="w-full flex items-center gap-3 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 text-slate-800 text-left px-4 py-3 rounded-xl transition-colors"
+                    className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left text-text transition-colors hover:bg-surface-2 disabled:opacity-50"
                   >
-                    <Camera className="w-5 h-5 shrink-0 text-amber-600" />
+                    <Camera className="h-5 w-5 shrink-0 text-warning" />
                     <span>
-                      <span className="block text-sm font-bold">Ask for fresh photos</span>
-                      <span className="block text-[11px] text-slate-500">Sends the claim back to the farmer</span>
+                      <span className="block text-sm font-semibold">Ask for fresh photos</span>
+                      <span className="block text-[11px] text-muted">Sends the claim back to the farmer</span>
                     </span>
                   </button>
 
                   {pendingDecision && !decision && decisionUnavailable && (
-                    <p className="text-[11px] text-slate-500 pt-1">
+                    <p className="pt-1 text-[11px] text-muted">
                       The automated recommendation could not be loaded. Decide from the evidence above.
                     </p>
                   )}
@@ -809,23 +809,23 @@ export default function OfficerClaimDetail() {
               )}
             </section>
 
-            <section className="premium-card p-5 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">Claim details</h3>
-              <InfoRow icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Farmer" value={claim.farmer_name} />
-              <InfoRow icon={<MapPin className="w-3.5 h-3.5" />} label="Farm" value={claim.farm_name} />
+            <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
+              <h3 className="text-sm font-semibold text-text">Claim details</h3>
+              <InfoRow icon={<ShieldCheck className="h-3.5 w-3.5" />} label="Farmer" value={claim.farmer_name} />
+              <InfoRow icon={<MapPin className="h-3.5 h-3.5" />} label="Farm" value={claim.farm_name} />
               <InfoRow
-                icon={<AlertCircle className="w-3.5 h-3.5" />}
+                icon={<AlertCircle className="h-3.5 w-3.5" />}
                 label="Damage type"
                 value={claim.claim_type ? claim.claim_type.charAt(0).toUpperCase() + claim.claim_type.slice(1) : "—"}
               />
               <InfoRow
-                icon={<CalendarDays className="w-3.5 h-3.5" />}
+                icon={<CalendarDays className="h-3.5 w-3.5" />}
                 label="Filed on"
                 value={claim.submitted_at ? new Date(claim.submitted_at).toLocaleDateString() : "—"}
               />
               {claim.payout_amount != null && (
                 <InfoRow
-                  icon={<IndianRupee className="w-3.5 h-3.5" />}
+                  icon={<IndianRupee className="h-3.5 w-3.5" />}
                   label="Payout"
                   value={`₹${claim.payout_amount.toLocaleString()}`}
                 />
@@ -841,20 +841,20 @@ export default function OfficerClaimDetail() {
             />
           </aside>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
 
 function SectionHead({ n, title, hint }: { n: number; title: string; hint: string }) {
   return (
-    <div className="flex items-start gap-3 px-1">
-      <span className="shrink-0 w-7 h-7 rounded-full bg-[#15803d] text-white text-xs font-bold grid place-items-center mt-0.5">
+    <div className="flex items-start gap-3 px-0.5">
+      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary font-mono text-xs font-semibold text-on-primary">
         {n}
       </span>
       <div>
-        <h2 className="text-base font-bold text-slate-900 leading-tight">{title}</h2>
-        <p className="text-xs text-slate-500 mt-0.5">{hint}</p>
+        <h2 className="text-[15px] font-semibold leading-tight text-text">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted">{hint}</p>
       </div>
     </div>
   );
@@ -863,17 +863,17 @@ function SectionHead({ n, title, hint }: { n: number; title: string; hint: strin
 /** Three-dot traffic light; the active dot is the AI verdict. */
 function TrafficLight({ active }: { active?: "green" | "yellow" | "red" }) {
   const dots: { key: "red" | "yellow" | "green"; cls: string }[] = [
-    { key: "red", cls: "bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.25)]" },
-    { key: "yellow", cls: "bg-amber-400 shadow-[0_0_0_3px_rgba(251,191,36,0.25)]" },
-    { key: "green", cls: "bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.25)]" },
+    { key: "red", cls: "bg-[#dc2626] ring-3 ring-[#dc2626]/20" },
+    { key: "yellow", cls: "bg-[#eab308] ring-3 ring-[#eab308]/20" },
+    { key: "green", cls: "bg-[#16a34a] ring-3 ring-[#16a34a]/20" },
   ];
   return (
-    <div className="flex sm:flex-col gap-2 rounded-full sm:rounded-2xl bg-white/70 border border-white/80 p-2.5">
+    <div className="flex gap-2 rounded-full border border-line bg-surface-2 p-2.5 sm:flex-col sm:rounded-xl">
       {dots.map((d) => (
         <span
           key={d.key}
-          className={`w-4 h-4 rounded-full transition-all ${
-            active === d.key ? d.cls : "bg-slate-300/60"
+          className={`h-3.5 w-3.5 rounded-full transition-all ${
+            active === d.key ? d.cls : "bg-surface-3"
           }`}
         />
       ))}
@@ -883,9 +883,9 @@ function TrafficLight({ active }: { active?: "green" | "yellow" | "red" }) {
 
 function MiniStat({ label, value, capitalize }: { label: string; value: string; capitalize?: boolean }) {
   return (
-    <div className="rounded-xl bg-white/70 border border-white/80 px-3 py-1.5">
-      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
-      <span className={`block text-sm font-extrabold text-slate-900 leading-tight ${capitalize ? "capitalize" : ""}`}>
+    <div className="rounded-lg border border-line bg-surface-2/60 px-3 py-1.5">
+      <span className="block text-[11px] font-medium text-muted">{label}</span>
+      <span className={`block font-mono text-sm font-semibold leading-tight text-text ${capitalize ? "capitalize" : ""}`}>
         {value}
       </span>
     </div>
@@ -895,32 +895,32 @@ function MiniStat({ label, value, capitalize }: { label: string; value: string; 
 function InfoRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 shrink-0">
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted">
         {icon}
         {label}
       </span>
-      <span className="text-xs font-semibold text-slate-900 text-right max-w-[60%]">{value}</span>
+      <span className="max-w-[60%] text-right text-xs font-semibold text-text">{value}</span>
     </div>
   );
 }
 
 function WeatherStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-      <div className="flex items-center gap-1.5 text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+    <div className="rounded-xl border border-line bg-surface-2/55 p-3">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
         {label}
       </div>
-      <p className="text-base font-bold text-slate-900 mt-1 tabular-nums">{value}</p>
+      <p className="mt-1 font-mono text-base font-semibold tabular-nums text-text">{value}</p>
     </div>
   );
 }
 
 function TechStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
-      <span className="block text-sm font-bold text-slate-900 mt-0.5 capitalize">{value}</span>
+    <div className="rounded-xl border border-line bg-surface-2/55 p-2.5">
+      <span className="block text-[11px] font-medium text-muted">{label}</span>
+      <span className="mt-0.5 block font-mono text-sm font-semibold capitalize text-text">{value}</span>
     </div>
   );
 }
@@ -929,12 +929,12 @@ function ProbBar({ label, value, cls }: { label: string; value: number; cls: str
   const pct = Math.min(100, Math.max(0, value * 100));
   return (
     <div>
-      <div className="flex justify-between text-[11px] mb-1">
-        <span className="text-slate-600">{label}</span>
-        <span className="font-bold text-slate-900 tabular-nums">{pct.toFixed(1)}%</span>
+      <div className="mb-1 flex justify-between text-xs">
+        <span className="text-muted">{label}</span>
+        <span className="font-mono font-semibold tabular-nums text-text">{pct.toFixed(1)}%</span>
       </div>
-      <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-        <div className={`h-full ${cls} rounded-full`} style={{ width: `${pct}%` }} />
+      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+        <div className={`h-full rounded-full ${cls}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

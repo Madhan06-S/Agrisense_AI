@@ -687,9 +687,8 @@ function CopilotDashboardContent() {
             transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-4 lg:col-span-5"
           >
-            {/* Double-Bezel Voice & Priority Action Card */}
-            <div className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5">
-              <section className="space-y-5 rounded-[13px] border border-line bg-surface p-5 text-text">
+            {/* Voice & Priority Action Card */}
+            <section className="space-y-5 rounded-xl border border-line bg-surface p-5 text-text shadow-xs">
                 <div className="flex flex-col items-center justify-center space-y-2.5 py-2 text-center">
                   <button
                     onClick={toggleVoiceInput}
@@ -710,7 +709,7 @@ function CopilotDashboardContent() {
                     ) : (
                       <Mic className="h-7 w-7" />
                     )}
-                    <span className="mt-1 text-[9.5px] font-semibold uppercase tracking-wide">
+                    <span className="mt-1 text-[10px] font-semibold tracking-wide">
                       {isTranscribing ? "Sending" : isListening ? "Stop" : "Speak"}
                     </span>
                   </button>
@@ -727,8 +726,8 @@ function CopilotDashboardContent() {
                 <div className="space-y-3 rounded-xl border border-line bg-surface-2/60 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-                        Priority Action
+                      <span className="text-xs font-semibold text-primary">
+                        Priority action
                       </span>
                       <h2 className="mt-1.5 text-[16px] font-semibold leading-snug text-text">
                         {priorityActionText.action}
@@ -748,7 +747,6 @@ function CopilotDashboardContent() {
                   </div>
                 </div>
               </section>
-            </div>
 
             {/* Collapsed Farm Details */}
             <section className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -866,14 +864,13 @@ function CopilotDashboardContent() {
             </section>
           </motion.div>
 
-          {/* Right 7 cols: Chat Assistant inside Double-Bezel */}
+          {/* Right 7 cols: Chat Assistant */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-            className="rounded-2xl border border-line/80 bg-[#E7EAE4]/75 p-1.5 lg:col-span-7"
+            className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs lg:col-span-7"
           >
-            <section className="overflow-hidden rounded-[13px] border border-line bg-surface">
               <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
                 <div>
                   <h2 className="text-[15px] font-semibold text-text">Farm Chat Assistant</h2>
@@ -1013,7 +1010,6 @@ function CopilotDashboardContent() {
                   <Send className="h-4 w-4" />
                 </button>
               </div>
-            </section>
           </motion.div>
         </div>
       </div>

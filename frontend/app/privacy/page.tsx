@@ -15,12 +15,13 @@ const UPDATED = legalConfig.updatedDate;
 export default function PrivacyPolicyPage() {
   return (
     <LegalLayout
+      category="Privacy"
       title="Privacy Policy"
       updated={UPDATED}
       summary="This policy explains what data AgriSense AI collects when you register a farm, submit a crop loss claim, or sign in to the portal, and what we do with it."
     >
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">1. Who we are</h2>
+        <h2 className="text-base font-semibold text-text">1. Who we are</h2>
         <p>
           {LEGAL_ENTITY} is a technology platform that assesses crop loss claims from satellite
           vegetation data, rainfall records, and GPS-stamped field photographs. Scheme administrators
@@ -32,7 +33,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">2. What we collect</h2>
+        <h2 className="text-base font-semibold text-text">2. What we collect</h2>
         <ul className="list-disc pl-5 space-y-2">
           <li>
             <strong>Identity and contact data:</strong> your registered mobile number and the full name
@@ -68,7 +69,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">3. Why we use it</h2>
+        <h2 className="text-base font-semibold text-text">3. Why we use it</h2>
         <ul className="list-disc pl-5 space-y-2">
           <li>To verify that you are an enrolled farmer or an authorised reviewing officer.</li>
           <li>To assess a claim, produce a decision, and route it for human review where required.</li>
@@ -84,7 +85,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">4. Consent and lawful basis</h2>
+        <h2 className="text-base font-semibold text-text">4. Consent and lawful basis</h2>
         <p>
           We process your personal data on the basis of your consent, given when you sign in and when you
           submit a farm registration or a claim, and on the basis of the functions you ask us to perform
@@ -100,7 +101,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">5. Who we share it with</h2>
+        <h2 className="text-base font-semibold text-text">5. Who we share it with</h2>
         <ul className="list-disc pl-5 space-y-2">
           <li>
             The scheme administrator and the empanelled insurer responsible for your cover, for claim
@@ -125,7 +126,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">6. How long we keep it</h2>
+        <h2 className="text-base font-semibold text-text">6. How long we keep it</h2>
         <p>
           Claim files, photographs, and audit records are retained for the period required by the
           applicable scheme rules and by statutory audit obligations, so that a decision can be
@@ -136,7 +137,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">7. How we protect it</h2>
+        <h2 className="text-base font-semibold text-text">7. How we protect it</h2>
         <ul className="list-disc pl-5 space-y-2">
           <li>Traffic between your browser and the platform is encrypted in transit.</li>
           <li>Access to claim records requires an authenticated session with an assigned role.</li>
@@ -150,7 +151,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">8. Cookies and local storage</h2>
+        <h2 className="text-base font-semibold text-text">8. Cookies and local storage</h2>
         <p>
           We set a small number of first-party cookies and browser storage entries that are needed for
           sign-in to work: an access token, a refresh token, your role, and your display name. These are
@@ -160,7 +161,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">9. Your rights</h2>
+        <h2 className="text-base font-semibold text-text">9. Your rights</h2>
         <p>Subject to the DPDP Act, you may ask us to:</p>
         <ul className="list-disc pl-5 space-y-2">
           <li>Confirm what personal data we hold about you and give you a summary of it.</li>
@@ -172,7 +173,7 @@ export default function PrivacyPolicyPage() {
         </ul>
         <p>
           Write to the Grievance Officer at{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`} className="text-emerald-700 underline underline-offset-4">
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-4">
             {CONTACT_EMAIL}
           </a>{" "}
           with the mobile number registered on the portal. We aim to acknowledge every request within
@@ -182,7 +183,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">10. Children</h2>
+        <h2 className="text-base font-semibold text-text">10. Children</h2>
         <p>
           The portal is intended for enrolled adult farmers, pastoralists, and authorised officers. It is
           not directed at children, and we do not knowingly collect data from anyone under 18.
@@ -190,7 +191,7 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">11. Changes to this policy</h2>
+        <h2 className="text-base font-semibold text-text">11. Changes to this policy</h2>
         <p>
           If this policy changes in a way that affects your rights, we will update the date at the top of
           this page and, where the change is significant, notify you on the portal before it takes effect.
@@ -198,10 +199,10 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-slate-900">12. Contact</h2>
+        <h2 className="text-base font-semibold text-text">12. Contact</h2>
         <p>
           Grievance Officer, {LEGAL_ENTITY}. Email:{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`} className="text-emerald-700 underline underline-offset-4">
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-4">
             {CONTACT_EMAIL}
           </a>
           .

@@ -1,21 +1,35 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Noto_Sans_Devanagari, Noto_Sans_Tamil, Playfair_Display } from "next/font/google";
+import {
+  JetBrains_Mono,
+  Newsreader,
+  Noto_Sans_Devanagari,
+  Noto_Sans_Tamil,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ToastProvider";
 import { LanguageProvider } from "@/components/i18n-provider";
 
-// The landing page's two families: Playfair Display for headings, DM Sans for body.
-const playfair = Playfair_Display({
-  variable: "--font-playfair",
+// Editorial serif for meadow hero/display, geometric-humanist sans for UI, true mono for telemetry.
+const newsreader = Newsreader({
+  variable: "--font-serif-display",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  display: "swap",
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -48,8 +62,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0f1a14" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1a14" },
+    { media: "(prefers-color-scheme: light)", color: "#0c1711" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1711" },
   ],
 };
 
@@ -61,7 +75,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${dmSans.variable} ${playfair.variable} ${notoDevanagari.variable} ${notoTamil.variable} font-sans antialiased`}
+        className={`${plusJakarta.variable} ${newsreader.variable} ${jetbrainsMono.variable} ${notoDevanagari.variable} ${notoTamil.variable} font-sans antialiased`}
       >
         <a
           href="#main-content"
